@@ -55,7 +55,9 @@ export function frameAt(path, s, d = 0, up = 0) {
   g.position.set(p.x - Math.sin(p.h) * d, p.y + up, p.z + Math.cos(p.h) * d); g.rotation.y = -p.h; return g;
 }
 const PLAT_H = 0.8;
-export function buildStation(path, st, region, seed = 1, lay = {}) {
+export function buildStation(...a) { const it = buildStationGen(...a); let r; while (!(r = it.next()).done); return r.value; }
+// built in slices: the streaming scheduler spreads a big station over many frames instead of stopping the game for it
+export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   const S = stationMaterials(), g = new THREE.Group(), r = rng(seed * 131 + 7);
   // platform list from the station layout: PF1 beside the main line, island platforms between line pairs, an outer side platform
   const D = lay.lineD || [0, 5.3], specs = st.plats || [{ a: -9.5, b: -1.64, lo: null, hi: 1 }, { a: 1.64, b: 9.5, lo: 1, hi: null }];
@@ -76,6 +78,7 @@ export function buildStation(path, st, region, seed = 1, lay = {}) {
       g.add(new THREE.Mesh(sweep(path, st.s0, st.s1, [[x + sg * 0.08, PLAT_H + MK * 0.8], [x + sg * 0.36, PLAT_H + MK * 0.8]].sort((u, v) => u[0] - v[0]), { step: 6 }), edg));
     }
   }
+  yield;
   // canopies, columns, lamps, benches, number and name boards on every platform
   const plan=architecture(st,region);
   const cL = halt ? 36 : st.platLen * (.19 + .21 * big + .015*(plan.seed%4));
@@ -110,10 +113,13 @@ export function buildStation(path, st, region, seed = 1, lay = {}) {
         b.rod(new V3(0,3.15,0),new V3(0,4.08,dir*w*.31),.057,S.steel,5);
         b.rod(new V3(0,4.1,0),new V3(0,roof[0][1]-PLAT_H,dir*w*.5),.064,S.steel,5);
       }
+      if ((Math.round((s - st.s) / 8) & 7) === 0) yield;
       if (plan.canopy!=='wing') b.add(box(.12,roof[1][1]-4.85+(plan.canopy==='vault'?.78:0),.12),S.steel,0,4.65,0);
       b.build(f, { cast: false }); g.add(f);
     }
+    yield;
     for (let s = st.s0 + 6; s < st.s1; s += 15) {
+      if ((Math.round((s - st.s0) / 15) & 7) === 7) yield;
       const ld = p.lo && p.hi ? c + (((s - st.s0) / 15 | 0) % 2 ? 1.4 : -1.4) : p.lo ? p.b - 1.2 : p.a + 1.2;
       const f = frameAt(path, s, ld, PLAT_H); const b = new Batch();
       b.add(cyl(0.06, 4.0, 8), S.steel, 0, 2.0, 0); b.add(box(0.8, 0.08, 0.12), S.steel, 0, 4.0, -sd * 0.35);
@@ -137,6 +143,7 @@ export function buildStation(path, st, region, seed = 1, lay = {}) {
       g.add(f);
     }
   }
+  yield;
   const stopBoards = new Map();
   // STOP boards on the driver's (left) side of every platform line, at the stop marker
   for (const ln of specs.flatMap((p) => [p.lo, p.hi]).filter((x) => x)) {
@@ -156,15 +163,16 @@ export function buildStation(path, st, region, seed = 1, lay = {}) {
     for (const ry of [PI / 2, -PI / 2]) { const c = new THREE.Mesh(new THREE.CircleGeometry(0.35, 24), cm); c.rotation.y = ry; c.position.x = ry > 0 ? 0.04 : -0.04; f.add(c); }
     g.add(f);
   }
-  g.add(stationBuilding(path, st, region, big, r));
+  yield; g.add(stationBuilding(path, st, region, big, r)); yield;
   const fob = !halt ? footOverBridge(path, st.s + st.platLen * 0.22, specs.map((p) => (p.b < 0 ? -6.2 : mid(p))), stIdent) : null;
   if (fob) { g.add(fob); fob.updateMatrixWorld(true); }
+  yield;
   // a second foot overbridge at the other end of the long platforms (medium and major stations)
   const fobs = fob ? [st.s + st.platLen * 0.22] : [];
   if (!halt && big >= 0.7) { const f2 = footOverBridge(path, st.s - st.platLen * 0.25, specs.map((p) => (p.b < 0 ? -6.2 : mid(p))), stIdent); if (f2) { g.add(f2); fobs.push(st.s - st.platLen * 0.25); } }
-  if (shed) g.add(trainShed(path, st, specs, shed[0], shed[1],plan.canopy));
-  g.add(addSubwaysAndEscalators(path, st, specs, S));
-  const kit = platformKit(path, st, specs, big, region, seed, covered, fobs); g.add(kit);
+  yield; if (shed) { g.add(trainShed(path, st, specs, shed[0], shed[1],plan.canopy)); yield; }
+  g.add(addSubwaysAndEscalators(path, st, specs, S)); yield;
+  const kit = platformKit(path, st, specs, big, region, seed, covered, fobs); g.add(kit); yield;
   // passengers and staff
   const people = [];
   const nP = Math.round((10 + 34 * big)*plan.busy), lists = {};
@@ -179,6 +187,7 @@ export function buildStation(path, st, region, seed = 1, lay = {}) {
     if(i%6===0&&!kid) add({...p,pending:true,gone:true,v:0,phase:r()*10});
     if (grp) { const q = { ...p, kind: personKind(r, region, 'platform'), s: p.s + 0.75, phase: r() * 10, talk: true }; p.talk = true; p.face = 1; q.face = -1; add(q); }
   }
+  yield;
   const kinds = Object.keys(lists), meshes = {};
   for (const k of kinds) { const im = crowd(k, lists[k]); im.frustumCulled = false; g.add(im); meshes[k] = im; }
   const sf = frameAt(path, st.s1 - 6, -3.2, PLAT_H); { const W = new THREE.Color('#f4f4f0'); sf.add(crowd('man2', [{ x: 0, y: 0, z: 0, yaw: -PI / 2, mode: MODE.idle, phase: 1, shirt: W, lower: W, acc: W, skin: new THREE.Color('#9c6644'), hair: new THREE.Color('#15110e') }])); }

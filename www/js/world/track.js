@@ -100,6 +100,18 @@ function sleeperGeometry() {
   const ng = g.toNonIndexed(); ng.computeVertexNormals(); return ng;
 }
 // elastic rail clip (ERC): a bent steel bar that presses the rail foot, plus its cast-iron insert
+// Rail clips are a hand's width across: kept in 40 m lengths so only those near enough to see are drawn, instead of
+// every clip of a 200 m block.
+const CLIP_RUN = 4 * 66, CLIP_REACH = 125;
+function addClips(g, all, M) {
+  if (M.lite) { all.dispose(); return; }
+  const src = all.instanceMatrix.array;
+  for (let a = 0; a < all.count; a += CLIP_RUN) {
+    const n = Math.min(CLIP_RUN, all.count - a), im = new THREE.InstancedMesh(all.geometry, all.material, n); im.instanceMatrix.array.set(src.subarray(a * 16, (a + n) * 16));
+    const mid = (a + (n >> 1)) * 16; im.userData.nearAt = new THREE.Vector3(src[mid + 12], src[mid + 13], src[mid + 14]); im.userData.nearOnly = CLIP_REACH; g.add(im);
+  }
+  all.dispose();
+}
 function clipGeometry() {
   const c = new THREE.CatmullRomCurve3([[-0.05, 0.0, 0.03], [0.02, 0.0, 0.035], [0.05, 0.02, 0.0], [0.02, 0.035, -0.03], [-0.04, 0.03, -0.02], [-0.06, 0.0, 0.02]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
   const bar = new THREE.TubeGeometry(c, 7, 0.01, 3, false), ins = new THREE.BoxGeometry(0.07, 0.03, 0.06); ins.translate(-0.01, -0.01, 0.05);
@@ -149,7 +161,7 @@ export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tun
     let k = 0; const rx = -Math.sin(p.h), rz = Math.cos(p.h);
     for (const d of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { const qq = q2.setFromEuler(e2.set(0, -p.h + (d > -GAUGE_C && d < GAUGE_C ? (d < 0 ? PI / 2 : -PI / 2) : (d < 0 ? -PI / 2 : PI / 2)), 0)); m4.compose(v.set(p.x + rx * d, p.y - 0.165, p.z + rz * d), qq, one); cl.setMatrixAt(i * 4 + k++, m4); }
   }
-  sl.receiveShadow = true; cl.receiveShadow = false; cl.userData.nearOnly = 140; sl.userData.nearOnly = 380; g.add(sl); if (!M.lite) g.add(cl); else cl.dispose();
+  sl.receiveShadow = true; sl.userData.nearOnly = 490; g.add(sl); addClips(g, cl, M);
   if (electrified) g.add(oheChunk(path, s0, s1, tunnels, { mastAt }));
   return g;
 }
@@ -199,7 +211,8 @@ function oheChunk(path, s0, s1, tunnels, o = {}) {
 
 // All network tracks other than the surveyed main line (second main, loops, turnouts, goods siding, branch) for
 // one chunk, merged per material so a busy station costs the same handful of draw calls as plain line.
-export function netTrackChunk(path, s0, s1, net, { bridges = [], electrified = true, tunnels = [] } = {}) {
+export function netTrackChunk(...a) { const it = netTrackGen(...a); let r; while (!(r = it.next()).done); return r.value; }
+export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = true, tunnels = [] } = {}) {
   const g = new THREE.Group(), M = TRACK_MAT, geo = { ballast: [], rail: [], top: [] }, geoO = { ballast: [], rail: [], top: [] }, slp = [], slpO = [], ohe = { masts: [], pos: [], idx: [] }, buffers = [];
   // turnouts and loop tracks are drawn with a polygon offset so where they overlap the main line (near the switch toes,
   // ballast shoulders) the main line always wins the depth test instead of flickering on low-precision depth buffers
@@ -208,6 +221,7 @@ export function netTrackChunk(path, s0, s1, net, { bridges = [], electrified = t
   for (const sec of net.graph.sections) {
     if (sec.line === 'L1' || sec.s1 <= s0 || sec.s0 >= s1) continue;
     const a = Math.max(s0, sec.s0), b = Math.min(s1, sec.s1); if (b - a < 0.2) continue;
+    yield;
     const dFn = (s) => sec.d(s), main = sec.kind === 'main', yb = main ? 0 : -0.02, G = main ? geo : geoO, SL = main ? slp : slpO;
     let x0 = a;
     const st = sec.d0 === sec.d1 ? 2 : 1.5;
@@ -218,6 +232,7 @@ export function netTrackChunk(path, s0, s1, net, { bridges = [], electrified = t
       G.rail.push(sweep(path, a, b, RAIL, { step: st, dOff: side * GAUGE_C, closed: true, colors: RAIL_C, dFn }));
       G.top.push(sweep(path, a, b, [[-0.028, 0.002], [0.028, 0.002]], { step: st, dOff: side * GAUGE_C, dFn }));
     }
+    yield;
     for (let s = Math.ceil(a / 0.6) * 0.6; s < b; s += 0.6) {
       const d = dFn(s);
       // a turnout shares bearers with the track it leaves: skip its own sleepers where they would lie on top of another track's
@@ -227,18 +242,18 @@ export function netTrackChunk(path, s0, s1, net, { bridges = [], electrified = t
     if (electrified && sec.kind !== 'siding') oheCollect(path, a, b, tunnels, dFn, sec.turnout ? () => 0 : (s) => net.mastSide(s, dFn(s), sec), ohe);
     if (sec.line === 'G1' && !sec.next.length && sec.s1 <= s1 && sec.s1 >= s0) buffers.push([sec.s1, sec.d1]);
   }
-  for (const [GG, o] of [[geo, false], [geoO, true]]) for (const [k, mk, cast] of [['ballast', 'ballast', false], ['rail', 'rail', true], ['top', 'railTop', false]]) if (GG[k].length) { const m = new THREE.Mesh(mergeGeometries(GG[k]), o ? off(mk) : M[mk]); m.receiveShadow = true; m.castShadow = cast; g.add(m); GG[k].forEach((x) => x.dispose()); }
-  for (const [list, o] of [[slp, false], [slpO, true]]) if (list.length) sleepers(list, o);
-  function sleepers(slp, o) {
+  for (const [GG, o] of [[geo, false], [geoO, true]]) for (const [k, mk, cast] of [['ballast', 'ballast', false], ['rail', 'rail', true], ['top', 'railTop', false]]) if (GG[k].length) { yield; const m = new THREE.Mesh(mergeGeometries(GG[k]), o ? off(mk) : M[mk]); m.receiveShadow = true; m.castShadow = cast; g.add(m); GG[k].forEach((x) => x.dispose()); }
+  for (const [list, o] of [[slp, false], [slpO, true]]) if (list.length) { yield; yield* sleepers(list, o); }
+  function* sleepers(slp, o) {
     const sl = new THREE.InstancedMesh(M.sleeperGeo, o ? off('sleeper') : M.sleeper, slp.length), cl = new THREE.InstancedMesh(M.clipGeo, o ? off('clip') : M.clip, slp.length * 4);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = {}, v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), tint = new THREE.Color(), q2 = new THREE.Quaternion(), e2 = new THREE.Euler();
-    slp.forEach(([s, d, yaw, yb], i) => {
+    for (let i = 0; i < slp.length; i++) { const [s, d, yaw, yb] = slp[i]; if (i % 220 === 219) yield;
       path.at(s, p); const h = p.h + yaw, rx = -Math.sin(p.h), rz = Math.cos(p.h), cx = p.x + rx * d, cz = p.z + rz * d;
       q.setFromEuler(e.set(0, -h, 0)); m4.compose(v.set(cx, p.y - 0.272 + yb, cz), q, one); sl.setMatrixAt(i, m4); sl.setColorAt(i, tint.setScalar(0.88 + ((i * 7919) % 97) / 97 * 0.2));
       const ux = -Math.sin(h), uz = Math.cos(h); let k = 0;
       for (const dd of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { q2.setFromEuler(e2.set(0, -h + (dd > -GAUGE_C && dd < GAUGE_C ? (dd < 0 ? PI / 2 : -PI / 2) : (dd < 0 ? -PI / 2 : PI / 2)), 0)); m4.compose(v.set(cx + ux * dd, p.y - 0.165 + yb, cz + uz * dd), q2, one); cl.setMatrixAt(i * 4 + k++, m4); }
-    });
-    sl.receiveShadow = true; sl.userData.nearOnly = 380; cl.userData.nearOnly = 140; g.add(sl); if (!M.lite) g.add(cl); else cl.dispose();
+    }
+    sl.receiveShadow = true; sl.userData.nearOnly = 490; g.add(sl); addClips(g, cl, M);
   }
   if (ohe.masts.length) { const inst = new THREE.InstancedMesh(PREFAB.ohe, M.mast, ohe.masts.length); ohe.masts.forEach((m, i) => inst.setMatrixAt(i, m)); inst.castShadow = true; g.add(inst); }
   if (ohe.pos.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(ohe.pos, 3)); wg.setIndex(ohe.idx); wg.computeVertexNormals(); g.add(new THREE.Mesh(wg, M.wire)); }

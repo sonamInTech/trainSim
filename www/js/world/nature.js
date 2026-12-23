@@ -5,7 +5,7 @@ import { THREE, V3, PI, rng, lerp, clamp, smooth, noise2 } from '../lib/util.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shared } from './props.js';
 import { dominantRegionAt } from './route.js';
-import { leafAtlas, coverAtlas, coverGeos, foliageMaterial, NOISE_U } from './foliage.js';
+import { leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, TREE_LOD, COVER_K, DITHER } from './foliage.js';
 
 const C = (h) => new THREE.Color(h);
 
@@ -141,12 +141,11 @@ export const NIGHT_U = { value: 0 };
 function mats() {
   if (MATS) return MATS;
   NOISE_U.value = noiseTex();
-  const atlas = leafAtlas(), cover = coverAtlas();
+  const atlas = leafAtlas();
   const leaf = foliageMaterial('leaf', { map: atlas, alphaTest: 0.4, roughness: 0.8 }, { amp: 0.013, hMin: 1.2, trans: 0.36, glow: 0.05, keep: 0.2, night: NIGHT_U });
   const depth = new THREE.MeshDepthMaterial({ map: atlas, alphaTest: 0.4, depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-  const grass = foliageMaterial('grass', { map: cover, alphaTest: 0.38, roughness: 0.92 }, { amp: 0.2, hMin: 0.03, trans: 0.3, glow: 0.03, fade: 96, patch: true, night: NIGHT_U });
-  const carpet = foliageMaterial('carpet', { map: cover, alphaTest: 0.38, roughness: 0.95 }, { amp: 0.16, hMin: 0.03, trans: 0.24, glow: 0.03, fade: 58, patch: true, night: NIGHT_U });
-  const crop = foliageMaterial('crop', { map: cover, alphaTest: 0.38, roughness: 0.88 }, { amp: 0.12, hMin: 0.15, trans: 0.26, glow: 0.02, night: NIGHT_U });
+  const leafLod = foliageMaterial('leaf', { map: atlas, alphaTest: 0.4, roughness: 0.8 }, { amp: 0.013, hMin: 1.2, trans: 0.36, glow: 0.05, keep: 0.2, lod: true, night: NIGHT_U });
+  const cover = coverMaterial(NIGHT_U);
   const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   rock.onBeforeCompile = (sh) => { // weathered stone: grain, cracks and lichen from the shared noise, projected in world space
     sh.uniforms.uNoise = { value: noiseTex() };
@@ -156,7 +155,7 @@ function mats() {
   diffuseColor.rgb *= (0.5 + 0.55 * k0.r + 0.45 * k1.g); diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.44, 0.38, k1.r) ; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.32, 0.2), 0.45 * smoothstep(0.52, 0.66, k2.g * 0.5 + k1.b * 0.5));`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float hb = texture2D(uNoise, vRk.xz * 1.1 + vRk.y * 0.6).r * 0.05 + texture2D(uNoise, vec2(vRk.x + vRk.z, vRk.y) * 0.4).g * 0.12; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(hb) * r1 + dFdy(hb) * r2)); }');
   }; rock.customProgramCacheKey = () => 'rock2';
-  MATS = { leaf, depth, grass, carpet, crop, rock };
+  MATS = { leaf, leafLod, depth, cover, rock };
   return MATS;
 }
 
@@ -358,8 +357,8 @@ export function initTrees() {
   for (const k of Object.keys(TREES)) if (!Array.isArray(TREES[k])) TREES[k] = [TREES[k]];
   return TREES;
 }
-export function treeMesh(kind, count, variant = 0) {
-  const vs = TREES[kind], M = mats(), im = new THREE.InstancedMesh(vs[variant % vs.length], M.leaf, count);
+export function treeMesh(kind, count, variant = 0, lod = false) {
+  const vs = TREES[kind], M = mats(), im = new THREE.InstancedMesh(vs[variant % vs.length], lod ? M.leafLod : M.leaf, count);
   im.customDepthMaterial = M.depth; im.castShadow = true; im.receiveShadow = true;
   return im;
 }
@@ -393,15 +392,41 @@ function impostorAtlas() {
   IMP.mat.color.setScalar(1.1); mat.dispose();
   // one shared unit cross for mixed woods: each instance picks its own atlas cell, so a whole chunk of forest is one draw
   { const parts = []; for (const ry of [0, PI / 2, PI, PI * 1.5]) { const q = new THREE.PlaneGeometry(1, 1); q.translate(0, 0.5, 0); const nm = q.attributes.normal; for (let j = 0; j < nm.count; j++) nm.setXYZ(j, 0, 0.88, 0.47); q.rotateY(ry); parts.push(q); } IMP.unit = mergeGeometries(parts);
-    IMP.woods = IMP.mat.clone(); IMP.woods.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute vec4 aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = aCell.xy + uv * aCell.zw;'); }; IMP.woods.customProgramCacheKey = () => 'woods'; }
+    IMP.woods = IMP.mat.clone(); IMP.woods.onBeforeCompile = (sh) => { // aNear 1: stands in for a real tree and dissolves out as that tree dissolves in
+      sh.uniforms.uTreeLod = TREE_LOD;
+      sh.vertexShader = 'attribute vec4 aCell; attribute float aNear; uniform vec3 uTreeLod; varying float vLod, vEdge;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = aCell.xy + uv * aCell.zw;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n float td = distance(instanceMatrix[3].xz, cameraPosition.xz); vLod = aNear * (1.0 - smoothstep(uTreeLod.x, uTreeLod.y, td)); vEdge = 1.0 - smoothstep(uTreeLod.z * 0.86, uTreeLod.z, td); if (vLod >= 1.0 || vEdge <= 0.0) transformed *= 0.0;');
+      sh.fragmentShader = 'varying float vLod, vEdge;\n' + DITHER + sh.fragmentShader.replace('#include <map_fragment>', 'float dz = ign(gl_FragCoord.xy); if (dz < vLod || dz >= vEdge) discard;\n#include <map_fragment>'); }; IMP.woods.customProgramCacheKey = () => 'woods2'; }
   return IMP;
 }
-// items: [kind, variant, Matrix4]
+// items: [kind, variant, Matrix4, near] (near: a real tree takes over close to the camera)
 export function woodsMesh(items) {
   const A = impostorAtlas(); if (!A || !items.length) return null;
-  const g = A.unit.clone(), cells = new Float32Array(items.length * 4), im = new THREE.InstancedMesh(g, A.woods, items.length), sc = new THREE.Matrix4(), m = new THREE.Matrix4();
-  items.forEach(([k, v, mm], i) => { const c = A.cell[k][v % A.cell[k].length]; cells.set(c.slice(0, 4), i * 4); im.setMatrixAt(i, m.multiplyMatrices(mm, sc.makeScale(c[4], c[5], c[4]))); });
-  g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 4)); im.castShadow = false; im.receiveShadow = false; return im;
+  const g = A.unit.clone(), cells = new Float32Array(items.length * 4), near = new Float32Array(items.length), im = new THREE.InstancedMesh(g, A.woods, items.length), sc = new THREE.Matrix4(), m = new THREE.Matrix4();
+  items.forEach(([k, v, mm, nr], i) => { near[i] = nr ? 1 : 0; const c = A.cell[k][v % A.cell[k].length]; cells.set(c.slice(0, 4), i * 4); im.setMatrixAt(i, m.multiplyMatrices(mm, sc.makeScale(c[4], c[5], c[4]))); });
+  g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 4)); g.setAttribute('aNear', new THREE.InstancedBufferAttribute(near, 1)); im.castShadow = false; im.receiveShadow = false; return im;
+}
+/* ---------------- per-instance level of detail ---------------- */
+// A set of instances of which only those within reach are drawn. The list is refreshed on the CPU as the camera moves,
+// so a tree or rock costs its full geometry only while it can be seen at full detail.
+export class NearSet {
+  // mats: Matrix4[], cols: Color[], reach(i): metres added to the shared range for item i; inside false = draw those beyond
+  constructor(im, mats, cols, reach = null, inside = true, max = null) {
+    const n = mats.length; this.im = im; this.n = n; this.m = new Float32Array(n * 16); this.c = new Float32Array(n * 3); this.reach = reach; this.inside = inside; this.max = max; this.sel = new Int32Array(n); this.k = -1; this.r = im.geometry.boundingSphere ? im.geometry.boundingSphere.radius + im.geometry.boundingSphere.center.length() : 8;
+    mats.forEach((mm, i) => { mm.toArray(this.m, i * 16); cols[i].toArray(this.c, i * 3); }); im.setColorAt(0, cols[0]); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; im.boundingSphere = new THREE.Sphere(); im.userData.lodSet = this;
+  }
+  update(x, z, range) {
+    const { m, n, sel, im } = this; let k = 0, changed = false;
+    for (let i = 0; i < n; i++) { const dx = m[i * 16 + 12] - x, dz = m[i * 16 + 14] - z, d2 = dx * dx + dz * dz, R = range + (this.reach ? this.reach[i] : 0); if ((d2 < R * R) !== this.inside || (this.max && d2 > this.max[i] * this.max[i])) continue; if (sel[k] !== i) { sel[k] = i; changed = true; } k++; }
+    if (!changed && k === this.k) return; this.k = k; im.count = k; im.visible = k > 0; if (!k) return;
+    const M = im.instanceMatrix.array, C1 = im.instanceColor.array; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, sm = 0;
+    for (let j = 0; j < k; j++) { const a = sel[j] * 16, c = sel[j] * 3; for (let q = 0; q < 16; q++) M[j * 16 + q] = m[a + q]; C1[j * 3] = this.c[c]; C1[j * 3 + 1] = this.c[c + 1]; C1[j * 3 + 2] = this.c[c + 2]; const X = m[a + 12], Y = m[a + 13], Z = m[a + 14]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; sm = Math.max(sm, Math.hypot(m[a], m[a + 1], m[a + 2]), Math.hypot(m[a + 4], m[a + 5], m[a + 6])); }
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.boundingSphere.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); im.boundingSphere.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + this.r * sm; im.userData.wsph = null; // moved bounds: the shadow pass measures again
+  }
+}
+// draws only the plants of a stretch that are close enough to show: they are stored furthest-seen first
+export function updateCover(cells, cam, k) {
+  for (const c of cells) { const dx = cam.x - c.x, dz = cam.z - c.z, a = Math.max(0, Math.abs(dx * c.ch + dz * c.sh) - c.hl), b = Math.max(0, Math.abs(dz * c.ch - dx * c.sh) - c.hw), d = Math.sqrt(a * a + b * b) * k; let lo = 0, hi = c.far.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (c.far[mid] > d) lo = mid + 1; else hi = mid; } c.im.count = lo; c.im.visible = lo > 0; }
 }
 export function treeImpostor(kind, count, variant = 0) {
   const A = impostorAtlas(); if (!A || !A.geo[kind]) return null;
@@ -412,9 +437,9 @@ export function treeImpostor(kind, count, variant = 0) {
 let DG = null;
 function detailGeos() {
   if (DG) return DG;
-  DG = { ...coverGeos() };
-  const rock = (seed) => { const r = rng(seed), g0 = new THREE.IcosahedronGeometry(1, 3); g0.deleteAttribute('uv'); g0.deleteAttribute('normal'); const g = mergeVertices(g0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.8 + 0.34 * noise2(x * 1.3 + seed, z * 1.3 + y * 1.9) + 0.12 * noise2(x * 4.1 + z * 2 + seed, y * 4.3 - z); p.setXYZ(i, x * k * 1.25, y * k * 0.72 - 0.12, z * k); } g.computeVertexNormals(); const c = paint(g, C('#ffffff')); const cc = c.attributes.color; for (let i = 0; i < cc.count; i++) { const y = p.getY(i), v = (0.62 + 0.38 * clamp(y * 1.4 + 0.45, 0, 1)) * (0.86 + 0.2 * noise2(p.getX(i) * 5, p.getZ(i) * 5) + r() * 0.08), moss = clamp(y * 1.2 - 0.15, 0, 0.3) * (0.5 + 0.5 * noise2(p.getX(i) * 2 + 4, p.getZ(i) * 2)); cc.setXYZ(i, v * (1 - moss * 0.4), v, v * (1 - moss * 0.7)); } c.userData.shared = true; return c; };
-  DG.rock = rock(31);
+  DG = {};
+  const rock = (seed, detail) => { const r = rng(seed), g0 = new THREE.IcosahedronGeometry(1, detail); g0.deleteAttribute('uv'); g0.deleteAttribute('normal'); const g = mergeVertices(g0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.8 + 0.34 * noise2(x * 1.3 + seed, z * 1.3 + y * 1.9) + 0.12 * noise2(x * 4.1 + z * 2 + seed, y * 4.3 - z); p.setXYZ(i, x * k * 1.25, y * k * 0.72 - 0.12, z * k); } g.computeVertexNormals(); const c = paint(g, C('#ffffff')); const cc = c.attributes.color; for (let i = 0; i < cc.count; i++) { const y = p.getY(i), v = (0.62 + 0.38 * clamp(y * 1.4 + 0.45, 0, 1)) * (0.86 + 0.2 * noise2(p.getX(i) * 5, p.getZ(i) * 5) + r() * 0.08), moss = clamp(y * 1.2 - 0.15, 0, 0.3) * (0.5 + 0.5 * noise2(p.getX(i) * 2 + 4, p.getZ(i) * 2)); cc.setXYZ(i, v * (1 - moss * 0.4), v, v * (1 - moss * 0.7)); } c.userData.shared = true; return c; };
+  DG.rock = rock(31, 3); DG.rockFar = rock(31, 1); for (const g of [DG.rock, DG.rockFar]) { g.computeBoundingSphere(); g.userData.shared = true; }
   return DG;
 }
 const REG_DETAIL = {
@@ -436,23 +461,28 @@ const REG_DETAIL = {
 // ground cover follows the local soil and season
 const COVER_TINT = { himalaya: [0.6, 0.72, 0.72], ghats: [0.84, 0.94, 0.84], konkan: [0.88, 0.96, 0.86], kerala: [0.8, 0.94, 0.8], assam: [0.8, 0.94, 0.8], coalbelt: [0.8, 0.78, 0.76], foothill: [0.85, 0.92, 0.86] };
 const CROP_GEO = ['wheat', 'young', 'wheatGold', 'mustard', 'cane', null, 'wheat'];
+// metres at which the last grass and the last crops have dissolved
+const COVER_RANGE = { mobile: [110, 230], low: [100, 200], medium: [185, 350], high: [240, 520], ultra: [320, 540] };
 // Builds the near-camera detail for one chunk. avoidNear(s,d) excludes track bed, platforms, roads, water.
 export function* detailChunk(path, ground, region, s0, s1, seed, avoidNear, quality = 'high', out = new THREE.Group()) {
   const regEff = ground.route?.biomes ? dominantRegionAt(ground.route, (s0 + s1) / 2) : region;
   const G = detailGeos(), M = mats(), cfg = REG_DETAIL[regEff] || REG_DETAIL.punjab, r = rng(seed);
   const q = typeof quality === 'number' ? quality : quality === 'high' ? 1 : quality === 'medium' ? 0.45 : 0.16;
   const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), v = new V3(), sc = new V3(), p = {};
-  const lists = new Map(); const push = (key, s, d, k, yaw = r() * PI * 2, sy = k) => {
-    const y = ground.height(s, d); path.at(s, p); const x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d;
-    eu.set(0, yaw, 0); qt.setFromEuler(eu); m4.compose(v.set(x, y - 0.03, z), qt, sc.set(k, sy, k));
-    if (!lists.has(key)) lists.set(key, []); lists.get(key).push(m4.clone());
+  // every plant gets its own vanishing distance: the stand thins out gradually over a long stretch instead of ending at a line
+  const RG = COVER_RANGE[(window.__gfx || {}).preset] || COVER_RANGE.high, CL = 40, nc = Math.max(1, Math.round((s1 - s0) / CL)), cells = Array.from({ length: nc }, () => ({ low: [], crop: [], tall: [] })), rocks = [], tintC = COVER_TINT[regEff] || [1, 1, 1];
+  const place = (s, d) => { const y = ground.height(s, d); path.at(s, p); return v.set(p.x - Math.sin(p.h) * d, y - 0.03, p.z + Math.cos(p.h) * d); };
+  const push = (key, s, d, k, yaw = r() * PI * 2, sy = k) => {
+    place(s, d); eu.set(0, yaw, 0); qt.setFromEuler(eu); const K = COVER_KIND[key], crop = K.amp < 0;
+    const range = crop ? RG[1] : RG[0] * (key.startsWith('carpet') ? 0.72 : key === 'kans' ? 1.5 : key === 'tall' ? 1.2 : 1), far = range * (0.42 + 0.58 * Math.pow(r(), 0.8)), w = r() - 0.5, b = 0.86 + r() * 0.26, rt = crop ? [1, 1, 1] : tintC;
+    cells[clamp(Math.floor((s - s0) / (s1 - s0) * nc), 0, nc - 1)][K.geo].push({ m: m4.compose(v, qt, sc.set(k * K.w, sy * K.h, k * K.w)).toArray(), far, K, c: [b * (1 + w * 0.16) * rt[0] * K.tint[0], b * rt[1] * K.tint[1], b * (1 - w * 0.2) * rt[2] * K.tint[2]] });
   };
   const len = s1 - s0, area = (dmax) => len * dmax;
   // grass: dense along the line-side strip, thinning outward
   for (const [kind, dens] of cfg.grass) {
     const n = Math.round(area(85) * 2 * dens * 0.13 * q), clump = kind === 'kans' || kind === 'weeds' || kind === 'tall';
     for (let i = 0; i < n; i++) {
-      if ((i & 1023) === 1023) yield;
+      if ((i & 191) === 191) yield;
       const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (4.9 + Math.pow(r(), 1.7) * 85);
       if (clump && noise2(s / 9 + dens * 7, d / 7) < 0.12) continue; // these grow in stands, not as an even sprinkle
       if (kind === 'kans' && Math.abs(d) < 7.5) continue;
@@ -463,15 +493,15 @@ export function* detailChunk(path, ground, region, s0, s1, seed, avoidNear, qual
   }
   yield;
   { const [kind, dens] = cfg.carpet, n = Math.round(len * 38 * 2 * dens * 0.17 * q);
-    for (let i = 0; i < n; i++) { if ((i & 1023) === 1023) yield; const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (4.85 + Math.pow(r(), 1.3) * 38); if (avoidNear(s, d)) continue; if ((regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17) { const f = fieldAt(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; } push(kind, s, d, .9+r()*.5,r()*PI*2,.6+r()*.6); } }
-  for (const [kind, dens] of cfg.flowers) { const n = Math.round(area(60) * 2 * dens * 0.11 * q); for (let i = 0; i < n; i++) { const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (5.2 + Math.pow(r(), 1.5) * 60); if (!avoidNear(s, d)) push(kind, s, d, 0.8 + r() * 0.5); } }
+    for (let i = 0; i < n; i++) { if ((i & 191) === 191) yield; const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (4.85 + Math.pow(r(), 1.3) * 38); if (avoidNear(s, d)) continue; if ((regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17) { const f = fieldAt(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; } push(kind, s, d, .9+r()*.5,r()*PI*2,.6+r()*.6); } }
+  for (const [kind, dens] of cfg.flowers) { const n = Math.round(area(60) * 2 * dens * 0.11 * q); yield; for (let i = 0; i < n; i++) { const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (5.2 + Math.pow(r(), 1.5) * 60); if (!avoidNear(s, d)) push(kind, s, d, 0.8 + r() * 0.5); } }
   yield;
   // crops in rows, matching the painted fields (Punjab & Gangetic plains)
   if ((regEff === 'punjab' || regEff === 'gangetic') && q > 0.15) {
     const dmax = q >= 0.9 ? 62 : 40, stepS = 1.55, stepD = 1.15;
     let rows = 0;
     for (const side of [-1, 1]) for (let s = Math.ceil(s0 / stepS) * stepS; s < s1; s += stepS) {
-      if ((++rows % 30) === 0) yield;
+      if ((++rows % 14) === 0) yield;
       if (region === 'grand') { const rs = dominantRegionAt(ground.route, s); if (rs !== 'punjab' && rs !== 'gangetic') continue; }
       for (let ad = 17.5; ad < dmax; ad += stepD) {
         const d = side * ad, f = fieldAt(regEff, s, d);
@@ -486,16 +516,21 @@ export function* detailChunk(path, ground, region, s0, s1, seed, avoidNear, qual
   yield;
   // rocks and pebbles
   const nr = Math.round(area(200) * 2 * cfg.rocks * q);
-  for (let i = 0; i < nr; i++) { const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (6 + r() * 200); if (!avoidNear(s, d)) { const k = 0.25 + Math.pow(r(), 3) * 2.2; push('rock', s, d, k, r() * PI * 2, k * (0.7 + r() * 0.5)); } }
-  for (const [key, list] of lists) {
-    const isRock = key === 'rock', isCrop = ['wheat', 'young', 'wheatGold', 'mustard', 'cane'].includes(key);
-    const im = new THREE.InstancedMesh(G[key], isRock ? M.rock : isCrop ? M.crop : key.startsWith('carpet') ? M.carpet : M.grass, list.length);
-    list.forEach((mm, i) => im.setMatrixAt(i, mm));
-    if (isRock) { const c = C(cfg.rockCol); for (let i = 0; i < list.length; i++) im.setColorAt(i, c.clone().multiplyScalar(0.85 + r() * 0.3)); im.castShadow = true; }
-    else { const c = new THREE.Color(), rt = isCrop ? [1, 1, 1] : COVER_TINT[regEff] || [1, 1, 1]; for (let i = 0; i < list.length; i++) { const w = r() - 0.5, v = 0.86 + r() * 0.26; im.setColorAt(i, c.setRGB(v * (1 + w * 0.16) * rt[0], v * rt[1], v * (1 - w * 0.2) * rt[2])); } }
-    im.receiveShadow = true; im.computeBoundingSphere();
-    out.add(im);
+  for (let i = 0; i < nr; i++) { if ((i & 191) === 191) yield; const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (6 + r() * 200); if (!avoidNear(s, d)) { const k = 0.25 + Math.pow(r(), 3) * 2.2; place(s, d); eu.set(0, r() * PI * 2, 0); rocks.push(new THREE.Matrix4().compose(v, qt.setFromEuler(eu), sc.set(k, k * (0.7 + r() * 0.5), k))); } }
+  if (rocks.length) { // small stones stop being drawn once they are a pixel or two; only close ones use the fine mesh
+    const c = C(cfg.rockCol), cols = rocks.map(() => c.clone().multiplyScalar(0.85 + r() * 0.3)), size = rocks.map((m) => Math.hypot(m.elements[0], m.elements[2])), reach = size.map((k) => k * 26), max = size.map((k) => 40 + k * 380);
+    out.userData.rocks = [[G.rock, true], [G.rockFar, false]].map(([g, near]) => { const im = new THREE.InstancedMesh(g, M.rock, rocks.length); im.castShadow = near; im.receiveShadow = true; out.add(im); return new NearSet(im, rocks, cols, reach, near, max); });
     yield;
+  }
+  out.userData.cells ||= [];
+  for (let ci = 0; ci < nc; ci++) for (const geo of ['low', 'crop', 'tall']) {
+    const list = cells[ci][geo]; if (!list.length) continue; list.sort((a, b) => b.far - a.far);
+    const n = list.length, g = coverFan(geo), cov = new Float32Array(n * 4), far = new Float32Array(n), im = new THREE.InstancedMesh(g, M.cover, n), col = new Float32Array(n * 3); let hw = 0;
+    path.at(s0 + (ci + 0.5) * (s1 - s0) / nc, p); const cx = p.x, cz = p.z, ch = Math.cos(p.h), sh = Math.sin(p.h);
+    list.forEach((o, i) => { im.instanceMatrix.array.set(o.m, i * 16); col.set(o.c, i * 3); cov[i * 4] = o.K.tile; cov[i * 4 + 1] = far[i] = o.far; cov[i * 4 + 2] = o.K.amp; cov[i * 4 + 3] = o.K.base; hw = Math.max(hw, Math.abs((o.m[14] - cz) * ch - (o.m[12] - cx) * sh)); });
+    g.setAttribute('aCov', new THREE.InstancedBufferAttribute(cov, 4)); im.instanceColor = new THREE.InstancedBufferAttribute(col, 3); im.receiveShadow = true; im.computeBoundingSphere(); im.boundingSphere.radius += 1; im.count = 0; im.visible = false; out.add(im);
+    out.userData.cells.push({ im, far, x: cx, z: cz, ch, sh, hl: (s1 - s0) / nc / 2 + 2, hw });
+    if (ci & 1) yield;
   }
   return out;
 }

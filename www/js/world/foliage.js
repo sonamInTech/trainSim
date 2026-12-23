@@ -109,39 +109,57 @@ export function coverAtlas() {
   tile(COVER.kans, 12, (r) => { grass(r, 90, 150, 340, 10, 260, [[92, 94, 52], [150, 154, 90], [172, 166, 104], [128, 142, 76]]); for (let i = 0; i < 17; i++) { const x0 = X(r, 110), h = 270 + r() * 200, lean = (r() - 0.5) * 170, [x, y] = blade(x0, h, 5, lean, [140, 128, 80], [206, 194, 154]); const a = Math.atan2(lean, h) * 1.3; for (let j = 0; j < 62; j++) { const t = r() * 128, wd = 11 * Math.sin(clamp((t + 14) / 132, 0, 1) * PI); const px = x - Math.sin(a) * t + (r() - 0.5) * 2 * wd, py = y + Math.cos(a) * t; g.fillStyle = `rgba(${188 + r() * 34 | 0},${176 + r() * 32 | 0},${150 + r() * 28 | 0},.8)`; g.beginPath(); g.ellipse(px, py, 5.5, 2.4, PI / 2 + (r() - 0.5) * 1.2, 0, TAU); g.fill(); } } });
   COVER_TEX = bleedTexture(cv, g); COVER_TEX.anisotropy = 4; return COVER_TEX;
 }
-// a tuft: n upright cards fanned round the root, darker at the soil; normals point up so it shades like the turf
-function tuft(id, w, h, n = 3, { spread = 0.12, lean = 0.12, base = 0.5, tint = [1, 1, 1], split = 1 } = {}) {
-  const pos = [], uv = [], col = [], nor = [], idx = [], r = rng(id * 37 + n * 5 + 1), u0 = (id % COLS) / COLS, v0 = 1 - (Math.floor(id / COLS) + 1) / ROWS, pad = 0.004;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * PI + r() * 0.35, c = Math.cos(a), s = Math.sin(a), ox = (r() - 0.5) * spread * w, oz = (r() - 0.5) * spread * w, ln = (r() - 0.5) * 2 * lean * h, flip = r() < 0.5, b = pos.length / 3;
+// Ground cover: every kind of grass, flower and crop is the same small fan of upright cards. The instance says which
+// tile it shows, how far away it is still drawn, how much it sways and how dark its foot is, so one stretch of line is
+// one or two draws. Card size sits in the instance matrix (x/z = width, y = height).
+// kind: [tile, width, height, geometry, foot shade, sway (crops negative: no soil tint), tint]
+const K = (id, w, h, o = {}) => ({ tile: id, w, h, geo: o.geo || 'low', base: o.base ?? 0.5, amp: o.amp ?? 0.2, tint: o.tint || [1, 1, 1] });
+export const COVER_KIND = {
+  lush: K(COVER.lush, 1.05, 0.62), meadow: K(COVER.meadow, 1.0, 0.56), dry: K(COVER.dry, 0.95, 0.52), tall: K(COVER.meadow, 1.2, 1.05),
+  carpet: K(COVER.lush, 1.35, 0.27, { base: 0.62, amp: 0.16 }), carpetDry: K(COVER.dry, 1.3, 0.24, { base: 0.7, amp: 0.16 }), weeds: K(COVER.weeds, 1.0, 0.72), kans: K(COVER.kans, 1.9, 2.3),
+  flowersY: K(COVER.flowersY, 0.85, 0.5), flowersW: K(COVER.flowersW, 0.85, 0.48), flowersP: K(COVER.flowersP, 0.95, 0.6), flowersR: K(COVER.flowersP, 0.95, 0.62, { tint: [1.12, 0.86, 0.72] }),
+  wheat: K(COVER.wheat, 1.5, 0.86, { geo: 'crop', amp: -0.12 }), wheatGold: K(COVER.wheatGold, 1.5, 0.92, { geo: 'crop', amp: -0.12 }), young: K(COVER.lush, 1.15, 0.42, { geo: 'crop', base: 0.75, amp: -0.12, tint: [0.92, 1.06, 0.8] }),
+  mustard: K(COVER.mustard, 1.5, 1.12, { geo: 'crop', amp: -0.12 }), cane: K(COVER.cane, 2.1, 3.0, { geo: 'tall', amp: -0.12 }),
+};
+function fan(seed, spread, lean, split) {
+  const pos = [], uv = [], nor = [], idx = [], r = rng(seed);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * PI + r() * 0.35, c = Math.cos(a), s = Math.sin(a), ox = (r() - 0.5) * spread, oz = (r() - 0.5) * spread, ln = (r() - 0.5) * 2 * lean, flip = r() < 0.5, b = pos.length / 3;
     for (let q = 0; q <= split; q++) for (const e of [-0.5, 0.5]) {
-      const t = q / split, px = e * w; pos.push(ox + c * px - s * ln * t * t, h * t, oz + s * px + c * ln * t * t);
-      uv.push(u0 + pad + (1 / COLS - 2 * pad) * (flip ? 0.5 - e : e + 0.5), v0 + (1 / ROWS - pad) * t); const k = lerp(base, 1.05, Math.min(1, t * 1.3)); col.push(tint[0] * k, tint[1] * k, tint[2] * k); nor.push(0, 1, 0);
+      const t = q / split; pos.push(ox + c * e - s * ln * t * t, t, oz + s * e + c * ln * t * t); uv.push(flip ? 0.5 - e : e + 0.5, t); nor.push(0, 1, 0);
       if (q < split && e < 0) { const o = b + q * 2; idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); }
     }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
-  g.computeBoundingSphere(); g.userData.shared = true; return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
-let CG = null;
-export function coverGeos() {
-  if (CG) return CG;
-  const C = COVER;
-  CG = {
-    lush: tuft(C.lush, 1.05, 0.62), meadow: tuft(C.meadow, 1.0, 0.56), dry: tuft(C.dry, 0.95, 0.52), tall: tuft(C.meadow, 1.2, 1.05),
-    carpet: tuft(C.lush, 1.35, 0.27, 3, { base: 0.62 }), carpetDry: tuft(C.dry, 1.3, 0.24, 3, { base: 0.7 }), weeds: tuft(C.weeds, 1.0, 0.72), kans: tuft(C.kans, 1.9, 2.3, 3, { split: 2 }),
-    wheat: tuft(C.wheat, 1.5, 0.86, 3, { spread: 0.5 }), wheatGold: tuft(C.wheatGold, 1.5, 0.92, 3, { spread: 0.5 }), young: tuft(C.lush, 1.15, 0.42, 3, { spread: 0.7, base: 0.75, tint: [0.92, 1.06, 0.8] }),
-    mustard: tuft(C.mustard, 1.5, 1.12, 3, { spread: 0.5 }), cane: tuft(C.cane, 2.1, 3.0, 3, { spread: 0.6, split: 2 }),
-    flowersY: tuft(C.flowersY, 0.85, 0.5), flowersW: tuft(C.flowersW, 0.85, 0.48), flowersP: tuft(C.flowersP, 0.95, 0.6), flowersR: tuft(C.flowersP, 0.95, 0.62, 3, { tint: [1.12, 0.86, 0.72] }),
-  };
-  return CG;
-}
+let FANS = null;
+export function coverFan(kind) { FANS ||= { low: fan(38, 0.12, 0.08, 1), crop: fan(41, 0.5, 0.08, 1), tall: fan(43, 0.6, 0.15, 2) }; return FANS[kind].clone(); }
 
 /* ---------------- shared foliage shading ---------------- */
 // air pushed aside by the player's train: a = head, b = tail (world), k = strength from the train's speed
 export const WAKE = { a: { value: new THREE.Vector3(1e6, 0, 0) }, b: { value: new THREE.Vector3(1e6, 0, 1) }, k: { value: 0 } };
 export const WINDK = { value: 1 }; // weather wind strength
 export const NOISE_U = { value: null };
+// distances shared by all vegetation: near/far edge of the band where real trees cross-fade with their light far
+// versions, how far the furthest woods are drawn, and the ground-cover range factor (adaptive quality eases it)
+export const TREE_LOD = { value: new THREE.Vector3(150, 180, 1e6) };
+export const COVER_K = { value: 1 };
+// screen-door dissolve: things fade in where they stand at full size, with no sorting and no popping
+export const DITHER = 'float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }\n';
+// gusts roll across the land as slow travelling waves; each plant flutters on top of them
+const GUST = `float gustW = 0.5 + 0.5 * sin(dot(ip.xz, vec2(0.043, 0.027)) - uTime * 1.15) * sin(dot(ip.xz, vec2(-0.017, 0.038)) - uTime * 0.43);
+  float gust = 0.35 + 1.1 * gustW * gustW;
+  vec3 push = vec3(0.92, 0.0, 0.38) * (0.55 * gust + 0.45 * sin(uTime * 1.7 + ip.x * 0.31 + ip.z * 0.23)) * gust;
+  push += vec3(sin(uTime * 3.4 + position.x * 2.1 + ip.z), 0.0, cos(uTime * 3.0 + position.z * 2.3 + ip.x)) * 0.24 * gust;`;
+const wake = (k) => `vec2 ab = uWakeB.xz - uWakeA.xz; float L2 = max(1.0, dot(ab, ab)), h = clamp(dot(ip.xz - uWakeA.xz, ab) / L2, 0.0, 1.0); vec2 q = ip.xz - uWakeA.xz - ab * h; float wk = uWakeK * smoothstep(17.0, 3.5, length(q)); vec2 dir = -ab / sqrt(L2);
+    push += wk * (vec3(dir.x, 0.0, dir.y) * (1.6 + 0.7 * sin(uTime * 13.0 + h * 90.0)) + vec3(q.x, 0.0, q.y) * 0.05 + vec3(sin(uTime * 17.0 + ip.x * 3.0), 0.0, cos(uTime * 15.0 + ip.z * 3.0)) * 0.6) * ${k};`;
+const sunThrough = (trans) => `#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+  { // sun shining through the blades: brightest when looking towards the light
+    vec3 Ld = directionalLights[0].direction; float thru = pow(clamp(dot(-Ld, normalize(vViewPosition)) , 0.0, 1.0), 3.0), wrap = clamp(0.5 - 0.5 * dot(normal, Ld), 0.0, 1.0);
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.08, 1.04, 0.74) * directionalLights[0].color * RECIPROCAL_PI * (${trans.toFixed(2)} * (0.35 * wrap + 0.9 * thru)); }
+  #endif`;
+const selfGlow = (g) => `#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * ${g.toFixed(3)} * (1.0 - uNightL);`;
 const WIND_PARS = 'uniform float uTime, uWakeK, uWindK; uniform vec3 uWakeA, uWakeB;\n';
 // Two-sided cards keep one normal on both faces. (three.js flips it for back faces, which lit half of all leaves
 // and blades as if they faced the ground.)
@@ -149,39 +167,54 @@ export function foliageFragment(src) { return src.replace('#include <normal_frag
 // mip levels average thin leaves away; scale alpha back up with the level so crowns and turf keep their density
 const alphaKeep = (w, h, k) => `#include <map_fragment>
   { vec2 tx = vMapUv * vec2(${w.toFixed(1)}, ${h.toFixed(1)}); vec2 dx = dFdx(tx), dy = dFdy(tx); float lv = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); diffuseColor.a *= 1.0 + lv * ${k.toFixed(2)}; }`;
-// opts: amp sway per metre above hMin; trans light passing through; fade distance at which cover sinks into the turf
-export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0.05, fade = 0, patch = false, keep = 0.22, night }) {
+// opts: amp sway per metre above hMin; trans light passing through; lod: cross-fade with the far version of the tree
+export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0.05, lod = false, keep = 0.22, night }) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.85, metalness: 0, ...params }), img = params.map.image, tw = img.width, th = img.height;
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: shared.time, uWakeA: WAKE.a, uWakeB: WAKE.b, uWakeK: WAKE.k, uWindK: WINDK, uNightL: night }); if (patch) sh.uniforms.uNoiseV = NOISE_U;
-    sh.vertexShader = WIND_PARS + (patch ? 'uniform sampler2D uNoiseV; varying vec3 vPatch;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    Object.assign(sh.uniforms, { uTime: shared.time, uWakeA: WAKE.a, uWakeB: WAKE.b, uWakeK: WAKE.k, uWindK: WINDK, uNightL: night }); if (lod) sh.uniforms.uTreeLod = TREE_LOD;
+    sh.vertexShader = WIND_PARS + (lod ? 'uniform vec3 uTreeLod; varying float vLod;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   #ifdef USE_INSTANCING
     vec3 ip = instanceMatrix[3].xyz; mat3 im3 = mat3(instanceMatrix); float is2 = max(1e-4, dot(im3[0], im3[0]));
   #else
     vec3 ip = vec3(0.0); mat3 im3 = mat3(1.0); float is2 = 1.0;
   #endif
   float sw = max(0.0, position.y - ${hMin.toFixed(2)}) * ${amp.toFixed(4)} * uWindK;
-  // gusts roll across the land as slow travelling waves; each plant flutters on top of them
-  float gustW = 0.5 + 0.5 * sin(dot(ip.xz, vec2(0.043, 0.027)) - uTime * 1.15) * sin(dot(ip.xz, vec2(-0.017, 0.038)) - uTime * 0.43);
-  float gust = 0.35 + 1.1 * gustW * gustW;
-  vec3 push = vec3(0.92, 0.0, 0.38) * (0.55 * gust + 0.45 * sin(uTime * 1.7 + ip.x * 0.31 + ip.z * 0.23)) * gust;
-  push += vec3(sin(uTime * 3.4 + position.x * 2.1 + ip.z), 0.0, cos(uTime * 3.0 + position.z * 2.3 + ip.x)) * 0.24 * gust;
+  ${GUST}
   // slipstream beside the train
-  if (uWakeK > 0.01) { vec2 ab = uWakeB.xz - uWakeA.xz; float L2 = max(1.0, dot(ab, ab)), h = clamp(dot(ip.xz - uWakeA.xz, ab) / L2, 0.0, 1.0); vec2 q = ip.xz - uWakeA.xz - ab * h; float wk = uWakeK * smoothstep(17.0, 3.5, length(q)); vec2 dir = -ab / sqrt(L2);
-    push += wk * (vec3(dir.x, 0.0, dir.y) * (1.6 + 0.7 * sin(uTime * 13.0 + h * 90.0)) + vec3(q.x, 0.0, q.y) * 0.05 + vec3(sin(uTime * 17.0 + ip.x * 3.0), 0.0, cos(uTime * 15.0 + ip.z * 3.0)) * 0.6) * ${key === 'leaf' ? '0.8' : '1.6'}; sw = max(sw, wk * max(0.0, position.y - ${hMin.toFixed(2)}) * ${(amp * 0.8).toFixed(4)}); }
+  if (uWakeK > 0.01) { ${wake('0.8')} sw = max(sw, wk * max(0.0, position.y - ${hMin.toFixed(2)}) * ${(amp * 0.8).toFixed(4)}); }
   vec3 pl = (push * im3) / is2; transformed.xz += pl.xz * sw * sqrt(is2); transformed.y -= min(position.y * 0.5, dot(pl.xz, pl.xz) * sw * sw * 0.5 / max(0.2, position.y));
-  ${fade ? `transformed *= 1.0 - smoothstep(${(fade * 0.72).toFixed(1)}, ${fade.toFixed(1)}, distance(ip.xz, cameraPosition.xz));` : ''}
-  ${patch ? `vec4 pn = textureLod(uNoiseV, ip.xz * 0.0057, 0.0), pm = textureLod(uNoiseV, ip.xz * 0.041, 2.0); float thinP = smoothstep(0.42, 0.7, pm.r * 0.55 + pn.g * 0.45);
-  vPatch = mix(vec3(0.93, 1.0, 0.86), vec3(1.16, 1.0, 0.78), thinP) * (0.82 + 0.36 * pm.g);` : ''}`);
-    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', alphaKeep(tw, th, keep) + (patch ? '\n  diffuseColor.rgb *= vPatch;' : ''))
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-  #if NUM_DIR_LIGHTS > 0
-  { // sun shining through the blades: brightest when looking towards the light
-    vec3 Ld = directionalLights[0].direction; float thru = pow(clamp(dot(-Ld, normalize(vViewPosition)) , 0.0, 1.0), 3.0), wrap = clamp(0.5 - 0.5 * dot(normal, Ld), 0.0, 1.0);
-    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.08, 1.04, 0.74) * directionalLights[0].color * RECIPROCAL_PI * (${trans.toFixed(2)} * (0.35 * wrap + 0.9 * thru)); }
-  #endif`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(3)} * (1.0 - uNightL);`);
-    sh.fragmentShader = 'uniform float uNightL;\n' + (patch ? 'varying vec3 vPatch;\n' : '') + fs;
+  ${lod ? 'vLod = 1.0 - smoothstep(uTreeLod.x, uTreeLod.y, distance(ip.xz, cameraPosition.xz)); if (vLod <= 0.0) transformed *= 0.0;' : ''}`);
+    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, keep)).replace('#include <lights_fragment_end>', sunThrough(trans)).replace('#include <emissivemap_fragment>', selfGlow(glow));
+    sh.fragmentShader = 'uniform float uNightL;\n' + (lod ? 'varying float vLod;\n' + DITHER : '') + fs;
   };
-  m.customProgramCacheKey = () => 'fol-' + [key, amp, hMin, trans, glow, fade, patch, keep].join();
+  m.customProgramCacheKey = () => 'fol-' + [key, amp, hMin, trans, glow, lod, keep].join();
   return m;
+}
+// aCov per instance: tile, distance (m) at which it has dissolved completely, sway, foot shade
+export function coverMaterial(night) {
+  const map = coverAtlas(), m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.92, metalness: 0 });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uTime: shared.time, uWakeA: WAKE.a, uWakeB: WAKE.b, uWakeK: WAKE.k, uWindK: WINDK, uNightL: night, uNoiseV: NOISE_U, uCoverK: COVER_K });
+    sh.vertexShader = WIND_PARS + 'attribute vec4 aCov; uniform sampler2D uNoiseV; uniform float uCoverK; varying vec3 vPatch; varying float vLod;\n' + sh.vertexShader
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+  vMapUv = vec2((mod(aCov.x, ${COLS}.0) + 0.016 + 0.968 * uv.x) / ${COLS}.0, 1.0 - (floor(aCov.x / ${COLS}.0) + 1.0 - uv.y * 0.988) / ${ROWS}.0);`)
+      .replace('#include <begin_vertex>', `vec3 transformed = position;
+  vec3 ip = instanceMatrix[3].xyz; mat3 im3 = mat3(instanceMatrix); float is2 = max(1e-4, dot(im3[0], im3[0])), sy = length(im3[1]), Y = position.y * sy;
+  float dist = distance(ip.xz, cameraPosition.xz) * uCoverK;
+  vLod = 1.0 - smoothstep(aCov.y * 0.8, aCov.y, dist);
+  if (vLod <= 0.0) { transformed *= 0.0; vPatch = vec3(1.0); } else {
+    ${GUST}
+    float sw = max(0.0, Y - 0.05) * abs(aCov.z) * uWindK;
+    if (uWakeK > 0.01) { ${wake('1.6')} sw = max(sw, wk * Y * abs(aCov.z) * 0.8); }
+    vec2 W = push.xz * sw; transformed.xz *= 1.0 + 0.4 * smoothstep(70.0, 330.0, dist); // the thinner stand far away keeps its cover
+    transformed.xz += ((vec3(W.x, 0.0, W.y) * im3) / is2).xz; transformed.y -= min(Y * 0.5, dot(W, W) * 0.5 / max(0.2, Y)) / sy;
+    vPatch = vec3(1.0);
+    if (aCov.z > 0.0) { vec4 pn = textureLod(uNoiseV, ip.xz * 0.0057, 0.0), pm = textureLod(uNoiseV, ip.xz * 0.041, 2.0); float thinP = smoothstep(0.42, 0.7, pm.r * 0.55 + pn.g * 0.45);
+      vPatch = mix(vec3(0.93, 1.0, 0.86), vec3(1.16, 1.0, 0.78), thinP) * (0.82 + 0.36 * pm.g); }
+    vPatch *= mix(aCov.w, 1.05, min(1.0, position.y * 1.3));
+  }`);
+    sh.fragmentShader = 'uniform float uNightL; varying vec3 vPatch; varying float vLod;\n' + DITHER + foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' + alphaKeep(map.image.width, map.image.height, 0.22) + '\n  diffuseColor.rgb *= vPatch;')
+      .replace('#include <lights_fragment_end>', sunThrough(0.28)).replace('#include <emissivemap_fragment>', selfGlow(0.03));
+  };
+  m.customProgramCacheKey = () => 'cover2'; return m;
 }

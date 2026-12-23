@@ -3,7 +3,9 @@
 // invisible ones are left alone. Returns { before, after } mesh counts.
 import { THREE } from './util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-export function bakeStatic(root, { minCount = 2 } = {}) {
+export function bakeStatic(...a) { const it = bakeStaticGen(...a); let r; while (!(r = it.next()).done); return r.value; }
+// the same in slices, one material at a time, for things baked while the train is running
+export function* bakeStaticGen(root, { minCount = 2 } = {}) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), buckets = new Map(); let before = 0;
   root.traverse((m) => {
@@ -16,6 +18,7 @@ export function bakeStatic(root, { minCount = 2 } = {}) {
   let after = before; const m4 = new THREE.Matrix4();
   for (const list of buckets.values()) {
     if (list.length < minCount) continue;
+    yield;
     const geos = list.map((m) => { const g = m.geometry.clone(); g.applyMatrix4(m4.multiplyMatrices(inv, m.matrixWorld)); for (const k of Object.keys(g.morphAttributes)) delete g.morphAttributes[k]; return g; });
     const merged = mergeGeometries(geos, false); geos.forEach((g) => g.dispose()); if (!merged) continue;
     const a = list[0], mesh = new THREE.Mesh(merged, a.material);

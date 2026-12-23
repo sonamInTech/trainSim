@@ -25,6 +25,8 @@ Owner: Sonam Kumari (Sona). Everything the game needs is in `www/` and runs offl
 - Station halts and red-signal waits must stay under 60 s (`STOP_MAX`, `RED_MAX` in `rail/traffic.js`).
 - Sound is fully procedural (`game/audio.js`); avoid hissy white noise and steady pure tones (they read as a fan or a horn).
 - Never replace a whole file from an older copy: several tools have worked on this project. Edit the current file.
+- Plants never scale up as they come into view: ground cover dissolves in per plant (`updateCover`, `COVER_RANGE`), trees cross-fade one by one (`NearSet`, `TREE_LOD`).
+- Anything built while driving is a generator that yields often (`buildChunkGen`, `buildStationGen`, `terrainChunkGen`, …): a step longer than a few ms is a visible hitch.
 - Performance: the target laptop has an RTX 5070 Laptop GPU, but browsers default to the Intel UHD iGPU. Use the NVIDIA launcher when measuring.
 
 ## History / design notes

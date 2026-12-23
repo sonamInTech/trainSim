@@ -5,6 +5,9 @@ import {localClimate} from './env/RegionalClimate.js';
 // the formation (cuttings and embankments), flattened around stations and opened under bridges.
 import { THREE, fbm, noise2, smooth, lerp, clamp } from '../lib/util.js';
 import { biomeWeightsAt, dominantRegionAt } from './route.js';
+import { fieldAt } from './nature.js';
+// ground under each crop, so a field keeps its colour where the plants themselves are too far away to draw
+const FIELD_COL = [[0.42, 0.56, 0.24], [0.46, 0.62, 0.28], [0.74, 0.6, 0.32], [0.8, 0.7, 0.2], [0.36, 0.52, 0.22], [0.47, 0.37, 0.27], [0.4, 0.54, 0.27]];
 const HALF_PI = Math.PI / 2;
 
 export const REGION_CFG = {
@@ -273,7 +276,8 @@ export class Ground {
 // Close columns resolve the 5 m channel, sloping banks and station benches.
 const OFF = [0,3,6,10,15,22,28,32,35.4,38,40.6,43,46,52,59,66,73,80,87,94,101,108,115,122,129,136,145,155,173,195,250,320,400,500,620];
 export const D_OFFS = [...OFF.slice(1).reverse().map((v) => -v), ...OFF];
-export function terrainChunk(ground, s0, s1, mat) {
+export function terrainChunk(...a) { const it = terrainChunkGen(...a); let r; while (!(r = it.next()).done); return r.value; }
+export function* terrainChunkGen(ground, s0, s1, mat) {
   const step = ground.lite && ['punjab','gangetic','bengal','rajasthan'].includes(ground.region) ? 10 : 8, cols = D_OFFS.length, rowS = [];
   for (let s = s0; s < s1 - 0.01; s += step) rowS.push(s); rowS.push(s1);
   // the ground steps from the cutting floor to the hilltop exactly at each portal (hidden behind the portal face)
@@ -287,6 +291,7 @@ export function terrainChunk(ground, s0, s1, mat) {
   const p = {};
   const base = (ground.region === 'ghats' || ground.region === 'konkan') ? [0.82, 0.9, 0.78] : ground.region === 'himalaya' ? [0.76, 0.84, 0.76] : ground.region === 'rajasthan' ? [1, 0.97, 0.92] : [0.92, 0.95, 0.88];
   for (let r = 0; r < rows; r++) {
+    if (r % 3 === 2) yield;
     const s = rowS[r];
     ground.path.at(s, p);
     const rx = -Math.sin(p.h), rz = Math.cos(p.h);
@@ -314,6 +319,7 @@ export function terrainChunk(ground, s0, s1, mat) {
             else if (fp < -0.22) { rr = 0.28; rg = 0.49; rb = 0.22; }
             else { rr = 0.35; rg = 0.55; rb = 0.25; }
             rr *= n; rg *= n; rb *= n;
+            const f = Math.abs(d) > 17 && fieldAt(reg, s, d), fcol = f && FIELD_COL[f.crop]; if (fcol) { rr = lerp(rr, fcol[0] * n, 0.8); rg = lerp(rg, fcol[1] * n, 0.8); rb = lerp(rb, fcol[2] * n, 0.8); }
           } else if (reg === 'rajasthan') {
             const rock = smooth(15, 45, rel);
             rr = lerp(0.86 * n, 0.76, rock); rg = lerp(0.73 * n, 0.60, rock); rb = lerp(0.49 * n, 0.44, rock);
@@ -400,6 +406,7 @@ export function terrainChunk(ground, s0, s1, mat) {
       col[i * 3] = cr; col[i * 3 + 1] = cg; col[i * 3 + 2] = cb;
     }
   }
+  yield;
   const idx = [];
   for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) { const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry();

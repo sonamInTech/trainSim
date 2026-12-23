@@ -7,7 +7,7 @@ import { THREE, V3, PI, Batch, box, boxUV, cyl, canvasTex, rng, FONT, lerp, clam
 import { frameAt, stationMaterials } from './station.js';
 import { sweep } from './track.js';
 import { PREFAB, VC, FOLIAGE, shared } from './props.js';
-import { TREES, initTrees, treeMesh, treeVariants, treeImpostor, woodsMesh, waterMaterial, fieldLayout, FIELD_PERIOD } from './nature.js';
+import { TREES, initTrees, treeMesh, treeVariants, NearSet, woodsMesh, waterMaterial, fieldLayout, FIELD_PERIOD } from './nature.js';
 import { crowd, dressAnimal, MODE } from './creatures.js';
 import { NIGHT } from './life.js';
 import { biomeWeightsAt, dominantRegionAt } from './route.js';
@@ -640,7 +640,7 @@ const VEG = {
 };
 // every tree a little different: some yellower, some deeper, some dusty (same tint near and far, so nothing pops)
 const TINT = new THREE.Color();
-function tintTrees(im, ids, kindOf) { ids.forEach((id, i) => { if (kindOf(id) === 'snowpine') { im.setColorAt(i, TINT.setRGB(1, 1, 1)); return; } const a = Math.abs(Math.sin(id * 12.9898 + 4.1) * 43758.5453) % 1, b = Math.abs(Math.sin(id * 78.233 + 1.7) * 24634.6345) % 1, v = 0.8 + 0.32 * a; im.setColorAt(i, TINT.setRGB(v * (0.94 + 0.2 * b), v, v * (1.02 - 0.24 * b))); }); }
+function treeTint(id, kind) { if (kind === 'snowpine') return TINT.setRGB(1, 1, 1); const a = Math.abs(Math.sin(id * 12.9898 + 4.1) * 43758.5453) % 1, b = Math.abs(Math.sin(id * 78.233 + 1.7) * 24634.6345) % 1, v = 0.8 + 0.32 * a; return TINT.setRGB(v * (0.94 + 0.2 * b), v, v * (1.02 - 0.24 * b)); }
 // Woods, groves and field-edge tree lines beyond the detailed trees. Only the light impostors are used out here,
 // so whole hillsides can be wooded for a few thousand triangles.
 const WOODS = { // trees per 200 m, how much of the land stays open (-1..1), and the mix
@@ -667,10 +667,11 @@ export function* farWoods(path, ground, region, s0, s1, seed, avoid, density, ou
   }
   yield;
   const items = []; for (const [kind, list] of Object.entries(lists)) list.forEach((m, i) => items.push([kind, i, m]));
-  const im = woodsMesh(items); if (im) { tintTrees(im, items.map((_, i) => i), (i) => items[i][0]); im.computeBoundingSphere(); out.add(im); }
+  const im = woodsMesh(items); if (im) { items.forEach((it, i) => im.setColorAt(i, treeTint(i, it[0]))); im.computeBoundingSphere(); out.add(im); }
 }
-export function vegetationChunk(path, ground, region, s0, s1, seed, avoid, density = 1) {
-  const lods = [];
+export function vegetationChunk(...a) { const it = vegetationGen(...a); let r; while (!(r = it.next()).done); return r.value; }
+export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, density = 1) {
+  const lods = [], far = [], farCol = [];
   const g = new THREE.Group(), r = rng(seed), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new V3(), sc = new V3();
   const isMulti = ground.route?.biomes?.length;
   let speciesList;
@@ -685,8 +686,9 @@ export function vegetationChunk(path, ground, region, s0, s1, seed, avoid, densi
     const habitat=localClimate(ground.route,(s0+s1)/2)[2];
     const grove=['forest','palm','pine','bamboo','shrub','neem','banana'].includes(kind);
     const n = Math.round(dens * (s1 - s0) * (grove ? habitat*1.24 : 1) / 4 * (['buffalo', 'cow', 'camel', 'haystack'].includes(kind) ? 1 : Math.min(1.25, 0.45 + 0.55 * density)));
-    const mats = [], dists = [];
+    const mats = [], dists = []; yield;
     for (let i = 0; i < n; i++) {
+      if ((i & 63) === 63) yield;
       const s = s0 + r() * (s1 - s0);
       let effReg = region;
       if (isMulti) {
@@ -720,16 +722,15 @@ export function vegetationChunk(path, ground, region, s0, s1, seed, avoid, densi
       const list = mats.map((mm) => { const p0 = new V3().setFromMatrixPosition(mm), q0 = new THREE.Quaternion().setFromRotationMatrix(mm), y0 = new THREE.Euler().setFromQuaternion(q0, 'YXZ').y; return { x: p0.x, y: p0.y + 0.15, z: p0.z, yaw: y0, mode: r() < 0.25 ? MODE.rest : MODE.graze, phase: r() * 20, h: 0.92 + r() * 0.16, girth: 0.95 + r() * 0.1, ...dressAnimal(r, kind) }; });
       g.add(crowd(kind, list, { lod: true, far: 70, shadows: true })); continue; }
     if (!isTree) { const im = new THREE.InstancedMesh(PREFAB[kind], VC, mats.length); mats.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = true; im.receiveShadow = false; im.computeBoundingSphere(); g.add(im); continue; }
-    // spread the instances over the species' variants; each variant gets a near mesh and a far impostor
+    // spread the instances over the species' variants. Real trees are drawn only near the camera, tree by tree; the far
+    // versions of every species in the chunk share one draw.
     const nv = treeVariants(kind);
-    for (let v = 0; v < nv; v++) for (const band of [0, 1]) {
-      const ids = mats.map((_, i) => i).filter((i) => i % nv === v && (dists[i][0] >= 130) === !!band); if (!ids.length) continue;
-      const hi = treeMesh(kind, ids.length, v); ids.forEach((id, i) => hi.setMatrixAt(i, mats[id])); tintTrees(hi, ids, () => kind); hi.computeBoundingSphere(); g.add(hi);
-      const lo = treeImpostor(kind, ids.length, v);
-      if (lo) { ids.forEach((id, i) => lo.setMatrixAt(i, mats[id])); tintTrees(lo, ids, () => kind); lo.computeBoundingSphere(); lo.visible = false; g.add(lo);
-        const c = new V3(); ids.forEach((id) => c.add(new V3(dists[id][1], 0, dists[id][2]))); c.divideScalar(ids.length); lods.push([hi,lo,c,false,band]); }
-    }
+    for (let v = 0; v < nv; v++) { const mm = mats.filter((_, i) => i % nv === v); if (!mm.length) continue;
+      const cols = mm.map((_, i) => treeTint(i * nv + v, kind).clone()); lods.push(new NearSet(treeMesh(kind, mm.length, v, true), mm, cols)); g.add(lods[lods.length - 1].im);
+      mm.forEach((m, i) => { far.push([kind, v, m, true]); farCol.push(cols[i]); }); }
   }
+  yield;
+  { const im = woodsMesh(far); if (im) { farCol.forEach((c, i) => im.setColorAt(i, c)); im.computeBoundingSphere(); g.add(im); } }
   if (region !== 'rajasthan' && r() < 0.35) {
     const s = s0 + r() * (s1 - s0), d = (r() < 0.5 ? -1 : 1) * (55 + r() * 300);
     if (!avoid(s, d) && !avoid(s + 10, d) && !avoid(s, d + 10)) {
