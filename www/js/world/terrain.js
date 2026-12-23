@@ -1,3 +1,4 @@
+import { townExtent } from './cityStyles.js';
 import { section, cutSlope, CREST } from './tunnel.js';
 import { forestAt } from './forest.js';
 import { crossing, riverSection, waterwayHeight } from './waterways.js';
@@ -86,13 +87,18 @@ export function coastalShoreDist(route, region, s, d, stations = null) {
 }
 // A station in the hills sits on a short bench cut across the slope.
 // Both the town layout and the terrain generator use these same limits.
+// Towns that really lie on a slope or a narrow coast shelf. Every other place in those regions stands on a plain, so the
+// ground under the whole city is level (Mumbai, Surat, Pune, Bhopal, Guwahati ...).
+const ON_SLOPE = new Set('KLK KOTI RN VID KKW SWV CHI KUDL LNL TGN KJT IGP PTKC JAT JSME MDP LMG MXN DMV KRMI UD KUDA BYNR BTJL MRDW KT KAWR'.split(' '));
 export function hillBench(route, st) {
   const region = st.region || dominantRegionAt(route,st.s);
   if (!['himalaya','ghats','konkan','foothill','assam'].includes(region)) return null;
-  const reach = st.size === 'major' ? 410 : st.size === 'medium' ? 304 : 205;
+  const e = region !== 'himalaya' && !ON_SLOPE.has(String(st.code || st.id)) ? townExtent(st) : null;
+  const reach = e ? e.halfS : st.size === 'major' ? 410 : st.size === 'medium' ? 304 : 205;
   let half = Math.min(reach, st.s - 28);
   for (const br of route.bridges) half = Math.min(half, Math.abs(st.s-br.s)-br.len/2-65);
   for (const t of route.tunnels || []) half = Math.min(half,Math.max(t.s0-st.s,st.s-t.s1)-110);
+  if (e) return { s: st.s, half: Math.max(90, half), width: Math.max(e.maxD, (st.rightMax || 0) + 94), city: true };
   return {s:st.s,half:Math.max(90,half),width:Math.max(118,(st.rightMax||0)+94)};
 }
 export class Ground {

@@ -447,6 +447,14 @@ export function woodsMesh(items) {
   items.forEach(([k, v, mm, nr], i) => { near[i] = +nr; const c = A.cell[k][v % A.cell[k].length]; cells.set(c.slice(0, 4), i * 4); im.setMatrixAt(i, m.multiplyMatrices(mm, sc.makeScale(c[4], c[5], c[4]))); });
   g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 4)); g.setAttribute('aNear', new THREE.InstancedBufferAttribute(near, 1)); im.castShadow = false; im.receiveShadow = false; return im;
 }
+// Trees standing singly in towns, yards and villages: real ones near the camera, stand-ins that dissolve over farther out,
+// and one draw for all of the stand-ins. list: [x, y, z, kind, scale, turn]. Leaves the near sets in g.userData.lods.
+export function plantTrees(g, list, tint) {
+  initTrees(); const by = new Map(), far = [], cols = [], q = new THREE.Quaternion(), up = new V3(0, 1, 0), lods = (g.userData.lods ||= []);
+  list.forEach(([x, y, z, kind, k, turn], i) => { const nv = treeVariants(kind), v = i % nv, m = new THREE.Matrix4().compose(new V3(x, y - 0.1, z), q.setFromAxisAngle(up, turn ?? i * 2.4), new V3(k, k, k)), c = tint ? tint(i, kind).clone() : new THREE.Color(1, 1, 1), key = kind + ':' + v; if (!by.has(key)) by.set(key, [kind, v, [], []]); const b = by.get(key); b[2].push(m); b[3].push(c); far.push([kind, v, m, 1]); cols.push(c); });
+  for (const [kind, v, mm, cc] of by.values()) { const s = new NearSet(treeMesh(kind, mm.length, v, true), mm, cc); lods.push(s); g.add(s.im); }
+  const im = woodsMesh(far); if (im) { cols.forEach((c, i) => im.setColorAt(i, c)); im.computeBoundingSphere(); g.add(im); }
+}
 /* ---------------- per-instance level of detail ---------------- */
 // A set of instances of which only those within reach are drawn. The list is refreshed on the CPU as the camera moves,
 // so a tree or rock costs its full geometry only while it can be seen at full detail.

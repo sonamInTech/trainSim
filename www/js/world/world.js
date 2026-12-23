@@ -29,6 +29,8 @@ import { buildTunnelGen } from './tunnel.js';
 import { horizonMesh } from './horizon.js';
 import { Wild } from './wild.js';
 import { buildTown, buildOSM, osmLoad } from './city.js';
+import { prepareFacades } from './facades.js';
+import { townExtent, villageKind, routeScripts } from './cityStyles.js';
 import { setInteriorLights } from '../lib/materials.js';
 import { Walkers, Smoke, Birds as LifeBirds, crowd, dressPerson, dressAnimal, personKind, bodyFor, MODE, HUMAN_KINDS, NIGHT, trainSeg } from './life.js';
 
@@ -42,7 +44,7 @@ export class World {
     this.region = this.route.region;
     this.month=new Date().getMonth()+1;
     this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.region), vertexColors: true, roughness: 1 }), this.region);
-    setTreeRenderer(renderer); initTrees(); this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
+    setTreeRenderer(renderer); initTrees(); { const t = prepareFacades({ lite, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); if (renderer.initTexture) renderer.initTexture(t); } this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
     this.root = new THREE.Group(); scene.add(this.root);
     this.sky = new SkySystem(scene, renderer, this.region);
     this.chunks = new Map(); this.signals = new Map(); this.crossings = new Map(); this.stations = new Map(); this.anim = [];
@@ -50,7 +52,7 @@ export class World {
     if (this.horizons) { for (const hm of Object.values(this.horizons)) scene.add(hm); }
     else if (this.horizon) scene.add(this.horizon);
     this.renderer = renderer; this.wind = new V3(1.4, 0, 0.5); this.roadMat = () => featureMats().road;
-    this.towns = new Map(); this.osm = {}; this.townZones = this.layout.stations.map((st) => { const k = st.size === 'major' ? 1 : st.size === 'medium' ? 0.6 : 0.25; const bench=this.ground.benches.find(b=>b.s===st.s); return { st, halfS: bench?.half ?? 160 + 520 * k, maxD: bench?.width ?? 100 + 430 * k }; });
+    this.towns = new Map(); this.osm = {}; this.townZones = this.layout.stations.map((st) => { const k = townExtent(st); const bench=this.ground.benches.find(b=>b.s===st.s); return { st, halfS: bench?.half ?? k.halfS, maxD: bench?.width ?? k.maxD }; });
     // a Punjab distributary leaves each main canal and runs beside the line for a couple of km
     this.canals = [];
     if (this.region === 'punjab' || this.region === 'gangetic' || this.region === 'grand') for (const br of this.route.bridges) if (br.type === 'canal') {
@@ -182,8 +184,8 @@ export class World {
     for (const br of R.bridges) if (inside(br.s)) { g.add(crossingWater(P,br,featureMats().river),buildBridge(P, this.ground, br)); if (this.net.double) g.add(buildBridge(offsetPath(P, LINE_D.L2), this.ground, br)); }
     for (const [k, t] of (R.tunnels || []).entries()) if (t.s1 + 1.2 > s0 && t.s0 - 1.2 < s1) { g.add(yield* buildTunnelGen(P, t, k, s0, s1, { region: R.biomes?.length ? dominantRegionAt(R, t.s0) : R.region, double: !!R.double, electrified: R.electrified })); yield; }
     const towns = [];
-    for (let k = 0; k < R.villages.length; k++) { const [s, d] = R.villages[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 31 + 5); g.add(vg); towns.push([vg, s, d, false]); } }
-    for (let k = 0; k < this.hamlets.length; k++) { const [s, d, n] = this.hamlets[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 97 + 3, { n, spread: 0.55 }); g.add(vg); towns.push([vg, s, d, true]); } }
+    for (let k = 0; k < R.villages.length; k++) { const [s, d] = R.villages[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 31 + 5, { kind: villageKind(this.layout.stations, s, dominantRegionAt(this.route, s)), lite: this.lite }); this.nearParts(vg, i); g.add(vg); towns.push([vg, s, d, false]); } }
+    for (let k = 0; k < this.hamlets.length; k++) { const [s, d, n] = this.hamlets[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 97 + 3, { n, spread: 0.55, kind: villageKind(this.layout.stations, s, dominantRegionAt(this.route, s)), lite: this.lite }); this.nearParts(vg, i); g.add(vg); towns.push([vg, s, d, true]); } }
     yield;
     for (const rg of buildRegionalEnvironmentChunk(this, s0, s1, i * 9719 + 41, (s, d) => this.avoid(s, d), dyn)) g.add(rg);
     yield;
@@ -215,9 +217,12 @@ export class World {
     const st = this.layout.stations[i], g0 = new THREE.Group(); this.towns.set(i, g0); this.root.add(g0);
     const data = this.osm[st.id], roadMat = featureMats().road;
     const g = data ? yield* buildOSM(this, st, data, roadMat) : yield* buildTown(this, st, roadMat);
-    if (g) g0.add(g); g0.userData.osm = !!data; g0.userData.stats = g && g.userData.stats; g0.userData.walk = (g && g.userData.walk) || []; for (const k of ['roads', 'junctions', 'sig', 'sigOff','turns','centerS','activity']) if (g && g.userData[k] !== undefined) g0.userData[k] = g.userData[k];
+    if (g) { g0.add(g); this.nearParts(g, 't' + i); } g0.userData.osm = !!data; g0.userData.stats = g && g.userData.stats; g0.userData.walk = (g && g.userData.walk) || []; for (const k of ['roads', 'junctions', 'sig', 'sigOff','turns','centerS','activity']) if (g && g.userData[k] !== undefined) g0.userData[k] = g.userData[k];
   }
-  disposeTown(i) { const g = this.towns.get(i); if (!g) return; this.jobs = (this.jobs || []).filter((j) => !(j.kind === 't' && j.i === i)); this.root.remove(g); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); const m = o.material; if (m && m.userData && m.userData.own) m.dispose(); }); this.towns.delete(i); }
+  // small parts (railings, signs, roof clutter) are drawn near the camera only
+  nearParts(g, key) { for (const o of g.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [o.userData.nearAt, o.userData.nearOnly, key]); if (g.userData.lods) (this.vegLod ||= new Map()).set(key + '#' + g.id, g); }
+  forgetLods(key) { if (this.vegLod) for (const k of this.vegLod.keys()) if (k === key || String(k).startsWith(key + '#')) this.vegLod.delete(k); }
+  disposeTown(i) { const g = this.towns.get(i); if (!g) return; if (this.nearOnly) for (const [o, v] of this.nearOnly) if (v[2] === 't' + i) this.nearOnly.delete(o); this.forgetLods('t' + i); this.jobs = (this.jobs || []).filter((j) => !(j.kind === 't' && j.i === i)); this.root.remove(g); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); const m = o.material; if (m && m.userData && m.userData.own) m.dispose(); }); this.towns.delete(i); }
   buildDetail(i) { const it = this.buildDetailGen(i); while (!it.next().done); }
   *buildDetailGen(i) {
     const s0 = i * CH, s1 = Math.min(s0 + CH, this.path.length - 1), g = new THREE.Group();
@@ -303,7 +308,7 @@ export class World {
       if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
       const m = o.material; if (m && m.userData && m.userData.own) { if (m.map) m.map.dispose(); m.dispose(); }
     });
-    this.chunks.delete(i); if (this.vegLod) this.vegLod.delete(i); if (this.nearOnly) for (const [o, v] of this.nearOnly) if (v[2] === i) this.nearOnly.delete(o);
+    this.chunks.delete(i); this.forgetLods(i); if (this.nearOnly) for (const [o, v] of this.nearOnly) if (v[2] === i) this.nearOnly.delete(o);
   }
   setDrawDistance(behind, ahead) { this.drawBehind = behind; this.drawAhead = ahead; }
   wanted(focusS) { const a = Math.max(0, Math.floor((focusS - this.drawBehind) / CH)), b = Math.min(Math.floor((this.path.length - 2) / CH), Math.floor((focusS + this.drawAhead) / CH)); return [a, b]; }

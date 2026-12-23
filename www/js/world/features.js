@@ -8,12 +8,15 @@ import { THREE, V3, PI, Batch, box, boxUV, cyl, canvasTex, rng, FONT, lerp, clam
 import { frameAt, stationMaterials } from './station.js';
 import { sweep } from './track.js';
 import { PREFAB, VC, FOLIAGE, shared } from './props.js';
-import { TREES, initTrees, treeMesh, treeVariants, NearSet, woodsMesh, waterMaterial, fieldLayout, FIELD_PERIOD } from './nature.js';
+import { TREES, initTrees, treeMesh, treeVariants, NearSet, woodsMesh, plantTrees, waterMaterial, fieldLayout, FIELD_PERIOD } from './nature.js';
 import { crowd, dressAnimal, MODE } from './creatures.js';
 import { NIGHT } from './life.js';
 import { biomeWeightsAt, dominantRegionAt } from './route.js';
 import { forestAt, forestGen, farMix } from './forest.js';
 import { WOOD_LOD } from './foliage.js';
+import { Builder, wl } from './buildings.js';
+import { villageHouse, villageLook, SHRINES } from './landmarks.js';
+import { prepareFacades } from './facades.js';
 
 const C = (h) => new THREE.Color(h);
 const FM = {};
@@ -316,115 +319,43 @@ const PAL = {
   himalaya: ['#efeae0', '#d8d4ca', '#c9b9a6', '#e6dfd2', '#b8c4c8', '#d8c2a8'],
   gangetic: ['#e8d8c0', '#d6b694', '#efe5d6', '#c89e78', '#e6caa6', '#c2b098'],
 };
-// Village or hamlet: non-overlapping houses with plinths, framed windows (lit at night), doors, sunshades,
-// roof tanks, stair rooms, dishes; mud huts with thatch (Rajasthan), tiled roofs (Ghats), courtyard walls,
-// cots, hand pumps, haystacks, a shrine with a flag, a shop, a pond, lamp posts and wires.
+// Village or hamlet: houses of the region (kind: see villageKind in cityStyles.js), trees in the yards, cots, hand pumps, haystacks, a shrine with a flag, a shop, a pond, lamp posts and wires.
 // Returns the group with userData.spots (open ground for people/animals) and userData.chimneys (smoke).
 export function buildVillage(...a) { const it = buildVillageGen(...a); let r; do r = it.next(); while (!r.done); return r.value; }
-export function* buildVillageGen(path, ground, region, s, d, seed, { n: nOpt, spread = 1 } = {}) {
+export function* buildVillageGen(path, ground, region, s, d, seed, { n: nOpt, spread = 1, kind = null, lite = false } = {}) {
   const regEff = region === 'grand' ? dominantRegionAt(ground.route, s) : region;
   const S = stationMaterials(), M = fm(), r = rng(seed), b = new Batch(), g = new THREE.Group();
   const n = nOpt || 10 + Math.floor(r() * 14), houses = [], spots = [], chimneys = [];
   const P = (ss, dd) => { const p = path.world(ss, dd, 0); return { x: p.x, z: p.z, h: p.h, y: ground.height(ss, dd) }; };
   const frameM = (ss, dd, yaw, y) => { const p = P(ss, dd); return new THREE.Matrix4().compose(new V3(p.x, y ?? p.y, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new V3(1, 1, 1)); };
   const put = (m, geo, mat, x, y, z, c, rx = 0, ry = 0, rz = 0) => { const mm = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(1, 1, 1)); b.addM(geo, mat, m.clone().multiply(mm), c); };
-  const pal = PAL[regEff] || PAL.punjab, trims = ['#7a3b22', '#2e6db4', '#3b7d3b', '#b03a2e', '#6b4a2e', '#1f6f6f'].map(C);
+  const pal = PAL[regEff] || PAL.punjab;
   const free = (ss, dd, rad) => { if (Math.abs(dd) < 22) return false; for (const h of houses) if (Math.hypot(h.s - ss, h.d - dd) < h.r + rad + 1.2) return false; return true; };
-  let lastY = 0;
+  // the houses themselves come from landmarks.js: raw brick in Bihar, painted kothis in Punjab, ikra and tin in Assam ...
+  prepareFacades({ lite }); const B = new Builder({ tile: 1e6 }), look = villageLook(kind || { punjab: 'punjab', rajasthan: 'raj', ghats: 'konkan', konkan: 'konkan', himalaya: 'snow', bengal: 'bengal', assam: 'assam', kerala: 'kerala', coastal_tn: 'tamil', coastal_ap: 'andhra', deccan: 'deccan', foothill: 'central', coalbelt: 'jharkhand' }[regEff]);
   for (let i = 0, tries = 0; i < n && tries < n * 8; tries++) {
-    if (i - lastY >= 3) { lastY = i; b.build(g); yield; }
-    const ss = s + (r() - 0.5) * 140 * spread, dd = d + (r() - 0.5) * 110 * spread;
-    const hut = regEff === 'rajasthan' && r() < 0.35;
-    const w = hut ? 4 : 5 + r() * 5, dp = hut ? 4 : 5 + r() * 4, rad = Math.hypot(w, dp) / 2;
+    const ss = s + (r() - 0.5) * 140 * spread, dd = d + (r() - 0.5) * 110 * spread, kd = wl(r, look.h), rad = { punjab: 9.6, kerala: 9.6, raj: 7.4, jhopa: 3.2, small: 4 }[kd] || 6;
     if (!free(ss, dd, rad)) continue;
-    const hill = ['himalaya','ghats','konkan','foothill','assam'].includes(regEff);
-    const levels = hill ? [[-1,-1],[-1,1],[1,-1],[1,1],[0,0]].map(([u,v]) => ground.height(ss+u*w*.55,dd+v*dp*.55)) : [];
-    const base = hill ? Math.max(...levels) : undefined;
-    if (hill && base-Math.min(...levels)>2.4) continue;
-    i++; houses.push({ s: ss, d: dd, r: rad });
-    const p = P(ss, dd), yaw = -p.h + (r() < 0.5 ? 0 : PI) + (r() - 0.5) * 0.25, m = frameM(ss, dd, yaw, base);
-    if (hill) put(m,box(w+.2,3.2,dp+.2),S.plain,0,-1.56,0,C('#706c64'));
-    const col = C(pal[Math.floor(r() * pal.length)]), trim = trims[Math.floor(r() * trims.length)];
-    if (hut) { // round mud hut with conical thatch
-      put(m, cyl(2.0, 2.3, 16), S.plain, 0, 1.15, 0, C('#c49a6c')); put(m, cyl(2.08, 0.35, 16), S.plain, 0, 0.17, 0, C('#a87b52'));
-      put(m, new THREE.ConeGeometry(2.6, 2.1, 16), S.plain, 0, 3.3, 0, C('#b8955a')); put(m, box(0.9, 1.7, 0.1), S.wood, 0, 0.85, 2.0);
-      if (r() < 0.4) chimneys.push(new V3().setFromMatrixPosition(m.clone().multiply(new THREE.Matrix4().makeTranslation(0.8, 4.2, 0))));
-      continue;
+    const levels = [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0]].map(([u, v]) => ground.height(ss + u * rad * .6, dd + v * rad * .6)), base = Math.max(...levels); if (base - Math.min(...levels) > 2.4) continue;
+    i++; houses.push({ s: ss, d: dd, r: rad }); const p = P(ss, dd), yaw = -p.h + (r() < 0.5 ? 0 : PI) + (r() - 0.5) * 0.35, dz = kd === 'punjab' || kd === 'kerala' ? -2.6 : 0;
+    B.lod = (Math.abs(dd) < 160 ? 0 : 1) + (lite ? 1 : 0); B.at(p.x + dz * Math.sin(yaw), p.z + dz * Math.cos(yaw), base, yaw); const out = villageHouse(B, kd, r, look.pal[Math.floor(r() * look.pal.length)]); if (base - Math.min(...levels) > 0.8) B.box(0, -2.5, dz ? 1 : 0, out[0], 2.48, out[1], '#7d766a'); B.b = B.t.main;
+    if (r() < 0.32) { const q = out[2] || [-out[0] * 0.3, 3.4, 0], [cx, cz] = B.world(q[0], q[2]); chimneys.push(new V3(cx, base + q[1], cz)); }
+    const m = frameM(ss, dd, yaw, base), ex = r(), hx = out[0] / 2 + (ex < 0.5 ? 1.2 : 2); // cots, hand pumps and haystacks in the yards
+    if (kind !== 'snow' && B.lod < 2) {
+      if (ex < 0.3) { put(m, box(1.9, 0.08, 0.9), S.wood, hx, 0.45, 0, null); put(m, box(1.8, 0.04, 0.8), S.plain, hx, 0.51, 0, C('#d9c9a0')); for (const [lx, lz] of [[-0.85, -0.38], [0.85, -0.38], [-0.85, 0.38], [0.85, 0.38]]) put(m, box(0.07, 0.45, 0.07), S.wood, hx + lx, 0.22, lz, null); }
+      else if (ex < 0.5) { put(m, box(0.6, 0.1, 0.6), S.plain, -hx, 0.05, 0, C('#8e8a82')); put(m, cyl(0.08, 0.9, 8), S.plain, -hx, 0.5, 0, C('#2f6b3a')); put(m, box(0.5, 0.06, 0.06), S.plain, -hx + 0.25, 0.95, 0, C('#2f6b3a'), 0, 0, -0.3); }
+      else if (ex < 0.68 && regEff !== 'ghats') { put(m, cyl(1.4, 1.6, 12, 1.5), S.plain, hx, 0.8, 1, C('#c9a75a')); put(m, new THREE.ConeGeometry(1.55, 1.5, 12), S.plain, hx, 2.35, 1, C('#b8954a')); }
     }
-    const floors = regEff === 'himalaya' ? (r() < 0.48 ? 2 : 1) : r() < (regEff === 'punjab' || regEff === 'gangetic' ? 0.45 : 0.3) ? 2 : 1, h = 3.1 * floors, brick = (regEff === 'punjab' || regEff === 'gangetic') && r() < 0.22;
-    const isHim = regEff === 'himalaya';
-    put(m, box(w, h, dp), brick ? S.brick : S.plain, 0, h / 2, 0, col);
-    put(m, box(w + 0.14, isHim ? 3.2 : 0.5, dp + 0.14), S.plain, 0, isHim ? -1.1 : 0.25, 0, isHim ? C('#5c6168') : col.clone().multiplyScalar(0.72));
-    if (isHim) {
-      // Himalayan Pahadi timber beams, balcony verandah, and dark cedar corner posts
-      const timber = C('#4d2e1b');
-      for (const [cx, cz] of [[-w / 2, -dp / 2], [w / 2, -dp / 2], [w / 2, dp / 2], [-w / 2, dp / 2]]) put(m, box(0.22, h, 0.22), S.wood, cx, h / 2, cz, timber);
-      for (let fl = 1; fl <= floors; fl++) put(m, box(w + 0.12, 0.22, dp + 0.12), S.wood, 0, fl * 3.1 - 0.1, 0, timber);
-      if (floors >= 2) {
-        put(m, box(w + 0.2, 0.14, 1.3), S.wood, 0, 3.12, dp / 2 + 0.65, timber);
-        put(m, box(w + 0.2, 0.12, 0.08), S.wood, 0, 3.95, dp / 2 + 1.25, timber);
-        for (let px = -w / 2; px <= w / 2 + 0.05; px += w / Math.max(2, Math.round(w / 1.8))) put(m, box(0.1, 0.85, 0.1), S.wood, clamp(px, -w / 2, w / 2), 3.55, dp / 2 + 1.25, timber);
-      }
-    } else if (floors === 2) put(m, box(w + 0.06, 0.18, dp + 0.06), S.plain, 0, 3.1, 0, trim);
-    // windows with frames and sunshades on each facade, per floor
-    for (const [fx, fz, len, ry] of [[0, dp / 2, w, 0], [0, -dp / 2, w, PI], [w / 2, 0, dp, PI / 2], [-w / 2, 0, dp, -PI / 2]]) {
-      const k = Math.max(1, Math.floor(len / 2.7));
-      for (let f = 0; f < floors; f++) for (let j = 0; j < k; j++) {
-        const off = (j - (k - 1) / 2) * (len / k), wy = 1.65 + f * 3.1, isDoor = f === 0 && ry === 0 && j === Math.floor(k / 2);
-        const ox = fx + Math.cos(ry) * off, oz = fz - Math.sin(ry) * off, nx = Math.sin(ry) * 0.03, nz = Math.cos(ry) * 0.03;
-        if (isDoor) { put(m, box(1.0, 2.1, 0.06), S.wood, ox + nx, 1.05, oz + nz, trim, 0, ry); put(m, box(1.3, 0.2, 0.6), S.plain, ox + nx * 10, 0.1, oz + nz * 10, C('#9a948a'), 0, ry); put(m, box(1.4, 0.07, 0.5), S.plain, ox + nx * 8, 2.3, oz + nz * 8, col.clone().multiplyScalar(0.85), 0, ry); continue; }
-        put(m, box(0.82, 0.95, 0.05), r() < (isHim ? 0.72 : 0.55) ? NIGHT.win : NIGHT.winOff, ox + nx, wy, oz + nz, null, 0, ry);
-        put(m, box(0.98, 1.1, 0.03), S.plain, ox + nx * 0.6, wy, oz + nz * 0.6, trim, 0, ry);
-        put(m, box(0.03, 0.95, 0.07), S.plain, ox + nx * 1.4, wy, oz + nz * 1.4, trim, 0, ry);
-        put(m, box(1.15, 0.06, 0.38), S.plain, ox + nx * 6, wy + 0.62, oz + nz * 6, col.clone().multiplyScalar(0.88), 0, ry);
-      }
-    }
-    if (isHim) {
-      // Non-overlapping colored tin fascia eave trim + crisp snow-capped gable roof + smoking stone chimney
-      const tinCols = ['#8c2420', '#1f5438', '#26496e', '#464d56'], tinC = C(tinCols[Math.floor(r() * tinCols.length)]);
-      const rh = 2.6 + r() * 0.6, ov = 0.72;
-      put(m, box(w + 1.15, 0.18, dp + ov * 2), S.plain, 0, h + 0.09, 0, tinC);
-      const snowRoof = new THREE.Shape([[-dp / 2 - ov + 0.04, 0], [dp / 2 + ov - 0.04, 0], [0, rh]].map(([a2, c]) => new THREE.Vector2(a2, c)));
-      const sg = new THREE.ExtrudeGeometry(snowRoof, { depth: w + 1.04, bevelEnabled: false }); sg.rotateY(PI / 2); sg.translate(-w / 2 - 0.52, 0, 0);
-      put(m, sg, S.plain, 0, h + 0.18, 0, C('#f1f6fb'));
-      put(m, box(0.65, 1.8, 0.65), S.plain, w * 0.25, h + 0.18 + rh * 0.55, 0, C('#6e737a'));
-      if (r() < 0.55) chimneys.push(new V3().setFromMatrixPosition(m.clone().multiply(new THREE.Matrix4().makeTranslation(w * 0.25, h + 0.18 + rh * 0.55 + 1.0, 0))));
-    } else if ((region === 'ghats' || region === 'konkan') && r() < 0.78) {
-      const roof = new THREE.Shape([[-dp / 2 - 0.6, 0], [dp / 2 + 0.6, 0], [0, 2.0]].map(([a2, c]) => new THREE.Vector2(a2, c)));
-      const rg = new THREE.ExtrudeGeometry(roof, { depth: w + 0.8, bevelEnabled: false }); rg.rotateY(PI / 2); rg.translate(-w / 2 - 0.4, 0, 0);
-      put(m, rg, S.tile, 0, h, 0);
-      if (r() < 0.35) chimneys.push(new V3().setFromMatrixPosition(m.clone().multiply(new THREE.Matrix4().makeTranslation(w * 0.3, h + 1.6, 0))));
-    } else {
-      put(m, box(w + 0.2, 0.22, dp + 0.2), S.plain, 0, h + 0.11, 0, C('#a39d92'));
-      for (const [x, z, sw, sd] of [[0, dp / 2, w, 0.15], [0, -dp / 2, w, 0.15], [w / 2, 0, 0.15, dp], [-w / 2, 0, 0.15, dp]]) put(m, box(sw + 0.1, 0.85, sd + 0.1), S.plain, x, h + 0.6, z, col);
-      put(m, box(w + 0.32, 0.08, dp + 0.32), S.plain, 0, h + 1.06, 0, trim);
-      if (r() < 0.7) { put(m, cyl(0.55, 1.15, 14), S.plain, w * 0.28, h + 0.8, dp * 0.22, C('#1a1a1a')); put(m, cyl(0.2, 0.08, 10), S.plain, w * 0.28, h + 1.42, dp * 0.22, C('#1a1a1a')); }
-      if (r() < 0.45) { put(m, box(2.0, 2.4, 2.0), S.plain, -w / 2 + 1.3, h + 1.2, -dp / 2 + 1.3, col); put(m, box(2.3, 0.15, 2.3), S.plain, -w / 2 + 1.3, h + 2.45, -dp / 2 + 1.3, C('#a39d92')); put(m, box(0.8, 1.9, 0.05), S.wood, -w / 2 + 1.3, h + 0.95, -dp / 2 + 2.31, trim); }
-      if (r() < 0.3) { put(m, new THREE.ConeGeometry(0.42, 0.22, 14, 1, true), S.plain, w * 0.1, h + 1.25, -dp * 0.3, C('#e8e8e4'), -0.9, 0.4, 0); put(m, cyl(0.025, 0.5, 5), S.plain, w * 0.1, h + 0.95, -dp * 0.3, C('#888')); }
-      if (region === 'rajasthan' && r() < 0.25) put(m, new THREE.SphereGeometry(1.3, 12, 6, 0, PI * 2, 0, PI / 2), S.plain, -w * 0.2, h + 0.2, 0, col);
-      if (r() < 0.25) chimneys.push(new V3().setFromMatrixPosition(m.clone().multiply(new THREE.Matrix4().makeTranslation(-w * 0.35, h + 1.0, dp * 0.35))));
-    }
-    // courtyard wall in lowlands; Himalayan prayer flag poles on high ridges
-    if (!isHim && r() < 0.35) { const cz = dp / 2 + 3.2; put(m, box(w + 1, 1.5, 0.22), S.plain, 0, 0.75, cz + 2.8, col.clone().multiplyScalar(0.9)); for (const sx of [-1, 1]) put(m, box(0.22, 1.5, 5.6), S.plain, sx * (w / 2 + 0.5), 0.75, cz, col.clone().multiplyScalar(0.9)); put(m, box(1.6, 1.4, 0.06), S.plain, 0, 0.75, cz + 2.95, trim); }
-    if (isHim && r() < 0.45) {
-      const fx = w / 2 + 1.5, fz = dp / 2 + 1.4;
-      put(m, cyl(0.04, 4.4, 6), S.wood, fx, 2.2, fz, C('#5c4632'));
-      ['#2d6cdf', '#f4f4f0', '#d93829', '#2b8a3e', '#f2c029'].forEach((fc, fi) => put(m, box(0.32, 0.36, 0.02), S.plain, fx - 0.35 - fi * 0.4, 3.85 - fi * 0.04, fz, C(fc)));
-    } else if (!isHim) {
-      const ex = r();
-      if (ex < 0.3) { const cx = w / 2 + 1.6; put(m, box(1.9, 0.08, 0.9), S.wood, cx, 0.45, 0, null); put(m, box(1.8, 0.04, 0.8), S.plain, cx, 0.49, 0, C('#d9c9a0')); for (const [lx, lz] of [[-0.85, -0.38], [0.85, -0.38], [-0.85, 0.38], [0.85, 0.38]]) put(m, box(0.07, 0.45, 0.07), S.wood, cx + lx, 0.22, lz, null); }
-      else if (ex < 0.5) { const hx = -w / 2 - 1.5; put(m, box(0.6, 0.1, 0.6), S.plain, hx, 0.05, 0, C('#8e8a82')); put(m, cyl(0.08, 0.9, 8), S.plain, hx, 0.5, 0, C('#2f6b3a')); put(m, box(0.5, 0.06, 0.06), S.plain, hx + 0.25, 0.95, 0, C('#2f6b3a'), 0, 0, -0.3); put(m, cyl(0.03, 0.25, 6), S.plain, hx - 0.1, 0.75, 0, C('#2f6b3a'), 0, 0, PI / 2); }
-      else if (ex < 0.68 && region !== 'ghats') { const hx = w / 2 + 3; put(m, cyl(1.4, 1.6, 12, 1.5), S.plain, hx, 0.8, 1, C('#c9a75a')); put(m, new THREE.ConeGeometry(1.55, 1.5, 12), S.plain, hx, 2.35, 1, C('#b8954a')); }
-    }
+    if (i % 2 === 0) yield;
   }
+  if (n >= 6) { // the village shrine, in the manner of the region
+    const [sh, k0, rad] = look.shrine || ['nagara', 0.5, 5]; for (let k = 0; k < 14; k++) { const ss = s + (r() - 0.5) * 130 * spread, dd = d + (r() - 0.5) * 100 * spread; if (!free(ss, dd, rad)) continue; houses.push({ s: ss, d: dd, r: rad }); const p = P(ss, dd); B.num = 5; B.lod = lite ? 1 : 0; B.at(p.x, p.z, p.y + 0.05, -p.h + (dd > 0 ? PI : 0), k0); SHRINES[sh](B, r); break; } }
+  B.build(g); yield;
+  { const kinds = look.trees || (kind === 'snow' ? ['snowpine'] : kind === 'hill' ? ['pine', 'oak'] : ['neem', 'mango', 'neem']), list = []; for (let k = 0; k < n * (lite ? 0.35 : 1.1); k++) { const ss = s + (r() - 0.5) * 150 * spread, dd = d + (r() - 0.5) * 118 * spread; if (!free(ss, dd, 1.6)) continue; houses.push({ s: ss, d: dd, r: 1.2 }); const t = kinds[Math.floor(r() * kinds.length)], p = P(ss, dd); list.push([p.x, p.y, p.z, t, 0.55 + r() * 0.35, r() * 6]); }
+    if (list.length) plantTrees(g, list, treeTint); yield; }
   b.build(g); yield;
-  // shrine with flag, small shop with a bright shutter and board
+  // small shop with a bright shutter and board
   if (n >= 6) {
-    for (let k = 0; k < 10; k++) { const ss = s + (r() - 0.5) * 120 * spread, dd = d + (r() - 0.5) * 90 * spread; if (!free(ss, dd, 3)) continue; houses.push({ s: ss, d: dd, r: 3 }); const m = frameM(ss, dd, -P(ss, dd).h + PI / 2);
-      put(m, box(3.2, 0.6, 3.2), S.plain, 0, 0.3, 0, C('#efe9dc')); put(m, box(2.2, 2.4, 2.2), S.plain, 0, 1.8, 0, C('#f4efe4'));
-      for (let t = 0; t < 4; t++) put(m, new THREE.CylinderGeometry(1.2 - t * 0.28, 1.35 - t * 0.28, 0.7, 8), S.plain, 0, 3.35 + t * 0.62, 0, C(t % 2 ? '#f4efe4' : '#e9c46a'));
-      put(m, new THREE.ConeGeometry(0.18, 0.6, 8), S.plain, 0, 6.0, 0, C('#d4a017')); put(m, cyl(0.03, 3.2, 5), S.plain, 1.2, 3.6, 0, C('#777')); put(m, box(0.02, 0.5, 0.8), S.plain, 1.2, 4.9, 0.4, C('#ff7f1a'), 0, 0, 0.1);
-      put(m, box(0.9, 1.6, 0.05), S.wood, 0, 1.4, 1.11, C('#8a2f1e')); break; }
     for (let k = 0; k < 10; k++) { const ss = s + (r() - 0.5) * 120 * spread, dd = d + (r() - 0.5) * 90 * spread; if (!free(ss, dd, 3.5)) continue; houses.push({ s: ss, d: dd, r: 3.5 }); const m = frameM(ss, dd, -P(ss, dd).h + (dd > 0 ? PI : 0));
       const col = C(pal[Math.floor(r() * pal.length)]); put(m, box(4.2, 3.0, 4), S.plain, 0, 1.5, 0, col); put(m, box(4.6, 0.12, 5.4), S.plain, 0, 2.7, 0.7, C('#5a7d8c'));
       put(m, box(3.2, 2.0, 0.05), S.plain, 0, 1.0, 2.02, C(['#2e86c1', '#28b463', '#f39c12', '#c0392b'][Math.floor(r() * 4)])); put(m, box(3.6, 0.6, 0.06), S.plain, 0, 2.35, 2.05, C(['#f1c40f', '#ecf0f1', '#e74c3c'][Math.floor(r() * 3)]));
@@ -607,7 +538,7 @@ const VEG = {
 };
 // every tree a little different: some yellower, some deeper, some dusty (same tint near and far, so nothing pops)
 const TINT = new THREE.Color();
-function treeTint(id, kind) { if (kind === 'snowpine') return TINT.setRGB(1, 1, 1); const a = Math.abs(Math.sin(id * 12.9898 + 4.1) * 43758.5453) % 1, b = Math.abs(Math.sin(id * 78.233 + 1.7) * 24634.6345) % 1, v = 0.8 + 0.32 * a; return TINT.setRGB(v * (0.94 + 0.2 * b), v, v * (1.02 - 0.24 * b)); }
+export function treeTint(id, kind) { if (kind === 'snowpine') return TINT.setRGB(1, 1, 1); const a = Math.abs(Math.sin(id * 12.9898 + 4.1) * 43758.5453) % 1, b = Math.abs(Math.sin(id * 78.233 + 1.7) * 24634.6345) % 1, v = 0.8 + 0.32 * a; return TINT.setRGB(v * (0.94 + 0.2 * b), v, v * (1.02 - 0.24 * b)); }
 // Woods, groves and field-edge tree lines beyond the detailed trees. Only the light impostors are used out here,
 // so whole hillsides can be wooded for a few thousand triangles.
 const WOODS = { // trees per 200 m, how much of the land stays open (-1..1), and the mix
