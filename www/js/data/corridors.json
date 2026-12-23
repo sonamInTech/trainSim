@@ -1,0 +1,1359 @@
+{
+  "meta": {
+    "source": "Selected stations from Indian Railways maps and timetable routes. Intermediate coverage and free-route distances are approximate."
+  },
+  "corridors": [
+    {
+      "id": "ndls_sdah_gc",
+      "name": "New Delhi – Sealdah Grand Chord",
+      "description": "Delhi–Kanpur–Prayagraj–Pt. DDU–Gaya–Dhanbad–Asansol–Durgapur–Barddhaman–Sealdah Trunk",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 130,
+      "distanceKm": 1454,
+      "stations": [
+        "NDLS",
+        "GZB",
+        "KRJ",
+        "ALJN",
+        "TDL",
+        "ETW",
+        "PHD",
+        "CNB",
+        "FTP",
+        "PRYJ",
+        "MZP",
+        "DDU",
+        "DOS",
+        "GAYA",
+        "KQR",
+        "PNME",
+        "GMO",
+        "DHN",
+        "ASN",
+        "DGR",
+        "BWN",
+        "DKAE",
+        "SDAH"
+      ],
+      "majorRivers": [
+        {
+          "between": [
+            "NDLS",
+            "GZB"
+          ],
+          "name": "Yamuna Bridge",
+          "type": "truss",
+          "len": 320,
+          "depth": 11
+        },
+        {
+          "between": [
+            "PRYJ",
+            "MZP"
+          ],
+          "name": "Yamuna–Ganga Bridge",
+          "type": "truss",
+          "len": 520,
+          "depth": 15
+        },
+        {
+          "between": [
+            "DDU",
+            "DOS"
+          ],
+          "name": "Son River Bridge (Dehri-on-Sone)",
+          "type": "truss",
+          "len": 540,
+          "depth": 14
+        },
+        {
+          "between": [
+            "ASN",
+            "DGR"
+          ],
+          "name": "Damodar–Ajay Bridge",
+          "type": "girder",
+          "len": 260,
+          "depth": 11
+        }
+      ],
+      "extraEdges": [
+        [
+          "CNB",
+          "GOY"
+        ],
+        [
+          "GOY",
+          "FTP"
+        ]
+      ]
+    },
+    {
+      "id": "ndls_pnbe_hwh_ml",
+      "name": "New Delhi – Patna – Howrah Main Line",
+      "description": "Pt. DDU–Buxar–Ara–Danapur–Patna–Kiul–Jhajha–Jasidih–Asansol–Barddhaman–Howrah / Kolkata Main Line",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 130,
+      "distanceKm": 1531,
+      "stations": [
+        "DDU",
+        "KCA",
+        "SLD",
+        "TLAM",
+        "DHA",
+        "BHCL",
+        "ZNA",
+        "DRV",
+        "DLN",
+        "USK",
+        "BWH",
+        "KKRH",
+        "GMR",
+        "BQW",
+        "CSA",
+        "PWXP",
+        "BXR",
+        "NDON",
+        "BUE",
+        "DURE",
+        "VVG",
+        "TWG",
+        "RPR",
+        "SKRI",
+        "BYN",
+        "BEA",
+        "KYA",
+        "KRS",
+        "MTBH",
+        "ARA",
+        "KUA",
+        "KWR",
+        "BTA",
+        "SDE",
+        "NEO",
+        "DNR",
+        "PWS",
+        "SCY",
+        "PNBE",
+        "RJPB",
+        "PNC",
+        "BKP",
+        "MKA",
+        "LKR",
+        "KIUL",
+        "JMU",
+        "JAJ",
+        "JSME",
+        "MDP",
+        "JMT",
+        "ASN"
+      ],
+      "majorRivers": [
+        {
+          "between": [
+            "KWR",
+            "BTA"
+          ],
+          "name": "Sone Bridge (Koilwar)",
+          "type": "truss",
+          "len": 520,
+          "depth": 14
+        },
+        {
+          "between": [
+            "MKA",
+            "LKR"
+          ],
+          "name": "Kiul River Bridge",
+          "type": "girder",
+          "len": 240,
+          "depth": 10
+        }
+      ],
+      "extraEdges": [
+        [
+          "BWN",
+          "BDC"
+        ],
+        [
+          "BDC",
+          "HWH"
+        ],
+        [
+          "DKAE",
+          "HWH"
+        ],
+        [
+          "DNR",
+          "PPTA"
+        ],
+        [
+          "PPTA",
+          "BJU"
+        ]
+      ]
+    },
+    {
+      "id": "anvt_ndls_link",
+      "name": "Delhi terminals – Panipat",
+      "description": "NZM – NDLS",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 110,
+      "distanceKm": 28,
+      "stations": [
+        "NZM",
+        "NDLS"
+      ],
+      "extraEdges": [
+        [
+          "NDLS",
+          "DLI"
+        ],
+        [
+          "DLI",
+          "GZB"
+        ],
+        [
+          "SZM",
+          "DLI"
+        ],
+        [
+          "ANVT",
+          "GZB"
+        ]
+      ]
+    },
+    {
+      "id": "kolkata_terminal_links",
+      "name": "Kolkata Terminal Links",
+      "description": "Bandel – Kolkata (Chitpur) – Sealdah – Howrah Metropolitan Links",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 100,
+      "distanceKm": 46,
+      "stations": [
+        "BDC",
+        "KOAA",
+        "SDAH"
+      ],
+      "extraEdges": [
+        [
+          "DKAE",
+          "KOAA"
+        ]
+      ]
+    },
+    {
+      "id": "mmct_adi_wr",
+      "name": "Mumbai Central – Ahmedabad – Rajkot Western Trunk",
+      "description": "Mumbai Central – Borivali – Vapi – Surat – Bharuch – Vadodara – Nadiad – Ahmedabad – Gandhinagar / Rajkot",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 130,
+      "distanceKm": 814,
+      "stations": [
+        "MMCT",
+        "DDR",
+        "BA",
+        "ADH",
+        "BVI",
+        "BSR",
+        "VR",
+        "PLG",
+        "DRD",
+        "VAPI",
+        "BL",
+        "NVS",
+        "UDN",
+        "ST",
+        "AKV",
+        "BH",
+        "BRC",
+        "ANND",
+        "ND",
+        "ADI",
+        "VG",
+        "SUNR",
+        "WKR",
+        "RJT",
+        "HAPA",
+        "JAM",
+        "KMBL",
+        "DWK",
+        "OKHA"
+      ],
+      "majorRivers": [
+        {
+          "between": [
+            "ST",
+            "AKV"
+          ],
+          "name": "Tapi & Narmada Bridges",
+          "type": "bowstring",
+          "len": 460,
+          "depth": 15
+        },
+        {
+          "between": [
+            "AKV",
+            "BH"
+          ],
+          "name": "Mahi River Bridge",
+          "type": "truss",
+          "len": 280,
+          "depth": 13
+        }
+      ],
+      "extraEdges": [
+        [
+          "BDTS",
+          "ADH"
+        ],
+        [
+          "ADI",
+          "GNC"
+        ],
+        [
+          "WKR",
+          "MVI"
+        ],
+        [
+          "MVI",
+          "SIOB"
+        ],
+        [
+          "SIOB",
+          "BCOB"
+        ],
+        [
+          "BCOB",
+          "GIMB"
+        ],
+        [
+          "ANND",
+          "CYI"
+        ],
+        [
+          "CYI",
+          "GDA"
+        ]
+      ]
+    },
+    {
+      "id": "mmct_ndls_wr",
+      "name": "Vadodara – Kota – New Delhi Western Rajdhani Trunk",
+      "description": "Vadodara – Dahod – Ratlam – Nagda – Kota – Sawai Madhopur – Mathura – Hazrat Nizamuddin / New Delhi",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 130,
+      "distanceKm": 992,
+      "stations": [
+        "BRC",
+        "GDA",
+        "DHD",
+        "MGN",
+        "RTM",
+        "KUH",
+        "NAD",
+        "SGZ",
+        "BWM",
+        "RMA",
+        "KOTA",
+        "SWM",
+        "GGC",
+        "HAN",
+        "BXN",
+        "BTE",
+        "MTJ",
+        "KSV",
+        "PWL",
+        "FDB",
+        "NZM"
+      ],
+      "majorRivers": [
+        {
+          "between": [
+            "KOTA",
+            "SWM"
+          ],
+          "name": "Chambal River Gorge Bridge",
+          "type": "truss",
+          "len": 320,
+          "depth": 19
+        }
+      ],
+      "extraEdges": [
+        [
+          "BXN",
+          "IDH"
+        ],
+        [
+          "IDH",
+          "TDL"
+        ],
+        [
+          "IDH",
+          "AGC"
+        ]
+      ]
+    },
+    {
+      "id": "ghy_adi_ew",
+      "name": "Guwahati – Katihar – Patna – Lucknow – Agra – Kota Corridor",
+      "description": "Dibrugarh – Guwahati – Kamakhya – Rangiya – New Bongaigaon – New Jalpaiguri – Katihar – Barauni – Patna – DDU – Varanasi – Ayodhya – Lucknow – Kanpur – Tundla – Agra – Mathura",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 110,
+      "distanceKm": 2480,
+      "stations": [
+        "DBRG",
+        "NTSK",
+        "MXN",
+        "FKG",
+        "DMV",
+        "DPU",
+        "LMG",
+        "CPK",
+        "GHY",
+        "KYQ",
+        "KDKN",
+        "RNY",
+        "BPRD",
+        "BJF",
+        "NBQ",
+        "KOJ",
+        "FKM",
+        "GOGH",
+        "NOQ",
+        "NCB",
+        "JPE",
+        "NJP",
+        "KNE",
+        "BOE",
+        "SRI",
+        "KIR",
+        "NNA",
+        "MNE",
+        "KGG",
+        "BGS",
+        "NBJU",
+        "MKA"
+      ],
+      "majorRivers": [
+        {
+          "between": [
+            "GHY",
+            "KYQ"
+          ],
+          "name": "Saraighat Brahmaputra Bridge",
+          "type": "truss",
+          "len": 480,
+          "depth": 17
+        },
+        {
+          "between": [
+            "KNE",
+            "BOE"
+          ],
+          "name": "Mahananda Bridge",
+          "type": "girder",
+          "len": 220,
+          "depth": 10
+        }
+      ],
+      "extraEdges": [
+        [
+          "KYQ",
+          "GLPT"
+        ],
+        [
+          "GLPT",
+          "NBQ"
+        ],
+        [
+          "NBJU",
+          "BJU"
+        ],
+        [
+          "BGS",
+          "BJU"
+        ]
+      ]
+    },
+    {
+      "id": "njp_sguj_hwh",
+      "name": "Siliguri – Malda – Howrah / Sealdah North Bengal Trunk",
+      "description": "Siliguri – New Jalpaiguri – Malda Town – Bolpur Shantiniketan – Barddhaman",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 110,
+      "distanceKm": 510,
+      "stations": [
+        "SGUJ",
+        "NJP",
+        "MLDT",
+        "BHP",
+        "BWN"
+      ]
+    },
+    {
+      "id": "hwh_pnbe_via_lko",
+      "name": "DDU – Varanasi – Ayodhya – Lucknow – Kanpur Link",
+      "description": "Oudh-Rohilkhand and NCR/NR Inter-State Trunk connecting Eastern UP with Kanpur, Agra and Jaipur",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 130,
+      "distanceKm": 465,
+      "stations": [
+        "DDU",
+        "BSB",
+        "ABP",
+        "AYC",
+        "LKO",
+        "ON",
+        "CNB"
+      ],
+      "extraEdges": [
+        [
+          "LKO",
+          "LJN"
+        ],
+        [
+          "LJN",
+          "ON"
+        ]
+      ]
+    },
+    {
+      "id": "agra_jaipur_kota_link",
+      "name": "Agra – Jaipur – Kota – Tundla Rajasthan Link",
+      "description": "Agra Cantt – Jaipur – Jobner – Phulera & Jaipur – Sawai Madhopur Junction",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 110,
+      "distanceKm": 420,
+      "stations": [
+        "TDL",
+        "AGC",
+        "BTE",
+        "BKI",
+        "DO",
+        "JP",
+        "JOB",
+        "FL"
+      ],
+      "extraEdges": [
+        [
+          "JP",
+          "SWM"
+        ],
+        [
+          "MTJ",
+          "AGC"
+        ]
+      ]
+    },
+    {
+      "id": "ndls_svdk_sina",
+      "name": "New Delhi – Jammu – Katra – Srinagar Northern & USBRL Corridor",
+      "description": "NDLS – SZM – ANDI – NUR – SNP – SMK – PNP – KUN – KKDE – UMB – RPJ – SIR – LDH – PGW – JRC – TDO – DZA – MEX – PTKC – MSKT – HRNR – SMBX – VJPJ – JAT – MNVL – RMJK – MCTM – SVDK – REAI – BAHL – SINA",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 130,
+      "distanceKm": 850,
+      "stations": [
+        "NDLS",
+        "SZM",
+        "ANDI",
+        "NUR",
+        "SNP",
+        "SMK",
+        "PNP",
+        "KUN",
+        "KKDE",
+        "UMB",
+        "RPJ",
+        "SIR",
+        "LDH",
+        "PGW",
+        "JRC",
+        "TDO",
+        "DZA",
+        "MEX",
+        "PTKC",
+        "MSKT",
+        "HRNR",
+        "SMBX",
+        "VJPJ",
+        "JAT",
+        "MNVL",
+        "RMJK",
+        "MCTM",
+        "SVDK",
+        "REAI",
+        "BAHL",
+        "SINA"
+      ],
+      "majorRivers": [
+        {
+          "between": [
+            "SVDK",
+            "REAI"
+          ],
+          "name": "Chenab & Anji Khad Bridge",
+          "type": "archviaduct",
+          "len": 280,
+          "depth": 32
+        },
+        {
+          "between": [
+            "LDH",
+            "PGW"
+          ],
+          "name": "Sutlej River Bridge",
+          "type": "truss",
+          "len": 300,
+          "depth": 11
+        }
+      ],
+      "mountainSegments": [
+        [
+          "JAT",
+          "MNVL"
+        ],
+        [
+          "MNVL",
+          "RMJK"
+        ],
+        [
+          "RMJK",
+          "MCTM"
+        ],
+        [
+          "MCTM",
+          "SVDK"
+        ],
+        [
+          "SVDK",
+          "REAI"
+        ],
+        [
+          "REAI",
+          "BAHL"
+        ],
+        [
+          "BAHL",
+          "SINA"
+        ]
+      ],
+      "extraEdges": []
+    },
+    {
+      "id": "punjab_kalka_branches",
+      "name": "Ambala – Kalka and Punjab branches",
+      "description": "UMB – CDG – KLK",
+      "double": false,
+      "electrified": true,
+      "lineSpeed": 110,
+      "distanceKm": 230,
+      "stations": [
+        "UMB",
+        "CDG",
+        "KLK"
+      ],
+      "extraEdges": [
+        [
+          "JRC",
+          "JUC"
+        ],
+        [
+          "JUC",
+          "BEAS"
+        ],
+        [
+          "BEAS",
+          "ASR"
+        ],
+        [
+          "CDG",
+          "SASN"
+        ],
+        [
+          "SASN",
+          "SIR"
+        ]
+      ],
+      "mountainSegments": []
+    },
+    {
+      "id": "csmt_pune_konkan",
+      "name": "Mumbai CSMT – LTT – Pune – Konkan Railway Corridor",
+      "description": "Mumbai CSMT – Dadar – LTT – Thane – Kalyan – Karjat – Lonavala – Talegaon – Pune & Panvel – Ratnagiri – Madgaon",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 110,
+      "distanceKm": 765,
+      "stations": [
+        "CSMT",
+        "DR",
+        "TNA",
+        "KYN",
+        "KJT",
+        "LNL",
+        "TGN",
+        "PUNE"
+      ],
+      "extraEdges": [
+        [
+          "LTT",
+          "TNA"
+        ],
+        [
+          "TNA",
+          "PNVL"
+        ],
+        [
+          "PNVL",
+          "CHI"
+        ],
+        [
+          "CHI",
+          "RN"
+        ],
+        [
+          "RN",
+          "VID"
+        ],
+        [
+          "VID",
+          "KKW"
+        ],
+        [
+          "KKW",
+          "KUDL"
+        ],
+        [
+          "KUDL",
+          "SWV"
+        ],
+        [
+          "SWV",
+          "KRMI"
+        ],
+        [
+          "KRMI",
+          "MAO"
+        ],
+        [
+          "KYN",
+          "IGP"
+        ],
+        [
+          "IGP",
+          "NK"
+        ],
+        [
+          "NK",
+          "MMR"
+        ],
+        [
+          "MMR",
+          "JL"
+        ],
+        [
+          "JL",
+          "BSL"
+        ],
+        [
+          "BSL",
+          "AK"
+        ],
+        [
+          "BSR",
+          "PNVL"
+        ],
+        [
+          "PNVL",
+          "KJT"
+        ],
+        [
+          "BSL",
+          "KNW"
+        ],
+        [
+          "KNW",
+          "ET"
+        ],
+        [
+          "AK",
+          "BD"
+        ],
+        [
+          "BD",
+          "WR"
+        ],
+        [
+          "WR",
+          "NGP"
+        ]
+      ],
+      "mountainSegments": [
+        [
+          "KJT",
+          "LNL"
+        ],
+        [
+          "RN",
+          "SWV"
+        ]
+      ]
+    },
+    {
+      "id": "ndls_ngp_mas_gt",
+      "name": "New Delhi – Bhopal – Nagpur – Secunderabad – Vijayawada – Chennai Grand Trunk",
+      "description": "Agra – Gwalior – Jhansi – Bhopal – Rani Kamalapati – Itarsi – Nagpur – Balharshah – Kazipet – Secunderabad/Hyderabad – Vijayawada – Chennai",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 130,
+      "distanceKm": 2182,
+      "stations": [
+        "AGC",
+        "GWL",
+        "VGLJ",
+        "BINA",
+        "BPL",
+        "RKMP",
+        "ET",
+        "BZU",
+        "NGP",
+        "CD",
+        "BPQ",
+        "SKZR",
+        "RDM",
+        "PDPL",
+        "KZJ",
+        "WL",
+        "KMT",
+        "BZA",
+        "TEL",
+        "BPP",
+        "CLX",
+        "OGL",
+        "BTTR",
+        "NLR",
+        "GDR",
+        "MAS"
+      ],
+      "majorRivers": [
+        {
+          "between": [
+            "ET",
+            "BZU"
+          ],
+          "name": "Narmada / Tawa Gorge Bridge",
+          "type": "truss",
+          "len": 280,
+          "depth": 15
+        },
+        {
+          "between": [
+            "WL",
+            "KMT"
+          ],
+          "name": "Krishna River Bridge",
+          "type": "truss",
+          "len": 480,
+          "depth": 14
+        }
+      ],
+      "extraEdges": [
+        [
+          "KZJ",
+          "SC"
+        ],
+        [
+          "SC",
+          "HYB"
+        ],
+        [
+          "MZP",
+          "PCOI"
+        ],
+        [
+          "PCOI",
+          "STA"
+        ],
+        [
+          "STA",
+          "KTE"
+        ],
+        [
+          "KTE",
+          "JBP"
+        ],
+        [
+          "JBP",
+          "PPI"
+        ],
+        [
+          "PPI",
+          "ET"
+        ],
+        [
+          "PRYJ",
+          "PCOI"
+        ],
+        [
+          "GDR",
+          "PER"
+        ],
+        [
+          "PER",
+          "KPD"
+        ]
+      ]
+    },
+    {
+      "id": "east_coast_jharkhand",
+      "name": "Gomoh – Ranchi – Tatanagar – Kharagpur – Bhubaneswar – Visakhapatnam – Vijayawada",
+      "description": "Eastern & South-Eastern Coal/Steel Belt & East Coast Main Line",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 130,
+      "distanceKm": 1480,
+      "stations": [
+        "GMO",
+        "BKSC",
+        "MURI",
+        "RNC"
+      ],
+      "extraEdges": [
+        [
+          "MURI",
+          "TATA"
+        ],
+        [
+          "TATA",
+          "HIJ"
+        ],
+        [
+          "HIJ",
+          "BLS"
+        ],
+        [
+          "BLS",
+          "BHC"
+        ],
+        [
+          "BHC",
+          "CTC"
+        ],
+        [
+          "CTC",
+          "BBS"
+        ],
+        [
+          "VSKP",
+          "DVD"
+        ],
+        [
+          "DVD",
+          "AKP"
+        ],
+        [
+          "AKP",
+          "SLO"
+        ],
+        [
+          "SLO",
+          "RJY"
+        ],
+        [
+          "RJY",
+          "TDD"
+        ],
+        [
+          "TDD",
+          "EE"
+        ],
+        [
+          "EE",
+          "BZA"
+        ],
+        [
+          "HWH",
+          "KGP"
+        ],
+        [
+          "KGP",
+          "BLS"
+        ],
+        [
+          "TATA",
+          "KGP"
+        ],
+        [
+          "BBS",
+          "KUR"
+        ],
+        [
+          "KUR",
+          "BALU"
+        ],
+        [
+          "BALU",
+          "BAM"
+        ],
+        [
+          "BAM",
+          "PSA"
+        ],
+        [
+          "PSA",
+          "CHE"
+        ],
+        [
+          "CHE",
+          "VZM"
+        ],
+        [
+          "VZM",
+          "VSKP"
+        ]
+      ],
+      "majorRivers": [
+        {
+          "between": [
+            "CTC",
+            "BBS"
+          ],
+          "name": "Mahanadi River Bridge",
+          "type": "truss",
+          "len": 520,
+          "depth": 14
+        },
+        {
+          "between": [
+            "RJY",
+            "TDD"
+          ],
+          "name": "Godavari Arch Bridge (Rajahmundry)",
+          "type": "bowstring",
+          "len": 540,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "id": "south_peninsular",
+      "name": "South India Peninsular Network (Chennai – Bengaluru – Mysuru – Coimbatore – Madurai – TVC)",
+      "description": "Southern & South Western Railway High-Speed & Coastal Network",
+      "double": true,
+      "electrified": true,
+      "lineSpeed": 110,
+      "distanceKm": 1560,
+      "stations": [
+        "MAS",
+        "MS",
+        "TBM",
+        "VM",
+        "VRI",
+        "TPJ",
+        "DG",
+        "MDU",
+        "VPT",
+        "CVP",
+        "TEN"
+      ],
+      "extraEdges": [
+        [
+          "MAS",
+          "PER"
+        ],
+        [
+          "KPD",
+          "JTJ"
+        ],
+        [
+          "JTJ",
+          "KJM"
+        ],
+        [
+          "KJM",
+          "BNC"
+        ],
+        [
+          "BNC",
+          "SBC"
+        ],
+        [
+          "SBC",
+          "MYS"
+        ],
+        [
+          "KJM",
+          "SMVB"
+        ],
+        [
+          "SC",
+          "SEM"
+        ],
+        [
+          "SEM",
+          "YG"
+        ],
+        [
+          "YG",
+          "RC"
+        ],
+        [
+          "RC",
+          "GTL"
+        ],
+        [
+          "GTL",
+          "SSPN"
+        ],
+        [
+          "SSPN",
+          "SBC"
+        ],
+        [
+          "JTJ",
+          "SA"
+        ],
+        [
+          "SA",
+          "SGE"
+        ],
+        [
+          "SGE",
+          "ED"
+        ],
+        [
+          "ED",
+          "TUP"
+        ],
+        [
+          "TUP",
+          "CBE"
+        ],
+        [
+          "CBE",
+          "PGT"
+        ],
+        [
+          "PGT",
+          "OTP"
+        ],
+        [
+          "OTP",
+          "SRR"
+        ],
+        [
+          "SRR",
+          "TCR"
+        ],
+        [
+          "TCR",
+          "AWY"
+        ],
+        [
+          "AWY",
+          "ERS"
+        ],
+        [
+          "ERS",
+          "ALLP"
+        ],
+        [
+          "ALLP",
+          "QLN"
+        ],
+        [
+          "QLN",
+          "TVC"
+        ],
+        [
+          "OTP",
+          "TCR"
+        ],
+        [
+          "SRR",
+          "TIR"
+        ],
+        [
+          "TIR",
+          "CLT"
+        ],
+        [
+          "CLT",
+          "CAN"
+        ],
+        [
+          "CAN",
+          "KGQ"
+        ],
+        [
+          "KGQ",
+          "MAQ"
+        ],
+        [
+          "TPJ",
+          "ED"
+        ],
+        [
+          "BNC",
+          "CRLM"
+        ],
+        [
+          "CRLM",
+          "HSRA"
+        ],
+        [
+          "HSRA",
+          "DPJ"
+        ],
+        [
+          "DPJ",
+          "SA"
+        ],
+        [
+          "MAQ",
+          "UD"
+        ],
+        [
+          "UD",
+          "KUDA"
+        ],
+        [
+          "KUDA",
+          "BYNR"
+        ],
+        [
+          "BYNR",
+          "BTJL"
+        ],
+        [
+          "BTJL",
+          "MRDW"
+        ],
+        [
+          "MRDW",
+          "KT"
+        ],
+        [
+          "KT",
+          "KAWR"
+        ],
+        [
+          "KAWR",
+          "MAO"
+        ]
+      ]
+    },
+    {
+      "id": "kalka_shimla",
+      "name": "Kalka – Shimla Railway",
+      "description": "Narrow gauge hill railway. Change at Kalka.",
+      "double": false,
+      "electrified": false,
+      "lineSpeed": 35,
+      "distanceKm": 96,
+      "stations": [
+        "KLK",
+        "TSL",
+        "GMM",
+        "KOTI",
+        "SWO",
+        "DMP",
+        "KMTI",
+        "BOF",
+        "SOL",
+        "SLR",
+        "KDZ",
+        "KANO",
+        "KEJ",
+        "SGS",
+        "TVI",
+        "JTO",
+        "SHZ",
+        "SML"
+      ],
+      "extraEdges": [],
+      "mountainSegments": [
+        [
+          "KLK",
+          "TSL"
+        ],
+        [
+          "TSL",
+          "GMM"
+        ],
+        [
+          "GMM",
+          "KOTI"
+        ],
+        [
+          "KOTI",
+          "SWO"
+        ],
+        [
+          "SWO",
+          "DMP"
+        ],
+        [
+          "DMP",
+          "KMTI"
+        ],
+        [
+          "KMTI",
+          "BOF"
+        ],
+        [
+          "BOF",
+          "SOL"
+        ],
+        [
+          "SOL",
+          "SLR"
+        ],
+        [
+          "SLR",
+          "KDZ"
+        ],
+        [
+          "KDZ",
+          "KANO"
+        ],
+        [
+          "KANO",
+          "KEJ"
+        ],
+        [
+          "KEJ",
+          "SGS"
+        ],
+        [
+          "SGS",
+          "TVI"
+        ],
+        [
+          "TVI",
+          "JTO"
+        ],
+        [
+          "JTO",
+          "SHZ"
+        ],
+        [
+          "SHZ",
+          "SML"
+        ]
+      ]
+    }
+  ]
+}

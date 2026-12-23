@@ -1,0 +1,633 @@
+// Automated verification suite for the India-wide Railway Network Simulator.
+import { registerHooks } from 'node:module';
+import path from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const wwwDir = path.resolve(__dirname, '../www');
+const threeUrl = pathToFileURL(path.join(wwwDir, 'vendor/three/build/three.module.js')).href;
+const addonsBase = pathToFileURL(path.join(wwwDir, 'vendor/three/examples/jsm')).href + '/';
+
+registerHooks({
+  resolve(specifier, ctx, next) {
+    if (specifier === 'three') return { shortCircuit: true, url: threeUrl };
+    if (specifier.startsWith('three/addons/')) return { shortCircuit: true, url: addonsBase + specifier.slice('three/addons/'.length) };
+    return next(specifier, ctx);
+  },
+});
+
+const mkCtx = () => new Proxy({
+  fillRect() {}, clearRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
+  arc() {}, ellipse() {}, fill() {}, stroke() {}, closePath() {}, save() {}, restore() {},
+  translate() {}, rotate() {}, scale() {}, fillText() {}, strokeText() {}, quadraticCurveTo() {},
+  bezierCurveTo() {}, roundRect() {}, measureText: () => ({ width: 20 }),
+  createLinearGradient: () => ({ addColorStop() {} }),
+  createRadialGradient: () => ({ addColorStop() {} }),
+  createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+  getImageData: (x, y, w = 512, h = 512) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+  putImageData() {},
+}, { get(t, k) { return k in t ? t[k] : (() => {}); } });
+
+globalThis.document = { createElement: () => ({ width: 512, height: 512, getContext: mkCtx }) };
+globalThis.window = globalThis;
+
+const { THREE } = await import(pathToFileURL(path.join(wwwDir, 'js/lib/util.js')).href);
+const { STATIONS, STATION_MAP } = await import(pathToFileURL(path.join(wwwDir, 'js/data/StationDatabase.js')).href);
+const { TRAIN_SERVICES } = await import(pathToFileURL(path.join(wwwDir, 'js/data/TrainServiceDatabase.js')).href);
+const { INDIA_RAIL_GRAPH } = await import(pathToFileURL(path.join(wwwDir, 'js/data/RailwayNetworkGraph.js')).href);
+const { planJourney, synthesizeCorridorRoute } = await import(pathToFileURL(path.join(wwwDir, 'js/game/RoutePlanner.js')).href);
+const { AnnouncementManager } = await import(pathToFileURL(path.join(wwwDir, 'js/game/AnnouncementManager.js')).href);
+const { Path, buildLayout } = await import(pathToFileURL(path.join(wwwDir, 'js/world/route.js')).href);
+const { RailwayNetworkManager } = await import(pathToFileURL(path.join(wwwDir, 'js/rail/network.js')).href);
+const { TrainTrafficManager } = await import(pathToFileURL(path.join(wwwDir, 'js/rail/traffic.js')).href);
+const { buildStation } = await import(pathToFileURL(path.join(wwwDir, 'js/world/station.js')).href);
+
+console.log(`1. StationDatabase: ${STATIONS.length} stations loaded, connected components = ${INDIA_RAIL_GRAPH.connectedComponentsCount()}`);
+if (INDIA_RAIL_GRAPH.connectedComponentsCount() !== 1) throw new Error('Rail network graph is disconnected');
+
+const required = ['NDLS','NZM','ANVT','SINA','JAT','SVDK','CDG','ASR','LKO','CNB','AGC','JP','PRYJ','SDAH','HWH','KOAA','PNBE','DNR','GAYA','DHN','ASN','DGR','RNC','BBS','CSMT','MMCT','LTT','BVI','PUNE','ST','BH','BRC','ADI','GNC','RJT','NGP','KOTA','GHY','KYQ','RNY','NBQ','NJP','SGUJ','DBRG','KIR','MAS','MS','SBC','MYS','HYB','SC','BZA','VSKP','CBE','MDU','TVC'];
+for (const c of required) if (!STATION_MAP.has(c)) throw new Error('Missing required station: ' + c);
+console.log(`2. Verified all ${required.length} named Indian railway hubs.`);
+
+for (const [a, b, expectDirect] of [['NDLS', 'SDAH', true], ['MMCT', 'ADI', true], ['GHY', 'ADI', true], ['SINA', 'MAS', false], ['MMCT', 'NDLS', true], ['HWH', 'PNBE', true]]) {
+  const j = planJourney(a, b);
+  if (expectDirect && !j.direct.length) throw new Error(`Expected direct train for ${a}->${b}`);
+  if (!expectDirect && !j.connecting.length) throw new Error(`Expected connecting journey for ${a}->${b}`);
+}
+console.log('3. Verified direct & multi-leg connecting Journey Planner queries (NDLS-SDAH, MMCT-ADI, GHY-ADI, SINA-MAS, MMCT-NDLS, HWH-PNBE).');
+
+for (const num of ['12314', '82901', '26401', '12951', '22347']) {
+  const s = TRAIN_SERVICES.find((x) => x.number === num);
+  const route = synthesizeCorridorRoute({ serviceNumber: num });
+  const path = new Path(route);
+  const layout = buildLayout(route, path);
+  const net = new RailwayNetworkManager(route, path, layout);
+  const fakeSession = {
+    o: { traffic: 'busy', service: s }, service: s, scheduledMode: true,
+    required: route.scheduledStopIndices, fromIdx: 0, toIdx: route.stations.length - 1,
+    s: layout.stations[0].stop - 1.5, prevS: layout.stations[0].stop - 1.5, clock: 36000, elapsed: 20, departAt: 6,
+    attract: false, stopState: new Map(), mustStop(i) { return this.required.includes(i) || i === 0; },
+    trainLimit() { return route.lineSpeed; }, phys: { v: 0 }, consist: { formation: { id: s.formation, name: s.name } },
+    tr: { vmax: s.vmax }, train: { length: 480 },
+    app: { camera: { position: new THREE.Vector3() }, scene: new THREE.Scene(), save: { settings: {} }, audio: { announce() {} } },
+    world: { route, path, layout, net, lite: false },
+  };
+  const tm = new TrainTrafficManager(fakeSession, { traffic: 'busy', service: s });
+  const audit = tm.fastForward(1200, 0.25, true);
+  if (audit.overlaps || audit.spads) throw new Error(`Safety failure on ${num}: ${audit.log.join('; ')}`);
+}
+console.log('4. Passed dispatcher safety audits (0 overlaps, 0 SPADs) on 5 real trunk corridors.');
+
+const am = new AnnouncementManager(null);
+const msg = am.compose('arrive', { number: '12314', name: 'Sealdah Rajdhani Express', category: 'Rajdhani Express', platform: 3, station: 'Sealdah', stationHi: 'सियालदह' });
+if (!msg.en.includes('1 2 3 1 4') || !msg.hi.includes('सियालदह')) throw new Error('Announcement composition failed');
+{
+  const { existsSync } = await import('node:fs');
+  const { serviceVoice } = await import('../www/js/game/paServices.js');
+  const checkClips = (kind, data) => {
+    // Inspect queued clips without starting browser playback in Node.
+    const manager = new AnnouncementManager(null);
+    manager._pump = () => {};
+    const caption = manager.announce(kind, data);
+    const { clips, freight } = manager.queue[0];
+    for (const id of clips) for (const lang of ['hi', 'en']) {
+      if (!id) throw Error('Missing PA take for ' + JSON.stringify(data));
+      const take = freight && lang === 'en' ? id.replace('boarding', 'standing') : id;
+      if (!existsSync(path.join(wwwDir, 'audio', 'pa', lang + '-' + take + '.ogg')))
+        throw Error('Missing announcement clip ' + lang + '-' + take);
+    }
+    return caption;
+  };
+  for (const service of TRAIN_SERVICES) {
+    const voice = serviceVoice(service);
+    if (!voice.freight && !voice.digits) throw Error('Missing train number for ' + service.name);
+    checkClips('arrive', service);
+  }
+  for (let pf = 1; pf <= 12; pf++) {
+    for (const kind of ['arrive','depart','pass','boarding','platform_change'])
+      checkClips(kind, { number: '12314', platform: pf, newPlatform: pf });
+    const goods = checkClips('boarding', { number: 'Special', name: 'Coal freight (BOXN)', platform: pf });
+    if (/boarding|Special|BOXN/.test(goods.en) || /[A-Za-z]/.test(goods.hi)) throw Error('Incorrect goods announcement');
+  }
+  for (const kind of ['delay','cancelled','diverted','safety']) checkClips(kind, { number: '22347' });
+}
+console.log('5. Verified bilingual announcements, offline service clips and platforms 1–12.');
+
+const hubRoute = synthesizeCorridorRoute({ stopCodes: ['NDLS', 'SDAH', 'HWH', 'PNBE', 'CSMT', 'MMCT', 'MAS', 'GHY', 'ADI', 'LKO', 'JP', 'SINA', 'SBC', 'BZA', 'BBS', 'CNB'] });
+const hp = new Path(hubRoute), hlay = buildLayout(hubRoute, hp);
+const { MAJOR_STATION_CODES, getStationIdentity } = await import(pathToFileURL(path.join(wwwDir, 'js/world/StationIdentityManager.js')).href);
+const { DISTINCT_MAJOR_STYLES } = await import(pathToFileURL(path.join(wwwDir, 'js/world/StationGenerator.js')).href);
+for (const code of MAJOR_STATION_CODES) {
+  const stRec = STATION_MAP.get(code);
+  const ident = getStationIdentity(stRec);
+  if (!stRec || !DISTINCT_MAJOR_STYLES.has(stRec.style) || !ident || ident.code !== code) {
+    throw new Error('Missing or generic major station identity for ' + code);
+  }
+}
+for (const st of hlay.stations) buildStation(hp, st, st.region, st.index + 1, {});
+console.log(`6. Built distinct 3D meshes & identities for all ${MAJOR_STATION_CODES.length} major hubs.`);
+
+const { listBiomeProfiles } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/RegionalBiomeManager.js')).href);
+const { Ground, terrainChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/TerrainGenerator.js')).href);
+const { buildCoastalChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/CoastalEnvironmentGenerator.js')).href);
+const { buildTeaEstateChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/AgriculturalFieldGenerator.js')).href);
+const { buildPlateauTorsChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/MountainEnvironmentGenerator.js')).href);
+const { buildCoalIndustryChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/BuildingPlacementSystem.js')).href);
+const { biomeWeightsAt } = await import(pathToFileURL(path.join(wwwDir, 'js/world/route.js')).href);
+const { SkySystem } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/WeatherManager.js')).href);
+
+const profiles = listBiomeProfiles();
+if (profiles.length < 14) throw new Error('Expected at least 14 regional biome profiles');
+
+for (const [label, from, to, expectRegions] of [
+  ['JAT->SINA', 'JAT', 'SINA', ['foothill', 'himalaya']],
+  ['NDLS->SDAH', 'NDLS', 'SDAH', ['gangetic', 'coalbelt', 'bengal']],
+  ['CSMT->MAO', 'CSMT', 'MAO', ['konkan']],
+  ['GHY->NJP', 'GHY', 'NJP', ['assam']],
+  ['SBC->MYS', 'SBC', 'MYS', ['deccan']],
+  ['ERS->TVC', 'ERS', 'TVC', ['kerala']],
+  ['MAS->VSKP', 'MAS', 'VSKP', ['coastal_tn', 'coastal_ap']],
+]) {
+  const r = synthesizeCorridorRoute({ fromCode: from, toCode: to });
+  const regs = new Set((r.biomes && r.biomes.length) ? r.biomes.map((b) => b.region) : [r.region]);
+  for (const er of expectRegions) if (!regs.has(er)) throw new Error(`${label} missing biome ${er}; got ${[...regs]}`);
+  const p = new Path(r), lay = buildLayout(r, p), gr = new Ground(r, p, lay);
+  const mid = terrainChunk(gr, 0, 200, new THREE.MeshStandardMaterial({ vertexColors: true }));
+  if (!mid.geometry.attributes.position.count) throw new Error(`Empty terrainChunk for ${label}`);
+  if ((r.biomes || []).length >= 2) {
+    const transS = r.biomes[1].s + 600;
+    const bw = biomeWeightsAt(r, transS);
+    if (Object.keys(bw).length < 2) throw new Error(`${label} expected blended transition weights at s=${transS}`);
+  }
+}
+console.log('7. Verified all 14 regional biome profiles, Ground terrain chunks & multi-biome smooth transitions.');
+
+// Verify coastal oceans, Kerala backwaters, Assam tea gardens, Dhanbad-Asansol coal belt & Deccan tors
+const testFeature = (fromCode, toCode, fn, tag) => {
+  const r = synthesizeCorridorRoute({ fromCode, toCode });
+  const p = new Path(r), lay = buildLayout(r, p), gr = new Ground(r, p, lay);
+  let hits = 0;
+  for (let s = 200; s < p.length - 400; s += 200) {
+    const out = fn(p, gr, r.region, s, s + 200, s + 17, () => false);
+    if (out && out.children.length) hits++;
+  }
+  if (!hits) throw new Error(`Feature generator ${tag} produced 0 chunks on ${fromCode}->${toCode}`);
+};
+testFeature('RN', 'MAO', buildCoastalChunk, 'Konkan Arabian Sea Coast');
+testFeature('ERS', 'TVC', buildCoastalChunk, 'Kerala Backwaters');
+testFeature('GHY', 'NJP', buildTeaEstateChunk, 'Assam Tea Estates');
+testFeature('GAYA', 'ASN', buildCoalIndustryChunk, 'Dhanbad-Asansol Coal Belt');
+testFeature('SBC', 'MYS', buildPlateauTorsChunk, 'Deccan Granite Tors');
+if (!SkySystem) throw new Error('WeatherManager SkySystem missing');
+console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal Industry & Deccan Tor generators.');
+
+// Verify live Red Signal Clearance Timer (clearEta) + AI deadlock auto-recovery
+{
+  const r = synthesizeCorridorRoute({ fromCode: 'VSKP', toCode: 'HWH' });
+  const p = new Path(r), lay = buildLayout(r, p), net = new RailwayNetworkManager(r, p, lay);
+  const s0 = lay.stations[0];
+  const fakeSes = {
+    o: { traffic: 'normal' }, service: null, scheduledMode: false,
+    required: [], fromIdx: 0, toIdx: lay.stations.length - 1,
+    s: s0.stop - 1.5, prevS: s0.stop - 1.5, clock: 36000, elapsed: 10, departAt: 6,
+    attract: false, stopState: new Map(), mustStop: () => false,
+    trainLimit: () => r.lineSpeed, phys: { v: 0 }, consist: { formation: { id: 'rajdhani', name: 'Test Train' } },
+    tr: { vmax: 130 }, train: { length: 480 }, flashes: [],
+    flash(msg) { this.flashes.push(msg); },
+    app: { camera: { position: new THREE.Vector3() }, scene: new THREE.Scene(), save: { settings: {} }, audio: { announce() {} } },
+    world: { route: r, path: p, layout: lay, net, lite: false },
+  };
+  const tm = new TrainTrafficManager(fakeSes, { traffic: 'normal' });
+  // Place a slow freight train right inside the starter block ahead of player and verify live ETA countdown
+  const blocker = tm.spawner.placeOnLine({ no: 'TEST-1', title: 'Test Blocker', cat: 'freight', dir: 1, stops: new Set(), entry: 'start', exit: 'end' }, s0.stop + 900);
+  // Bypass initial start buffer using direct addAI if placeOnLine rejected due to buffer
+  let bTrain = tm.ai.find((x) => x.no === 'TEST-1');
+  if (!bTrain) {
+    const secs = net.graph.sections.filter((sec) => sec.line === 'L1' && sec.s1 > s0.stop + 400 && sec.s0 < s0.stop + 950).sort((a, b) => a.s0 - b.s0);
+    bTrain = tm.addAI({ no: 'TEST-1', title: 'Test Blocker', cat: 'freight', dir: 1, stops: new Set(), entry: 'start', exit: 'end' }, s0.stop + 900, 1, secs, 0);
+  }
+  tm.fastForward(1, 0.25, false);
+  const info1 = tm.info();
+  const ns1 = tm.player.nextSignal();
+  if (!ns1 || ns1.sig.aspect !== 'R' || !(info1.clearEta > 0 && info1.clearEta <= 60) || !info1.clearLabel) {
+    throw new Error(`Expected live clearEta (1..60s) on blocked red signal, got aspect=${ns1?.sig?.aspect}, clearEta=${info1.clearEta}, label=${info1.clearLabel}`);
+  }
+  // Freeze blocker velocity at 0 (simulating a stalled/deadlocked AI train) and verify auto-recovery clears route within 60s
+  bTrain.cat = { ...bTrain.cat, acc: 0, vmax: 0 }; bTrain.v = 0;
+  for (let i = 0; i < 240; i++) { bTrain.v = 0; tm.fastForward(0.25, 0.25, false); }
+  const ns2 = tm.player.nextSignal();
+  if (!ns2 || ns2.sig.aspect === 'R') {
+    throw new Error(`Expected blocked route to clear within 60s, but signal remained ${ns2?.sig?.aspect}`);
+  }
+  console.log(`9. Verified Red Signal Clearance Timer (initial ETA ~${info1.clearEta}s <= 60s: "${info1.clearLabel}") & <=60s route clearance (-> aspect ${ns2.sig.aspect}).`);
+}
+// Scenery in alignment coordinates. Sample adjacent 200 m chunks independently.
+{
+  const { ROUTES } = await import('../www/js/world/route.js');
+  const { canalChunk, featureMats } = await import('../www/js/world/features.js');
+  const { riverChunk, riverSection, nearWater, crossing } = await import('../www/js/world/waterways.js');
+  const route = ROUTES.punjab, p = new Path(route), ground = new Ground(route,p,buildLayout(route,p));
+  const canal = {a:4525,b:7100,d:-38,gaps:[[5500,5530]]};
+  const reach = {a:4633,b:7270,side:1};
+  ground.canals = [canal]; ground.rivers = [reach];
+  const water = featureMats().river;
+  const seam = (a,b,cols) => {
+    const first=a.geometry.attributes.position.array, second=b.geometry.attributes.position.array;
+    if (!first.every(Number.isFinite) || !second.every(Number.isFinite) ||
+        !first.slice(-3*cols).every((v,i) => v===second[i])) throw Error('Open water seam');
+    if (!a.geometry.attributes.uv || !b.geometry.attributes.uv) throw Error('Missing water UVs');
+  };
+  const channel = s => canalChunk(p,ground,s,s+200,canal).children.find(m=>m.material===water);
+  seam(channel(4800),channel(5000),2);
+  seam(riverChunk(p,reach,4800,5000,water),riverChunk(p,reach,5000,5200,water),5);
+  for(let s=4800;s<5350;s+=8) {
+    const {center,width}=riverSection(reach,s);
+    if (center-width<20 || !nearWater(ground,s,center) || ground.height(s,center)>=p.at(s,{}).y-1.46)
+      throw Error('River bed or vegetation clearance at '+s);
+    if (ground.height(s,canal.d)>=p.at(s,{}).y-.96) throw Error('Canal bed above water');
+  }
+  for(const br of route.bridges) for(const d of [-280,-90,0,90,280]) {
+    if (ground.height(crossing(br,d).center,d)>=p.at(br.s,{}).y-br.depth+1.3) throw Error('Blocked bridge waterway');
+  }
+  const mountain=ROUTES.himalaya, pathM=new Path(mountain);
+  const hills=new Ground(mountain,pathM,buildLayout(mountain,pathM));
+  for(const bench of hills.benches) for(const side of [-1,1]) {
+    for(let d=46;d<=92;d+=2) {
+      const rise=hills.height(bench.s,side*d)-hills.height(bench.s,side*(d-2));
+      if (Math.abs(rise)>.2) throw Error('Steep hill town road at '+bench.s);
+    }
+  }
+  console.log('10. Verified water seams, river clearance, channel beds and hill streets.');
+}
+{
+  const { buildWDG4, WDG4_LIVERIES } = await import('../www/js/trains/wdg4.js');
+  for (const livery of Object.keys(WDG4_LIVERIES)) {
+    const loco = buildWDG4(livery);
+    if (loco.bogies.length !== 2 || loco.bogies.some(b => b.wheelsets.length !== 3))
+      throw Error('WDG-4 Co-Co running gear missing for ' + livery);
+    loco.updateInstruments({ v: -60 / 3.6, notch: 8, brakeApplied: 0 });
+    for (const [name, expected] of [['speed', 0], ['power', 0.75 * Math.PI], ['brake', -0.75 * Math.PI]]) {
+      const needle = loco.body.getObjectByName(name + 'Needle');
+      if (!needle || !(Math.abs(needle.rotation.x - expected) < 1e-6))
+        throw Error('WDG-4 ' + name + ' gauge reading for ' + livery);
+    }
+  }
+  console.log('11. Verified WDG-4 bogies and live cab instruments for all liveries.');
+}
+{
+  const { TRAINS } = await import('../www/js/trains/database.js');
+  const type = TRAINS.wdm3a;
+  if (type.liveries[type.defaultLivery].number !== '16556') throw Error('Unexpected WDM-3A livery');
+  for (const id of Object.keys(type.liveries)) {
+    const loco = type.builder(id);
+    if (loco.bogies.length !== 2 || loco.bogies.some(bg => bg.wheelsets.length !== 3))
+      throw Error('WDM-3A trimount axles ' + id);
+    loco.updateInstruments({ v: -60 / 3.6, notch: 4, brakeApplied: 0.5 });
+    for (const key of ['speed', 'power', 'brake']) {
+      const needle = loco.body.getObjectByName(key + 'Needle');
+      if (!needle || !(Math.abs(needle.rotation.x) < 1e-6)) throw Error('WDM-3A instrument ' + key);
+    }
+    const box = new THREE.Box3().setFromObject(loco.group, true);
+    if (!(box.min.x >= -loco.length/2 - 0.001 && box.max.x <= loco.length/2 + 0.001 &&
+          box.min.y > -0.05 && box.max.y <= loco.height))
+      throw Error('WDM-3A model exceeds coupling or rail clearance ' + id);
+    if (!loco.cab.hood.visible || loco.cab.x >= loco.headlight.x || !loco.exhaust)
+      throw Error('WDM-3A hood, cab or exhaust placement ' + id);
+  }
+  console.log('12. Verified WDM-3A liveries, six axles, cab gauges and clearance.');
+}
+
+{
+  const { default: assert } = await import('node:assert/strict');
+  const { ROUTES } = await import('../www/js/world/route.js');
+  const codes = route => route.stations.map(st => st.code);
+  const stops = route => route.stations.filter(st => st.scheduled).map(st => st.code);
+  for (const svc of TRAIN_SERVICES) {
+    const route = synthesizeCorridorRoute({ serviceNumber: svc.number });
+    assert.deepEqual(stops(route), svc.stopCodes, svc.number);
+    assert.equal(new Set(codes(route)).size, route.stations.length, 'Backtracking on ' + svc.number);
+    assert.ok(route.stations.every((st, i) => !i || st.realKm >= route.stations[i - 1].realKm), svc.number);
+  }
+  const mumbai = { fromCode: 'MMCT', toCode: 'NDLS' };
+  const fast = synthesizeCorridorRoute({ ...mumbai, formation: 'rajdhani' });
+  const local = synthesizeCorridorRoute({ ...mumbai, formation: 'passenger' });
+  assert.deepEqual(stops(fast), 'MMCT BVI ST BRC RTM NAD KOTA NDLS'.split(' '));
+  assert.equal(fast.realDistanceKm, 1384);
+  assert.deepEqual(stops(local), codes(fast));
+  assert.ok(codes(fast).includes('MTJ') && !stops(fast).includes('MTJ'));
+  assert.deepEqual(codes(synthesizeCorridorRoute({ serviceNumber: '12952' })), codes(fast).reverse());
+  assert.deepEqual(stops(synthesizeCorridorRoute({serviceNumber:'12426'})), ['JAT','MSKT','PTKC','LDH','NDLS']);
+  assert.ok(codes(synthesizeCorridorRoute({serviceNumber:'22221'})).includes('ET'));
+  assert.deepEqual(codes(ROUTES.grand), codes(synthesizeCorridorRoute({serviceNumber:'12314'})));
+  assert.ok(!codes(ROUTES.grand).includes('SML'));
+  assert.deepEqual(planJourney('SML','NDLS').connecting[0].transfers,['KLK']);
+  assert.deepEqual(planJourney('SML','CNB').physicalPath.stations.slice(0,4), ['SML','SHZ','JTO','TVI']);
+  assert.deepEqual(planJourney('JAT','CNB').physicalPath.stations.slice(0,4), ['JAT','VJPJ','SMBX','HRNR']);
+  console.log('13. Checked every service for ordered calls and backtracking, both Mumbai corridors and northern connections.');
+}
+{
+  const { default: assert } = await import('node:assert/strict');
+  // Run two real controllers through the Godhra turnout and back onto the main.
+  const r = synthesizeCorridorRoute({serviceNumber:'12951'}), p = new Path(r);
+  const lay = buildLayout(r,p), net = new RailwayNetworkManager(r,p,lay);
+  const S = {
+    s:lay.stations[0].stop, elapsed:10, clock:30000, fromIdx:0, toIdx:lay.stations.length-1,
+    departAt:6, stopState:new Map(), mustStop:()=>false, phys:{v:0},
+    consist:{formation:{id:'passenger',name:'Passenger'}}, tr:{vmax:90}, train:{length:350},
+    app:{camera:{position:new THREE.Vector3()},scene:new THREE.Scene(),save:{settings:{}},audio:{announce(){}}},
+    world:{route:r,path:p,layout:lay,net,lite:false}
+  };
+  const tm = new TrainTrafficManager(S,{traffic:'low'});
+  for (const t of [...tm.ai]) tm.removeAI(t);
+  tm.timetable.list = [];
+  const rec = net.stations.find(r => r.st.code === 'GDA'), i = rec.index;
+  function train(cat,head,stops,v) {
+    const path = net.graph.sections.filter(x => x.line === 'L1' && x.s1 > head-tm.lengthOf(cat)-1 && x.s0 < head+1).sort((a,b)=>a.s0-b.s0);
+    return tm.addAI({no:cat,title:cat,cat,dir:1,stops:new Set(stops),entry:'start',exit:'end'},head,1,path,v);
+  }
+  const slow = train('passenger',rec.a0-1450,[i],16), fast = train('rajdhani',rec.a0-3100,[],27);
+  tm.fastForward(100);
+  assert.equal(slow.line, 'L3');
+  assert.equal(slow.holdFor.until, null, 'Timer started during approach');
+  tm.fastForward(80);
+  assert.equal(slow.holdsTaken,1);
+  assert.equal(slow.holdFor.train,fast);
+  assert.ok(slow.holdFor.until > S.elapsed && slow.holdFor.until <= S.elapsed+90);
+  tm.fastForward(55);
+  assert.equal(slow.holdFor,null);
+  assert.ok(fast.tail > slow.head && tm.has(fast) && tm.has(slow));
+  tm.fastForward(90);
+  assert.equal(slow.line,'L1');
+  assert.equal(tm.audit.overlaps + tm.audit.spads,0);
+
+  // Isolate the player's hold budget from ordinary signal protection.
+  const pl = tm.player;
+  pl.categoryKey = 'vb'; pl.pri = 9; pl.v = 12; pl.head = rec.a0-1450;
+  fast.head = pl.head-1100; fast.v = 25;
+  assert.equal(tm.dispatcher.shouldLoop(pl,rec,true),fast);
+  pl.loopFor = fast;
+  tm.dispatcher.afterSet(pl,{kind:'home',station:i},{line:'L3',platform:3});
+  pl.head = rec.st.stop; pl.v = 0;
+  tm.dispatcher.updateHold(pl);
+  assert.equal(pl.holdFor.until,S.elapsed+30);
+  S.elapsed += 30;
+  tm.dispatcher.updateHold(pl);
+  assert.equal(pl.holdFor,null);
+  assert.equal(tm.dispatcher.shouldLoop(pl,rec,true),null);
+  pl.categoryKey = 'rajdhani'; pl.holdsTaken = 0;
+  assert.equal(tm.dispatcher.shouldLoop(pl,rec,true),null);
+  console.log('14. Verified a live main–loop–main overtake, release, timeout, Vande Bharat cap and Rajdhani priority.');
+}
+{
+  const { default: assert } = await import('node:assert/strict');
+  const { buildLHB, buildICF } = await import('../www/js/trains/coaches.js');
+  const { setDestination, disposeDestination } = await import('../www/js/trains/coachBoards.js');
+  const { cloneConsist, mergeStatic } = await import('../www/js/game/train.js');
+  const { FORMATIONS } = await import('../www/js/trains/database.js');
+  const cars = FORMATIONS.lhbmail.cars;
+  const kinds = ['AC1','AC2','AC3','SL','GEN','PC','EOG','SLR'];
+  const vehicles = kinds.map(kind => {
+    const car = cars.find(c => c.kind === kind);
+    return buildLHB(kind, 'rajdhani', car.code, car.n, {tail: kind === 'SLR'});
+  });
+  vehicles.push(buildICF('GS'), buildICF('AC'), buildICF('SL'));
+  for (const v of vehicles) {
+    mergeStatic(v);
+    assert.equal(v.boards.length, 2);
+    assert.equal(v.wheelsets.length, 4);
+    assert.equal(v.doors.length, ['LHB AC1','LHB PC','LHB EOG','LHB SLR'].includes(v.name) ? 1 : 2);
+    for (const mesh of v.boards) {
+      assert.ok(v.decals.includes(mesh) && mesh.parent);
+      assert.ok(mesh.position.z * Math.cos(mesh.rotation.y) > 1.62);
+    }
+    const bounds = new THREE.Box3().setFromObject(v.group);
+    assert.ok(bounds.min.y > -.06 && bounds.max.y < 4.35 && bounds.max.z < 1.8, v.name);
+  }
+  const a = setDestination(vehicles,STATION_MAP.get('MMCT'),STATION_MAP.get('NDLS'));
+  const other = cloneConsist({vehicles}).vehicles;
+  const b = setDestination(other,STATION_MAP.get('NDLS'),STATION_MAP.get('MMCT'));
+  const leg = synthesizeCorridorRoute({ serviceNumber:'12951',fromCode:'ST',toCode:'KOTA' });
+  const c = setDestination(vehicles,leg.stations[0],leg.stations.at(-1));
+  assert.deepEqual(a.userData.journey,['MMCT','NDLS']);
+  assert.deepEqual(b.userData.journey,['NDLS','MMCT']);
+  assert.deepEqual(c.userData.journey,['ST','KOTA']);
+  assert.notEqual(a.map,b.map);
+  assert.ok(other.every(v=>v.boards.every(m=>m.material===b)));
+  assert.ok(vehicles.every(v=>v.boards.every(m=>m.material===c)));
+  [a,b,c].forEach(disposeDestination);
+  console.log('15. Verified LHB and ICF coach clearance, door layout, route plates, reversed AI clones and partial journeys.');
+}
+{
+  const {default:assert} = await import('node:assert/strict');
+  const {buildConsist, FORMATIONS} = await import('../www/js/trains/database.js');
+  const {planStop, readFormation, evaluateStop, platformFace, approach, formationChanged, STOP_CONFIG} = await import('../www/js/game/stopping.js');
+  const {platSpecs} = await import('../www/js/world/route.js');
+  const {soundVehicles} = await import('../www/js/game/railSound.js');
+  const {TrackGuide} = await import('../www/js/game/trackGuide.js');
+  const {TrainPhysics} = await import('../www/js/game/train.js');
+  const station = {s0:1000,s1:1640,stop:1622,plats:platSpecs(4)};
+  const face = platformFace(station,3), lat = () => face.line;
+  const close = (a,b) => assert.ok(Math.abs(a-b)<1e-6, a+' versus '+b);
+  const shortSet = {trainset:'memu', cars:[...FORMATIONS.memu.cars.slice(0,3),FORMATIONS.memu.cars.at(-1)]};
+  const scene = new THREE.Scene();
+  const guide = new TrackGuide(scene,{world:(s,d,y)=>({x:s,y,z:d,h:0})});
+  const cases = [
+    ['rajdhani',{loco:'wap7'}], ['lhbmail',{loco:'wap7'}], ['passenger',{loco:'wdm3a'}],
+    ['vb',{}], ['memu',{custom:shortSet}], ['superfreight',{}],
+    ['demu',{}], ['passenger',{loco:'wdg4',maxCars:6}], ['shatabdi',{loco:'wap5'}],
+    ['tejas',{}], ['duronto',{}], ['humsafar',{}],
+  ];
+  for (const [id,opts] of cases) {
+    const built = buildConsist(id,opts);
+    for (const dir of [1,-1]) {
+      const f = readFormation(built.vehicles,dir);
+      close(f.length,built.length);
+      const cars = soundVehicles({...built, offsets:f.cars.map(c=>c.offset)},built.traction.id);
+      assert.equal(cars.length, built.vehicles.length);
+      for (const [i,car] of cars.entries()) {
+        const c=f.cars[i];
+        assert.ok(car.axles.length>=4, id+' missing wheelsets on '+i);
+        assert.ok(car.axles.every(x=>Math.abs(x-c.offset)<c.length/2), id+' axle outside car '+i);
+      }
+      assert.equal(cars.at(-1).type, id==='superfreight' ? 'freight' :
+        id==='vb' ? 'ts' : id==='memu'||id==='demu' ? 'commuter' : built.vehicles.at(-1).car.type);
+      const plan = planStop(station,f);
+      const check = (error,v=0,track=lat) => evaluateStop(plan,plan.target+error*dir,v,face,track);
+      assert.equal(formationChanged(f,{vehicles:built.vehicles,dir}),false);
+      assert.equal(f.coaches,opts.custom?.cars.length || opts.maxCars || FORMATIONS[id].cars.length);
+      assert.equal(plan.positions.length,built.vehicles.length);
+      for (const [j,p] of plan.positions.entries()) {
+        assert.equal(p.position,j+1);
+        if (j) close((plan.positions[j-1].centre-p.centre)*dir,(p.length+plan.positions[j-1].length)/2);
+        if (p.role !== 'Passenger') assert.equal(p.doors.length,0);
+        else p.doors.forEach((s,k)=>close(s,p.centre+dir*built.vehicles[j].doors[k]));
+      }
+      if (id==='superfreight') {
+        assert.equal(f.cars[1].orientation,-dir);
+        assert.ok(plan.short && !check(0).fits && !check(0).board && check(0).operational);
+        assert.equal(check(0).points,0);
+        assert.ok(plan.positions.at(-1).outside);
+        continue;
+      }
+      if (id==='vb'||id==='memu'||id==='demu') assert.equal(f.cars.at(-1).orientation,-dir);
+      assert.ok(check(0).board,id);
+      assert.equal(check(.5).grade,'Perfect stop');
+      assert.equal(check(-1.5).grade,'Good stop');
+      assert.equal(check(3).grade,'Acceptable stop');
+      assert.equal(check(3.01).grade,'Overshoot');
+      assert.ok(!check(-3.01).board && !check(4).board && !check(.1,.01).board);
+      const door = plan.positions.find(p=>p.doors.length).doors[0];
+      assert.ok(!check(0,0,s=>s===door?0:lat()).board);
+      const ph = new TrainPhysics(built.traction,built.mass);
+      const advice = (gap,v=0,g=0,adhesion=1) => {
+        ph.v=v;
+        return approach(plan,check(-gap,v),ph,g,adhesion,130);
+      };
+      assert.equal(advice(0).color,'green');
+      assert.equal(advice(-5).color,'red');
+      assert.equal(advice(50,2).color,'yellow');
+      assert.ok(advice(100,36).range > advice(100,4).range);
+      assert.ok(advice(100,10,-.01*dir,.65).recommended < advice(100,10).recommended);
+      const special = planStop({...station,stopMarkers:[{s:1420,dir,service:'local',maxLength:120}]},f,{category:'local'});
+      if (id==='memu') {
+        const tight = planStop({...station,s1:station.s0+f.length,stop:station.s0+f.length-2},f);
+        assert.ok(evaluateStop(tight,tight.target,0,face,lat).board);
+        assert.ok(!evaluateStop(tight,tight.target+dir*.1,0,face,lat).board);
+        assert.ok(!evaluateStop(plan,plan.target,0,null,lat).board);
+        const pending = approach(plan,check(-50,4),ph,0,1,110,{aspect:'R',dist:8});
+        assert.equal(pending.recommended,0);
+        assert.equal(pending.status,'Signal ahead');
+        assert.equal(approach(plan,check(-2,1),ph,0,1,110).recommended,0);
+        close(special.target,1420);
+        const anchored = planStop({...station,stopMarkers:[{s:1300,coach:'C2',coaches:4}]},f);
+        close(anchored.positions[1].centre,1300);
+        assert.notEqual(plan.target,special.target);
+        assert.ok(!evaluateStop(planStop(station,f,{}, {...STOP_CONFIG,acceptable:2}),plan.target+2.1,0,face,lat).board);
+      }
+      guide.update({plan,face,color:'yellow'});
+      assert.equal(scene.children.length,1);
+      assert.equal(guide.group.children.at(-1).geometry.attributes.position.count,12*(f.cars.length+1));
+    }
+  }
+  const mix = buildConsist('lhbmail',{custom:{locos:[{id:'wap7'}],cars:FORMATIONS.lhbmail.cars.slice(0,6),rearLocos:[{id:'wdm3a'}]}});
+  const f = readFormation(mix.vehicles);
+  assert.equal(f.cars.at(-1).role,'Locomotive');
+  const first=planStop(station,f);
+  mix.vehicles.splice(1,1);
+  assert.ok(formationChanged(f,{vehicles:mix.vehicles,dir:1}));
+  const second=planStop(station,readFormation(mix.vehicles));
+  assert.notEqual(second.target,first.target);
+  guide.clear();
+  assert.equal(scene.children.length,0);
+  console.log('16. Verified live vehicle order, physical markers, door alignment, short platforms, approach speeds and accuracy in both directions across 12 consists.');
+}
+{
+  const {default:assert} = await import('node:assert/strict');
+  const {prepareTrack,railBridges,contacts,wheelEnvironment,makeRailHit} = await import('../www/js/game/railSound.js');
+  const track = prepareTrack({
+    bridges:railBridges([{s:1000,len:90,type:'truss'}]),
+    switches:[962,954,954], irj:[975], joints:[[870,910]],
+  });
+  assert.deepEqual(track.bridgeEnds.map(b=>b.s),[955,985,1015,1045]);
+  function cross(points) {
+    const hits=[];
+    for(let i=1;i<points.length;i++) contacts(track,points[i-1],points[i],(type,s,t)=>{
+      assert.ok(t>0 && t<=1);
+      hits.push([type,s]);
+    });
+    return hits;
+  }
+  const path=[899,954,955,955,985,1015,1045,1050];
+  const hits=cross(path);
+  const deck=list=>list.filter(([type])=>type==='deck-truss').map(([,s])=>s);
+  assert.deepEqual(deck(hits),[955,985,1015,1045]);
+  assert.deepEqual(deck(cross(path.reverse())),[1045,1015,985,955]);
+  assert.deepEqual(hits.filter(([type])=>type==='cross'),[['cross',954],['cross',962]]);
+  assert.ok(hits.some(([type,s])=>type==='joint' && s===910));
+  assert.ok(hits.some(([type,s])=>type==='weld' && s===936));
+  const axles=[{off:3},{off:26}];
+  for(const dir of [1,-1]) {
+    const d=wheelEnvironment(axles,track,1000+dir*50,1000+dir*40,dir);
+    assert.ok(d.type==='truss' && d.amount>0 && d.amount<1);
+    assert.equal(wheelEnvironment(axles,track,1100,1100,dir).amount,0);
+    assert.equal(wheelEnvironment(axles,track,1000,1000,dir).amount,1);
+  }
+  const ctx={sampleRate:22050,createBuffer:(_,n)=>{
+    const data=new Float32Array(n);
+    return {getChannelData:()=>data};
+  }};
+  const samples=type=>makeRailHit(ctx,type).getChannelData(0);
+  for(const type of [null,'canal','truss','archviaduct','viaduct','girder','bowstring']) {
+    const data=samples(type);
+    assert.ok(data.every(x=>Number.isFinite(x) && Math.abs(x)<=1));
+    assert.ok(data.some(x=>Math.abs(x)>.95));
+  }
+  assert.ok(samples('truss').length>samples('canal').length);
+  console.log('17. Verified axle contacts, turnouts, bridge timing and resonance in both directions.');
+}
+{
+  const {default:assert} = await import('node:assert/strict');
+  const {Session} = await import('../www/js/game/session.js');
+  const {ROUTES} = await import('../www/js/world/route.js');
+  for (const route of [ROUTES.konkan,synthesizeCorridorRoute({serviceNumber:'12951'})]) {
+    const path = new Path(route), layout = buildLayout(route,path);
+    const stations = layout.stations, toIdx = stations.length-1;
+    const net = new RailwayNetworkManager(route,path,layout);
+    const required = route.scheduledStopIndices?.filter(i=>i>0) || [1,toIdx];
+    const s = Object.assign(Object.create(Session.prototype),{
+      world:{route,path,layout,net,ground:{net},stations:new Map(),signals:new Map(),preload(){},setTime(){}},
+      stations,layout,required,fromIdx:0,toIdx,scheduledMode:true,stopState:new Map(),
+      skipped:new Set(),jumpCount:0,toast:[],violations:[],o:{traffic:'busy'},extraLimits:[],
+      s:stations[0].stop,clock:36000,elapsed:5,departAt:6,controls:{throttle:1,horn:true,eb:true},
+      phys:{v:14,massT:750},tr:{sound:'electric',vmax:130},consist:{formation:{id:'vb'}},
+      train:{length:410,vehicles:[{group:new THREE.Group()}],place(){},setLights(){}},
+      guide:{clear(){}},rig:{},audioSetup(){},updateCamera(){},
+      app:{camera:{position:new THREE.Vector3()},scene:new THREE.Scene(),save:{settings:{}},audio:{silence(){},announce(){}}},
+    });
+    if (!route.double) s.mission = {optional:[], timeLimit:600, timetable:true};
+    s.schedule = s.makeSchedule();
+    s.traffic = new TrainTrafficManager(s,s.o);
+    s.traffic.player.holdsTaken = 1;
+    assert.equal(s.skipToStation(0),false);
+    assert.equal(s.skipToStation(toIdx+1),false);
+    const options=s.skipOptions();
+    assert.equal(options.at(-1).i,toIdx);
+    if(route.double) assert.ok(options.some(o=>!o.call));
+    const first=options[0].i;
+    assert.ok(s.skipToStation(first));
+    assert.ok(!s.skipToStation(first));
+    assert.equal(s.controls.horn,false);
+    assert.equal(s.controls.eb,false);
+    assert.equal(s.controls.throttle,0);
+    assert.equal(s.phys.v,0);
+    assert.ok(s.phys.brakeApplied>.5);
+    assert.equal(s.prevS,s.s);
+    assert.ok(s.s<stations[first].homeS && s.clock>36000);
+    assert.equal(s.traffic.player.holdsTaken,1);
+    assert.ok(s.traffic.player.occ.size);
+    if(!route.double) assert.ok(s.traffic.player.tokens.size);
+    const audit=s.traffic.fastForward(10);
+    assert.equal(audit.overlaps+audit.spads,0);
+    s.stopState.set(first,{arrived:true,points:70,done:false,dwell:10});
+    s.s=stations[first].stop;
+    assert.ok(s.skipToStation(toIdx));
+    assert.equal(s.stopState.get(first).done,true);
+    assert.equal(s.stopState.get(first).points,70);
+    assert.ok(!s.skipped.has(first) && !s.skipped.has(toIdx));
+    assert.ok(!s.stopState.has(toIdx));
+    assert.equal(s.skipOptions().length,0);
+    assert.equal(s.hud().next.name,stations[toIdx].name);
+    assert.equal(s.hud().due.name,stations[toIdx].name);
+    assert.equal(s.hud().dwell,null);
+    assert.equal(s.hud().timeLeft,null);
+    assert.equal(s.result().practice,!!s.mission);
+    assert.ok(s.skipped.size===toIdx-2);
+    assert.ok(!s.violations.length);
+    assert.ok(s.hud().objectives.every(o=>!o.skipped || !o.done));
+    const arrival=s.traffic.fastForward(45,.25,true);
+    assert.equal(arrival.overlaps+arrival.spads,0);
+    s.traffic.dispose();
+  }
+  console.log('18. Verified repeated station jumps, single-line tokens, dwell, schedule and traffic on final approach.');
+}
+console.log('ALL TESTS PASSED!');

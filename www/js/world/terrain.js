@@ -1,0 +1,411 @@
+import { crossing, riverSection, waterwayHeight } from './waterways.js';
+import {localClimate} from './env/RegionalClimate.js';
+// Procedural terrain in a track-aligned frame (s along the line, d across it).
+// Natural relief is region noise around the line's own level; near the line it blends into
+// the formation (cuttings and embankments), flattened around stations and opened under bridges.
+import { THREE, fbm, noise2, smooth, lerp, clamp } from '../lib/util.js';
+import { biomeWeightsAt, dominantRegionAt } from './route.js';
+const HALF_PI = Math.PI / 2;
+
+export const REGION_CFG = {
+  punjab: { fog: 0xd9dcd6, far: '#8c9a62', sky: ['#7fa6cc', '#dfe6ea'], hills: 0 },
+  rajasthan: { fog: 0xe6d8c0, far: '#c9ab7c', sky: ['#7aa2cf', '#efe4cf'], hills: 1 },
+  foothill: { fog: 0xd0dad2, far: '#4e7445', sky: ['#769fc8', '#d7e2de'], hills: 1 },
+  ghats: { fog: 0xc9d4d0, far: '#3f6a34', sky: ['#7c95ad', '#d4dcdc'], hills: 2 },
+  konkan: { fog: 0xc8d8d6, far: '#3b6b38', sky: ['#75a3cc', '#d4e2e6'], hills: 2 },
+  kerala: { fog: 0xcde0d9, far: '#2e6f36', sky: ['#74a4cb', '#d8e9e4'], hills: 1 },
+  coastal_tn: { fog: 0xd8dfd9, far: '#537b3b', sky: ['#79a8d4', '#e0ebe8'], hills: 1 },
+  coastal_ap: { fog: 0xd2dedb, far: '#45763a', sky: ['#77a5cf', '#dce8e6'], hills: 1 },
+  deccan: { fog: 0xded3c4, far: '#8a6845', sky: ['#7ca4cc', '#ebe3d5'], hills: 2 },
+  bengal: { fog: 0xd2ded5, far: '#3c7238', sky: ['#79a2c8', '#dce8e0'], hills: 0 },
+  coalbelt: { fog: 0xc7c6c2, far: '#57544c', sky: ['#8896a3', '#d4d5d2'], hills: 1 },
+  assam: { fog: 0xcbdad6, far: '#2e6e2e', sky: ['#7ca2c0', '#d8e6e2'], hills: 2 },
+  himalaya: { fog: 0xd4e0ea, far: '#4b6852', sky: ['#6f9fd4', '#dde8f2'], hills: 3 },
+  gangetic: { fog: 0xdad7c9, far: '#86965e', sky: ['#7da5c9', '#e2e4da'], hills: 0 },
+  grand: { fog: 0xd9dcd6, far: '#8c9a62', sky: ['#7fa6cc', '#dfe6ea'], hills: 2 },
+};
+
+const COASTAL_REGS = ['konkan', 'kerala', 'coastal_tn', 'coastal_ap'];
+export const SEA_DEPTH = -4.8; // ocean surface relative to local track elevation p.y
+
+// Deterministic window [0..1] controlling where coastal tracks open toward ocean beaches vs inland headlands
+export function coastalSeaFactor(s, reg) {
+  if (!COASTAL_REGS.includes(reg)) return 0;
+  const wave = 0.5 + 0.5 * Math.sin(s * 0.0014 + (reg === 'kerala' ? 1.1 : reg === 'coastal_tn' ? 0.6 : reg === 'coastal_ap' ? 0.8 : 0.9));
+  return smooth(0.18, 0.58, wave);
+}
+
+// Authoritative shoreline query shared across terrain, vegetation, cities and the animated ocean shader.
+export function coastalInfoAt(route, region, s, stations = null) {
+  let maxReg = null, cw = 0;
+  if (route && route.biomes && route.biomes.length) {
+    const bw = biomeWeightsAt(route, s);
+    let totalCoast = 0;
+    for (const cr of COASTAL_REGS) {
+      const w = bw[cr] || 0;
+      totalCoast += w;
+      if (w > cw) { cw = w; maxReg = cr; }
+    }
+    cw = totalCoast;
+  } else if (COASTAL_REGS.includes(region)) {
+    maxReg = region;
+    cw = 1;
+  }
+  if (!maxReg || cw < 0.2) return null;
+
+  const side = (maxReg === 'konkan' || maxReg === 'kerala') ? -1 : 1;
+  const promontory=route?.id==='konkan'?Math.max(1-smooth(270,1100,Math.abs(s-3430)),1-smooth(310,1260,Math.abs(s-9570))):0;
+  const open = Math.max(promontory,coastalSeaFactor(s, maxReg)) * smooth(0.2, 0.72, cw);
+  const coves = 24 * Math.sin(s * 0.0043 + 0.7) + 14 * Math.cos(s * 0.0107);
+  let bayD = lerp(690, 127, open) + coves - promontory*39;
+
+  const sts = stations || (route && route.stations) || [];
+  for (const st of sts) {
+    const stS = st.s ?? st.stop;
+    if (stS == null) continue;
+    const big = st.size === 'major' ? 1 : st.size === 'medium' ? 0.6 : 0.25;
+    const halfS = 240 + 480 * big;
+    const ds = Math.abs(s - stS);
+    if (ds < halfS + 260) {
+      const stPush = (st.size === 'major' ? 350 : st.size === 'medium' ? 255 : 195) * (1 - smooth(halfS, halfS + 260, ds));
+      bayD = Math.max(bayD, stPush);
+    }
+  }
+  return { region: maxReg, weight: cw, side, shoreD: side * bayD, open };
+}
+
+export function coastalShoreDist(route, region, s, d, stations = null) {
+  const ci = coastalInfoAt(route, region, s, stations);
+  if (!ci) return -1e9;
+  return (d - ci.shoreD) * ci.side;
+}
+// A station in the hills sits on a short bench cut across the slope.
+// Both the town layout and the terrain generator use these same limits.
+export function hillBench(route, st) {
+  const region = st.region || dominantRegionAt(route,st.s);
+  if (!['himalaya','ghats','konkan','foothill','assam'].includes(region)) return null;
+  const reach = st.size === 'major' ? 410 : st.size === 'medium' ? 304 : 205;
+  let half = Math.min(reach, st.s - 28);
+  for (const br of route.bridges) half = Math.min(half, Math.abs(st.s-br.s)-br.len/2-65);
+  for (const t of route.tunnels || []) half = Math.min(half,Math.max(t.s0-st.s,st.s-t.s1)-110);
+  return {s:st.s,half:Math.max(90,half),width:Math.max(118,(st.rightMax||0)+94)};
+}
+export class Ground {
+  constructor(route, path, layout, net = null) {
+    this.route = route; this.path = path; this.layout = layout; this.region = route.region; this.net = net;
+    this.flat = layout.stations.map((st) => [st.s0 - 120, st.s1 + 120]);
+    this.rivers = []; this.falls = []; this.canals = [];
+    this.bridges = route.bridges || [];
+    this.benches = layout.stations.map(st => hillBench(route,st)).filter(Boolean);
+    this.roads = route.roads || [];
+    this.crossings = route.crossings || [];
+    this.tunnels = route.tunnels || [];
+    // where a road beside the line meets a river or canal it rises onto a flat bridge deck: the deck sits at the road's
+    // level on the banks (beyond the carved valley) and short ramps lead up to it
+    this.decks = [];
+    for (const r of this.roads) for (const br of this.bridges) {
+      if (br.s < r[0] + 10 || br.s > r[1] - 10) continue;
+      const wet = crossing(br,r[2]);
+      const half = wet.width + Math.abs(wet.center-br.s) + 7, reach = (br.len * 0.5 + 25) * 1.35;
+      const y = Math.max(this.height(br.s - reach, r[2]), this.height(br.s + reach, r[2])) + 0.35;
+      this.decks.push({ s0: br.s - half, s1: br.s + half, a: br.s - reach, b: br.s + reach, d: r[2], y, br });
+    }
+  }
+  // road surface height: the ground, or the bridge deck and its ramps where the road crosses water
+  roadY(s, d) {
+    const h = this.height(s, d);
+    for (const k of this.decks) {
+      if (s <= k.a || s >= k.b || Math.abs(d - k.d) > 7) continue;
+      const t = s < k.s0 ? (s - k.a) / (k.s0 - k.a) : s > k.s1 ? (k.b - s) / (k.b - k.s1) : 1, e = t * t * (3 - 2 * t);
+      return Math.max(h, lerp(h, k.y, e));
+    }
+    return h;
+  }
+  deckAt(s, d) { for (const k of this.decks) if (s > k.a && s < k.b && Math.abs(d - k.d) <= 7) return k; return null; }
+  naturalReg(reg, x, z, d, s) {
+    const ad = Math.abs(d);
+    if (reg === 'punjab' || reg === 'gangetic' || reg === 'bengal') {
+      const undul = reg === 'bengal' ? -smooth(40, 220, ad) * Math.max(0, noise2(x / 180, z / 180) - 0.35) * 2.2 : 0;
+      return 0.5 * fbm(x / 300, z / 300, 3) + 0.15 * noise2(x / 40, z / 40) + undul;
+    }
+    if (reg === 'rajasthan') {
+      const dune = Math.abs(fbm(x / 160, z / 220, 3)) * 7 + fbm(x / 600, z / 600, 2) * 4;
+      const ridge = smooth(350, 900, ad) * (40 + 30 * fbm(x / 500, z / 500, 3));
+      return dune * smooth(18, 80, ad) + ridge;
+    }
+    if (reg === 'foothill') {
+      const hills = 7.5 * fbm(x / 380, z / 380, 4) * smooth(22, 115, ad);
+      const low = smooth(150, 620, ad) * (24 + 22 * fbm(x / 620, z / 620, 3));
+      return hills + low;
+    }
+    if (reg === 'konkan') {
+      const hills = 11 * fbm(x / 360, z / 360, 4) * smooth(18, 100, ad);
+      const inland = d > 0 ? smooth(120, 560, d) * (55 + 45 * fbm(x / 600, z / 600, 3)) : 0;
+      return hills + inland;
+    }
+    if (reg === 'kerala') {
+      const gentle = 3.2 * fbm(x / 340, z / 340, 3) * smooth(24, 130, ad);
+      const lagoon = -smooth(48, 280, ad) * Math.max(0, noise2(x / 160 + 2.3, z / 160 - 1.7) - 0.15) * 4.5;
+      return gentle + lagoon;
+    }
+    if (reg === 'coastal_tn' || reg === 'coastal_ap') {
+      const hillBase = reg === 'coastal_ap' ? 9.5 : 3.5;
+      const inland = d < 0 ? smooth(160, 580, -d) * (hillBase + hillBase * fbm(x / 460, z / 460, 3)) : 0;
+      return 1.2 * fbm(x / 300, z / 300, 3) * smooth(20, 90, ad) + inland;
+    }
+    if (reg === 'deccan') {
+      const und = 5.5 * fbm(x / 380, z / 380, 3) * smooth(22, 110, ad);
+      const torRaw = Math.max(0, 1 - Math.abs(noise2(x / 230 + 4.1, z / 230 - 2.3)) * 1.9);
+      const tors = smooth(115, 440, ad) * Math.pow(torRaw, 1.4) * 34;
+      return und + tors;
+    }
+    if (reg === 'coalbelt') {
+      const roll = 6.0 * fbm(x / 320, z / 320, 3) * smooth(24, 115, ad);
+      const spoil = smooth(105, 380, ad) * Math.max(0, noise2(x / 150 + 5.7, z / 150 + 1.1)) * 22;
+      const bench = Math.round((roll + spoil) / 3.5) * 3.5;
+      return lerp(roll, bench, smooth(120, 320, ad) * 0.55);
+    }
+    if (reg === 'assam') {
+      const teaHills = 10.5 * fbm(x / 320, z / 320, 4) * smooth(20, 110, ad);
+      const distant = smooth(190, 620, ad) * (32 + 26 * fbm(x / 580, z / 580, 3));
+      const terrace = Math.floor((teaHills + distant) / 2.2) * 2.2;
+      return lerp(teaHills + distant, terrace, 0.35 * smooth(24, 160, ad));
+    }
+    if (reg === 'himalaya') {
+      // Dramatic asymmetric Himalayan valleys and towering ridged granite/snow peaks
+      const valley = (d < 0 ? -1 : 1) * smooth(14, 150, ad) * (22 + 16 * fbm(x / 280, z / 280, 3));
+      const r1 = 1 - Math.abs(noise2(x / 360 + 2.1, z / 360 - 1.4));
+      const r2 = 1 - Math.abs(noise2(x / 170 + 7.3, z / 170 + 3.2));
+      const ridge = Math.pow(clamp(r1 * 0.68 + r2 * 0.32, 0, 1.2), 1.55);
+      const peak = smooth(65, 520, ad) * (75 + 175 * ridge + 40 * fbm(x / 520 + 5, z / 520, 3));
+      return valley + peak;
+    }
+    const hills = 14 * fbm(x / 420, z / 420, 4) * smooth(20, 120, ad);
+    const mount = smooth(140, 620, ad) * (70 + 60 * fbm(x / 700 + 3, z / 700, 4));
+    return hills + mount;
+  }
+  natural(x, z, d, s) {
+    if (!this.route || !this.route.biomes || !this.route.biomes.length) return this.naturalReg(this.region, x, z, d, s);
+    const w = biomeWeightsAt(this.route, s);
+    let h = 0;
+    for (const k in w) h += w[k] * this.naturalReg(k, x, z, d, s);
+    return h;
+  }
+  // height of the ground at track frame (s, d)
+  height(s, d) {
+    const p = this.path.at(s, {}); const x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d;
+    const form = p.y - 0.64;
+    let nat = p.y + this.natural(x, z, d, s) - 0.5;
+    let pin = 1 - smooth(4.5, 24, Math.abs(d));
+    // formation under the other network tracks (second main, loops, sidings, branch)
+    if (this.net) { const nd = this.net.graph.nearest(s, d, true); if (nd < 24) pin = Math.max(pin, 1 - smooth(4.5, 24, nd)); }
+    for (const [a, b] of this.flat) if (s > a && s < b) { const k = Math.min(smooth(a, a + 100, s), 1 - smooth(b - 100, b, s)); pin = Math.max(pin, k * (1 - smooth(55, 120, Math.abs(d)))); }
+    for (const r of this.roads) if (s > r[0] - 20 && s < r[1] + 20) {
+      const tA = smooth(r[0] + 220, r[0], s), tB = smooth(r[1] - 220, r[1], s);
+      const rd = r[2] + Math.sign(r[2] || 1) * (tA * tA + tB * tB) * 440;
+      const hill = this.benches.length>0;
+      const edge = hill ? 12+Math.max(0,Math.abs(rd)-110)*.14 : 6;
+      const k = 1 - smooth(edge, edge+(hill ? 50 : 24), Math.abs(d-rd));
+      const ryTarget = lerp(p.y - 0.3, nat, smooth(240, 520, Math.abs(rd)));
+      nat = hill ? lerp(nat,p.y-.3+.065*Math.max(0,Math.abs(rd)-110),k) : lerp(nat, ryTarget, k * 0.9);
+    }
+    // level-crossing roads extend out toward the horizon along a gentle bend so they never chop abruptly into a hillside
+    for (const c of this.crossings) if (Math.abs(d) < 620) {
+      const sRoad = c + Math.sin(Math.max(0, Math.abs(d) - 110) / 175) * 26;
+      if (Math.abs(s - sRoad) < 58) {
+        const k = (1 - smooth(10, 52, Math.abs(s - sRoad))) * (1 - smooth(540, 620, Math.abs(d)));
+        const crossY = lerp(p.y - 0.3, nat, smooth(25, 220, Math.abs(d)));
+        nat = this.benches.length ? lerp(nat,p.y-.3+.068*Math.max(0,Math.abs(d)-110),k) : lerp(nat, crossY, k * 0.92);
+      }
+    }
+    for (const bench of this.benches) {
+      const ds = Math.abs(s-bench.s)-bench.half;
+      if (ds>108 || Math.abs(d)>bench.width+85) continue;
+      const blend = (1-smooth(12,108,ds)) * (1-smooth(bench.width,bench.width+85,Math.abs(d)));
+      const terrace = form + 1.55*smooth(54,86,Math.abs(d));
+      nat = lerp(nat,terrace,blend);
+    }
+    // tunnels: the hillside itself rises over the bore (clear of the crown) and runs on past each portal, where the
+    // formation cuts a rock cutting through it up to the portal face
+    let inTunnel = false;
+    for (const t of this.tunnels) {
+      const out = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0; if (out > 95) continue;
+      const ad = Math.abs(d), lat = ad < 70 ? 14 + 16 * Math.cos(ad / 70 * HALF_PI) : 14 * (1 - smooth(70, 170, ad));
+      const hill = p.y + lat * (out > 0 ? 1 - smooth(0, 95, out) : 1);
+      if (out > 0) nat = Math.max(nat, hill);
+      else { nat = Math.max(nat, hill, ad < 12 ? p.y + 10 : -1e9); pin = 0; inTunnel = true; }
+    }
+    if (!inTunnel) {
+      for (const br of this.bridges) {
+        if (Math.abs(s-br.s)>br.len*.78+108) continue;
+        const {center,width} = crossing(br,d);
+        const bank = Math.abs(s-center)-width;
+        const slope = Math.min(55, Math.max(10,br.len*.17)) + 48*smooth(70,260,Math.abs(d));
+        if (bank>8+slope) continue;
+        const level = this.path.at(br.s,{}).y-br.depth;
+        const bed = level + (br.type==='canal'?2.25:3.6)*smooth(-7,5,bank);
+        const cut = 1-smooth(5,8+slope,bank);
+        nat = lerp(nat,bed,cut);
+        pin *= 1-cut*(1-smooth(br.len*.4,br.len*.5,Math.abs(s-br.s)));
+      }
+    }
+    let h = pin > 0 ? lerp(nat, form, clamp(pin, 0, 1)) : nat;
+    // Smooth coastal beach profile: berm (-64..-34) -> sunlit golden sand (-34..0) -> sloping seabed (>0)
+    if (!inTunnel) {
+      const sdCoast = coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations);
+      if (sdCoast > -64) {
+        const seaY = p.y + SEA_DEPTH;
+        const berm = seaY + 2.2;
+        const edge = seaY + 0.05;
+        const slope = sdCoast < -34
+          ? lerp(berm, seaY + 1.45, smooth(-64, -34, sdCoast))
+          : sdCoast < 0
+            ? lerp(seaY + 1.45, edge, smooth(-34, 0, sdCoast))
+            : seaY - smooth(0, 95, sdCoast) * 5.8 - Math.min(sdCoast * 0.04, 2.0);
+        const wc = smooth(-64, -36, sdCoast) * (1 - clamp(pin, 0, 1));
+        h = lerp(h, slope, wc);
+      }
+    }
+    return inTunnel ? h : waterwayHeight(this,s,d,p.y,h);
+  }
+  water(s) { for (const br of this.bridges) if (Math.abs(s - br.s) < br.len) return br; return null; }
+}
+// Close columns resolve the 5 m channel, sloping banks and station benches.
+const OFF = [0,3,6,10,15,22,28,32,35.4,38,40.6,43,46,52,59,66,73,80,87,94,101,108,115,122,129,136,145,155,173,195,250,320,400,500,620];
+export const D_OFFS = [...OFF.slice(1).reverse().map((v) => -v), ...OFF];
+export function terrainChunk(ground, s0, s1, mat) {
+  const step = ground.lite && ['punjab','gangetic','bengal','rajasthan'].includes(ground.region) ? 10 : 8, cols = D_OFFS.length, rowS = [];
+  for (let s = s0; s < s1 - 0.01; s += step) rowS.push(s); rowS.push(s1);
+  // the ground steps from the cutting floor to the hilltop exactly at each portal (hidden behind the portal face)
+  for (const t of ground.tunnels || []) for (const e of [t.s0 - 0.3, t.s0 + 0.3, t.s1 - 0.3, t.s1 + 0.3]) if (e > s0 && e < s1) rowS.push(e);
+  for (const c of ground.canals) for (const [a,b] of [[c.a,c.b],...c.gaps]) {
+    for (const e of [a,b]) if (e>s0 && e<s1 && !rowS.includes(e)) rowS.push(e);
+  }
+  rowS.sort((a, b) => a - b); const rows = rowS.length;
+  const beach=new Float32Array(rows*cols);
+  const pos = new Float32Array(rows * cols * 3), uv = new Float32Array(rows * cols * 2), col = new Float32Array(rows * cols * 3);
+  const p = {};
+  const base = (ground.region === 'ghats' || ground.region === 'konkan') ? [0.82, 0.9, 0.78] : ground.region === 'himalaya' ? [0.76, 0.84, 0.76] : ground.region === 'rajasthan' ? [1, 0.97, 0.92] : [0.92, 0.95, 0.88];
+  for (let r = 0; r < rows; r++) {
+    const s = rowS[r];
+    ground.path.at(s, p);
+    const rx = -Math.sin(p.h), rz = Math.cos(p.h);
+    const climate=localClimate(ground.route,s);
+    const reach=ground.rivers.find(r=>s>=r.a && s<=r.b);
+    const shore=reach && riverSection(reach,s);
+    const bw = ground.route && ground.route.biomes ? biomeWeightsAt(ground.route, s) : null;
+    for (let c = 0; c < cols; c++) {
+      const d = D_OFFS[c], i = r * cols + c;
+      const y = ground.height(s, d);
+      const wx = p.x + rx * d, wz = p.z + rz * d;
+      pos[i * 3] = wx; pos[i * 3 + 1] = y; pos[i * 3 + 2] = wz;
+      uv[i * 2] = s / 1200; uv[i * 2 + 1] = 1 - (d + 620) / 1240;
+      const n = 0.88 + 0.18 * noise2(wx / 35, wz / 35);
+      let cr = base[0] * n, cg = base[1] * n, cb = base[2] * n;
+      if (bw) {
+        const rel = y - p.y;
+        cr = 0; cg = 0; cb = 0;
+        for (const reg in bw) {
+          const wt = bw[reg];
+          let rr = 0.4, rg = 0.54, rb = 0.28;
+          if (reg === 'punjab' || reg === 'gangetic') {
+            const fp = noise2(Math.floor(wx / 60) * 3.1 + 1.2, Math.floor(wz / 60) * 2.7 - 0.5);
+            if (fp > 0.36) { rr = 0.58; rg = 0.62; rb = 0.25; }
+            else if (fp < -0.22) { rr = 0.28; rg = 0.49; rb = 0.22; }
+            else { rr = 0.35; rg = 0.55; rb = 0.25; }
+            rr *= n; rg *= n; rb *= n;
+          } else if (reg === 'rajasthan') {
+            const rock = smooth(15, 45, rel);
+            rr = lerp(0.86 * n, 0.76, rock); rg = lerp(0.73 * n, 0.60, rock); rb = lerp(0.49 * n, 0.44, rock);
+          } else if (reg === 'foothill') {
+            const rock = smooth(16, 46, rel);
+            rr = lerp(0.32 * n, 0.50, rock); rg = lerp(0.49 * n, 0.51, rock); rb = lerp(0.26 * n, 0.44, rock);
+          } else if (reg === 'himalaya') {
+            const snowPatch = 0.5 + 0.5 * noise2(wx / 55, wz / 55);
+            const rock = smooth(16, 62, rel);
+            rr = lerp(0.28 * n, 0.52, rock); rg = lerp(0.41 * n, 0.55, rock); rb = lerp(0.27 * n, 0.60, rock);
+            const snow = clamp(smooth(22, 52, rel) * (0.65 + 0.55 * snowPatch) + smooth(16, 40, rel) * snowPatch * 0.4, 0, 1);
+            rr = lerp(rr, 0.96, snow); rg = lerp(rg, 0.98, snow); rb = lerp(rb, 1.00, snow);
+          } else if (reg === 'ghats') {
+            const rock = smooth(40, 90, rel) * (0.5 + 0.5 * noise2(wx / 50, wz / 50));
+            rr = lerp(0.34 * n, 0.62, rock); rg = lerp(0.50 * n, 0.60, rock); rb = lerp(0.28 * n, 0.58, rock);
+          } else if (reg === 'konkan') {
+            const sand = smooth(-0.5, -5.5, rel) * smooth(100, 220, -d);
+            const lat = smooth(8, 38, rel) * (0.5 + 0.5 * noise2(wx / 40, wz / 40));
+            rr = lerp(0.34 * n, 0.76, lat); rg = lerp(0.51 * n, 0.45, lat); rb = lerp(0.27 * n, 0.34, lat);
+            rr = lerp(rr, 0.85 * n, sand); rg = lerp(rg, 0.77 * n, sand); rb = lerp(rb, 0.56 * n, sand);
+          } else if (reg === 'kerala' || reg === 'coastal_tn' || reg === 'coastal_ap') {
+            const sand = smooth(-0.8, -5.0, rel);
+            const lush = reg === 'kerala' ? 0.96 : 0.88;
+            rr = lerp((reg === 'coastal_tn' ? 0.40 : 0.28) * n, 0.84 * n, sand);
+            rg = lerp(0.54 * lush * n, 0.75 * n, sand);
+            rb = lerp(0.24 * n, 0.54 * n, sand);
+          } else if (reg === 'bengal') {
+            const fp = noise2(Math.floor(wx / 55) * 2.9, Math.floor(wz / 55) * 3.1);
+            rr = lerp(0.26, 0.34, clamp(fp + 0.5, 0, 1)) * n; rg = lerp(0.50, 0.59, clamp(fp + 0.5, 0, 1)) * n; rb = 0.23 * n;
+          } else if (reg === 'coalbelt') {
+            const slag = smooth(5, 22, rel) * (0.5 + 0.5 * noise2(wx / 32, wz / 32));
+            rr = lerp(0.36 * n, 0.16, slag); rg = lerp(0.35 * n, 0.16, slag); rb = lerp(0.30 * n, 0.17, slag);
+          } else if (reg === 'deccan') {
+            const fp = noise2(Math.floor(wx / 65) * 2.7 + 0.8, Math.floor(wz / 65) * 3.1 - 1.1);
+            const gran = smooth(14, 34, rel);
+            let br = 0.36, bg = 0.52, bb = 0.24;
+            if (fp > 0.32) { br = 0.54; bg = 0.58; bb = 0.25; }
+            else if (fp < -0.25) { br = 0.52; bg = 0.39; bb = 0.24; }
+            rr = lerp(br * n, 0.50 * n, gran); rg = lerp(bg * n, 0.49 * n, gran); rb = lerp(bb * n, 0.46 * n, gran);
+          } else if (reg === 'assam') {
+            const teaRow = 0.5 + 0.5 * Math.sin(wx * 0.22 + wz * 0.18);
+            const bush = smooth(1.5, 16, rel);
+            rr = lerp(0.26 * n, 0.22 + 0.14 * teaRow, bush);
+            rg = lerp(0.52 * n, 0.56 + 0.14 * teaRow, bush);
+            rb = lerp(0.20 * n, 0.16, bush);
+          }
+          cr += wt * rr; cg += wt * rg; cb += wt * rb;
+        }
+      } else {
+        if (ground.region === 'ghats') { const rel = y - p.y; const rock = smooth(40, 90, rel) * (0.5 + 0.5 * noise2(wx / 50, wz / 50)); cr = lerp(cr, 0.62, rock); cg = lerp(cg, 0.6, rock); cb = lerp(cb, 0.58, rock); }
+        if (ground.region === 'konkan') { const rel = y - p.y; const lat = smooth(8, 38, rel) * (0.5 + 0.5 * noise2(wx / 40, wz / 40)); cr = lerp(cr, 0.76, lat); cg = lerp(cg, 0.45, lat); cb = lerp(cb, 0.34, lat); }
+        if (ground.region === 'himalaya') {
+          const rel = y - p.y, elevT = smooth(3000, 15000, s);
+          const snowPatch = 0.5 + 0.5 * noise2(wx / 55, wz / 55);
+          const rock = smooth(16, 62, rel);
+          cr = lerp(cr, 0.52, rock); cg = lerp(cg, 0.55, rock); cb = lerp(cb, 0.60, rock);
+          const snow = clamp(smooth(lerp(52, 18, elevT), lerp(92, 46, elevT), rel) * (0.65 + 0.55 * snowPatch) + smooth(18, 42, rel) * snowPatch * 0.45 * elevT, 0, 1);
+          cr = lerp(cr, 0.96, snow); cg = lerp(cg, 0.98, snow); cb = lerp(cb, 1.00, snow);
+        }
+        if (ground.region === 'kerala' || ground.region === 'coastal_tn' || ground.region === 'coastal_ap') { const rel = y - p.y; const sand = smooth(-0.8, -5.0, rel); cr = lerp(cr, 0.84 * n, sand); cg = lerp(cg, 0.75 * n, sand); cb = lerp(cb, 0.54 * n, sand); }
+        if (ground.region === 'rajasthan') { const rel = y - p.y; const rock = smooth(15, 45, rel); cr = lerp(cr, 0.78, rock); cg = lerp(cg, 0.66, rock); cb = lerp(cb, 0.55, rock); }
+        if (ground.region === 'deccan') { const rel = y - p.y; const gran = smooth(14, 34, rel); cr = lerp(cr * 0.72, 0.52 * n, gran); cg = lerp(cg * 0.96, 0.50 * n, gran); cb = lerp(cb * 0.62, 0.46 * n, gran); }
+        if (ground.region === 'coalbelt') { const rel = y - p.y; const slag = smooth(5, 22, rel); cr = lerp(cr, 0.25, slag); cg = lerp(cg, 0.25, slag); cb = lerp(cb, 0.27, slag); }
+        if (ground.region === 'assam') { const rel = y - p.y; const tea = smooth(1.5, 16, rel); cr = lerp(cr, 0.55, tea * 0.45); cg = lerp(cg, 0.96, tea * 0.45); cb = lerp(cb, 0.35, tea * 0.45); }
+      }
+      // Golden sandy beach, wet tidal swash, and shallow turquoise seabed tint on coastal routes
+      const dry=climate[0]*(1-smooth(22,75,y-p.y));
+      cr*=1+dry*.25; cg*=1-dry*.12; cb*=1-dry*.23;
+      const sdBeach = coastalShoreDist(ground.route, ground.region, s, d, ground.layout && ground.layout.stations);
+      if (sdBeach > -52) {
+        beach[i]=smooth(-47,-20,sdBeach);
+        const dryW = smooth(-52, -38, sdBeach);
+        const wetW = smooth(-7, 2, sdBeach);
+        const bedW = smooth(3, 35, sdBeach);
+        let sr = 0.90 * n, sg = 0.81 * n, sb = 0.58 * n; // warm golden beach sand
+        sr = lerp(sr, 0.68 * n, wetW); sg = lerp(sg, 0.59 * n, wetW); sb = lerp(sb, 0.41 * n, wetW);
+        sr = lerp(sr, 0.42 * n, bedW); sg = lerp(sg, 0.62 * n, bedW); sb = lerp(sb, 0.58 * n, bedW);
+        cr = lerp(cr, sr, dryW); cg = lerp(cg, sg, dryW); cb = lerp(cb, sb, dryW);
+      }
+      if (shore) {
+        const bank=Math.abs(d-shore.center)-shore.width;
+        beach[i]=Math.max(beach[i],.67*shore.fade*(1-smooth(0,6,Math.abs(bank))));
+      }
+      col[i * 3] = cr; col[i * 3 + 1] = cg; col[i * 3 + 2] = cb;
+    }
+  }
+  const idx = [];
+  for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) { const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aBeach',new THREE.BufferAttribute(beach,1));
+  g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
+  return m;
+}

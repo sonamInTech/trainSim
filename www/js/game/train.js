@@ -1,0 +1,219 @@
+// Train on the track: distance-based vehicle placement (bogie pivots on the curve), wheel spin,
+// body sway, headlight, and the longitudinal physics model.
+import { THREE, V3, PI, clamp, lerp } from '../lib/util.js';
+import { M, setHeadlights } from '../lib/materials.js';
+import { spinWheels } from '../trains/vehicle.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Merge every static mesh of a vehicle body (shell, frames, grilles, handrails, windows...) into one mesh per
+// material. Moving or switchable parts stay separate: bogies and wheelsets, pantographs, decals that fade with
+// distance, and anything flagged userData.keep. A 20-coach train drops from hundreds of draw calls to tens.
+// The shadow pass draws every shadow-casting mesh separately; a vehicle has ~40 of them. Replace them with one
+// merged positions-only copy attached to the vehicle that writes nothing in the colour pass (no colour, no depth)
+// but casts exactly the same shadow. Bogie yaw on curves and wheel spin don't change the shadow visibly.
+let PROXY_MAT = null;
+// Far bogies: a frame block and wheel discs (about 300 triangles instead of ~24,000 for a detailed FIAT bogie).
+// One shared geometry per bogie size; the stand-in rides inside the bogie group so it still swivels.
+const LO_GEO = new Map();
+function bogieStandIn(bg) {
+  if (bg.lo) return bg.lo;
+  bg.group.updateMatrixWorld(true);
+  const box3 = new THREE.Box3(), inv = new THREE.Matrix4().copy(bg.group.matrixWorld).invert(), tmp = new THREE.Box3();
+  bg.group.traverse((m) => { if (m.isMesh && m.geometry) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); tmp.copy(m.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)); box3.union(tmp); } });
+  if (box3.isEmpty()) return null;
+  const ws = (bg.wheelsets || []).map((w) => [+w.obj.position.x.toFixed(2), +(w.R || 0.46).toFixed(3), +w.obj.position.y.toFixed(2)]);
+  const key = [box3.min.x, box3.max.x, box3.min.y, box3.max.y, box3.min.z, box3.max.z].map((v) => v.toFixed(2)).join(',') + '|' + ws.join(';');
+  let geo = LO_GEO.get(key);
+  if (!geo) {
+    const parts = [], sz = box3.getSize(new V3()), c = box3.getCenter(new V3());
+    const fy0 = Math.max(box3.min.y, (ws[0] ? ws[0][2] : c.y) - 0.15);
+    const fr = new THREE.BoxGeometry(sz.x * 0.92, Math.max(0.2, box3.max.y - fy0), Math.min(sz.z, 2.3)); fr.translate(c.x, (fy0 + box3.max.y) / 2, c.z); parts.push(fr);
+    for (const [x, R, y] of ws) for (const z of [-0.8, 0.8]) { const w = new THREE.CylinderGeometry(R, R, 0.14, 14, 1); w.rotateX(PI / 2); w.translate(x, y, z); parts.push(w); }
+    geo = mergeGeometries(parts.map((g) => g.toNonIndexed()), false); parts.forEach((g) => g.dispose()); geo.userData.shared = true; LO_GEO.set(key, geo);
+  }
+  const lo = new THREE.Mesh(geo, M.dark); lo.visible = false; lo.userData.bogieLo = true; lo.userData.keep = true; bg.group.add(lo); bg.lo = lo;
+  return lo;
+}
+export const bogieLOD = { near: 90 };
+// Copy a built consist for another train: objects are cloned, geometry, materials and textures are shared, and the
+// vehicle's references (body, bogies, wheelsets, pantographs, decals, doors, shadow proxy) point at the copies.
+export function cloneConsist(c) {
+  const vehicles = c.vehicles.map((v) => {
+    const a = []; v.group.traverse((o) => a.push(o));
+    const ud = a.map((o) => o.userData); a.forEach((o) => { o.userData = {}; });     // userData may hold the vehicle itself (not clonable as JSON)
+    const g2 = v.group.clone(true); a.forEach((o, i) => { o.userData = ud[i]; });
+    const b = []; g2.traverse((o) => b.push(o)); const map = new Map(); a.forEach((o, i) => { map.set(o, b[i]); b[i].userData = { ...ud[i] }; });
+    const remap = (x, d = 0) => { if (x && x.isObject3D) return map.get(x) || x; if (d > 4 || x === null || typeof x !== 'object') return x; if (Array.isArray(x)) return x.map((y) => remap(y, d + 1)); if (Object.getPrototypeOf(x) !== Object.prototype) return x; const o = {}; for (const k in x) o[k] = remap(x[k], d + 1); return o; };
+    const nv = remap(v); nv.group = g2; g2.userData.vehicle = nv; return nv;
+  });
+  return { ...c, vehicles };
+}
+export function shadowProxy(veh) {
+  veh.group.updateMatrixWorld(true);
+  // bogies sit in the body's own shadow; they would add ~45k triangles per coach to the shadow pass, so they don't cast at all
+  for (const bg of veh.bogies) bg.group.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.userData.noProxy = true; } });
+  const inv = new THREE.Matrix4().copy(veh.group.matrixWorld).invert(), m4 = new THREE.Matrix4(), geos = [], casters = [];
+  veh.group.traverse((m) => {
+    if (!m.isMesh || !m.castShadow || m.isInstancedMesh || m.userData.noProxy) return;
+    const src = m.geometry; if (!src.attributes.position) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', src.attributes.position.clone()); if (src.index) g.setIndex(src.index.clone());
+    g.applyMatrix4(m4.multiplyMatrices(inv, m.matrixWorld)); geos.push(g.index ? g : g); casters.push(m);
+  });
+  if (casters.length < 3) { geos.forEach((g) => g.dispose()); return; }
+  const allIdx = geos.every((g) => g.index), merged = mergeGeometries(allIdx ? geos : geos.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  geos.forEach((g) => g.dispose()); if (!merged) return;
+  PROXY_MAT ||= Object.assign(new THREE.MeshBasicMaterial(), { colorWrite: false, depthWrite: false });
+  const px = new THREE.Mesh(merged, PROXY_MAT); px.castShadow = true; px.receiveShadow = false; px.renderOrder = -1; px.userData.shadowProxy = true;
+  // shadow pass only: in the main pass draw zero vertices (onBeforeRender is not called for the shadow pass)
+  px.onBeforeRender = () => { merged.drawRange.count = 0; }; px.onAfterRender = () => { merged.drawRange.count = Infinity; };
+  veh.group.add(px); for (const m of casters) m.castShadow = false; veh.shadowProxy = px;
+}
+
+export function mergeStatic(veh) {
+  const skip = new Set();
+  for (const b of veh.bogies) skip.add(b.group); for (const p of veh.pantos) skip.add(p.group); for (const d of veh.decals) skip.add(d); if (veh.beam) skip.add(veh.beam);
+  mergeIn(veh.body, skip);
+  // bogie frames, springs and brake gear merge too; only the wheelsets keep spinning on their own
+  for (const b of veh.bogies) { const ks = new Set(); for (const w of b.wheelsets || []) { ks.add(w.obj); mergeIn(w.obj, new Set()); } mergeIn(b.group, ks); }
+}
+function mergeIn(body, skip) {
+  body.updateMatrixWorld(true); const inv = body.matrixWorld.clone().invert(), buckets = new Map(), victims = [];
+  const visit = (o) => {
+    if (skip.has(o) || o.userData.keep || o.isLight) return;
+    if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.visible && !Array.isArray(o.material) && o.geometry && !o.morphTargetInfluences) {
+      const g = o.geometry, sig = Object.keys(g.attributes).sort().join(',') + (g.index ? ':i' : ':n') + (o.castShadow ? 's' : '') + (o.receiveShadow ? 'r' : '') + o.renderOrder;
+      const key = o.material.uuid + '|' + sig; let b = buckets.get(key); if (!b) buckets.set(key, (b = { mat: o.material, list: [], cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder }));
+      b.list.push(o);
+    }
+    for (const c of o.children) visit(c);
+  };
+  for (const c of body.children) visit(c);
+  const m4 = new THREE.Matrix4();
+  for (const b of buckets.values()) {
+    if (b.list.length < 2) continue;
+    const geos = b.list.map((o) => { const g = o.geometry.clone(); g.morphAttributes = {}; for (const k of Object.keys(g.attributes)) if (g.attributes[k].isInterleavedBufferAttribute) return null; m4.multiplyMatrices(inv, o.matrixWorld); g.applyMatrix4(m4); return g; });
+    if (geos.some((g) => !g)) continue;
+    let merged = null; try { merged = mergeGeometries(geos, false); } catch (e) { merged = null; }
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, b.mat); m.castShadow = b.cast; m.receiveShadow = b.recv; m.renderOrder = b.order; m.name = 'merged'; body.add(m);
+    victims.push(...b.list);
+  }
+  for (const o of victims) { o.parent && o.parent.remove(o); if (!o.geometry.userData.shared) o.geometry.dispose(); }
+}
+
+export class TrainPhysics {
+  constructor(tr, massT) {
+    this.tr = tr; this.massT = massT; this.v = 0; this.throttle = 0; this.brake = 0; this.brakeApplied = 0; this.eb = false; this.handbrake = false; this.reverser = 1; this.te = 0; this.slip = false;
+    this.notched = tr.sound === 'diesel';
+  }
+  get notch() { return Math.round(this.throttle * 8); }
+  step(dt, grade, adhesion) {
+    const m = this.massT * 1000 * 1.06, tr = this.tr, va = Math.abs(this.v);
+    const thr = this.notched ? this.notch / 8 : this.throttle;
+    let f = 0;
+    if (this.reverser !== 0 && !this.eb && thr > 0 && this.brakeApplied < 0.15) {
+      const teMax = tr.teKN * 1000, adh = teMax * adhesion;
+      f = Math.min(teMax, tr.powerKW * 1000 / Math.max(va, 1.2)) * thr;
+      this.slip = f > adh * 0.98 && adhesion < 0.95; f = Math.min(f, adh);
+      const vcap = tr.vmax / 3.6; if (va > vcap) f *= clamp(1 - (va - vcap) / 1.5, 0, 1);
+    }
+    const ramp = this.notched ? 0.6 : 1.4;
+    this.te += (f - this.te) * Math.min(1, dt * ramp);
+    const target = this.eb ? 1 : this.brake;
+    const rate = this.eb ? 1.6 : target > this.brakeApplied ? 0.45 : 0.35;
+    this.brakeApplied += clamp(target - this.brakeApplied, -rate * dt, rate * dt);
+    const decel = (this.eb ? tr.emergency : tr.service) * Math.min(1, this.brakeApplied / Math.max(0.01, this.eb ? 1 : 1)) * Math.min(1, adhesion + 0.18);
+    let fb = decel * m + (this.handbrake && va < 2 ? 0.8 * m : 0);
+    const vk = va * 3.6;
+    const res = this.massT * (11 + 0.06 * vk + 0.0007 * vk * vk);
+    const fg = m / 1.06 * 9.81 * grade;
+    const drive = this.te * Math.sign(this.reverser || 1) - fg;
+    if (va < 0.05) {
+      if (Math.abs(drive) <= fb + res) { this.v = 0; return; }
+      this.v += (drive - Math.sign(drive) * (fb + res)) / m * dt; return;
+    }
+    const dir = Math.sign(this.v);
+    let a = (drive - dir * (fb + res)) / m;
+    const nv = this.v + a * dt;
+    if (Math.sign(nv) !== dir && Math.abs(drive) < fb + res) this.v = 0; else this.v = nv;
+  }
+}
+
+export class TrainOnTrack {
+  constructor(consist, path, scene, opts = {}) {
+    this.ai = !!opts.ai; this.dir = 1; this.lat = null; // lat(s): lateral offset of the track under the train (loops, turnouts); dir: -1 runs towards falling chainage
+    this.c = consist; this.path = path; this.vehicles = consist.vehicles; this.root = new THREE.Group(); scene.add(this.root);
+    if (!opts.merged) for (const v of this.vehicles) mergeStatic(v); // fewer draw calls: static body parts merged per material
+    if (!opts.noProxy) for (const v of this.vehicles) shadowProxy(v);
+    bogieLOD.near = ['mobile', 'low'].includes((window.__gfx || {}).preset) ? 45 : 90;
+    if (!opts.noProxy) for (const v of this.vehicles) for (const bg of v.bogies) bogieStandIn(bg); // clones copy the stand-in with the bogie // one shadow-casting proxy per vehicle instead of ~40 shadow draw calls
+    let off = 0; this.offsets = [];
+    for (const v of this.vehicles) { this.offsets.push(off + v.length / 2); off += v.length; this.root.add(v.group); }
+    this.length = off; this.dist = 0; this.sHead = 0; this.t = 0;
+    const lead = this.vehicles[0];
+    if (this.ai) { this.lights = true; return; } // AI trains: lit lenses only, no per-train spotlight (it would add a light to every shader)
+    // phones / Low: no headlight spotlight (a spot light adds per-pixel lighting work to every surface); the lit lenses and beam cone stay
+    if (!['mobile', 'low'].includes((window.__gfx || {}).preset)) {
+      this.beam = new THREE.SpotLight(0xfff2d6, 0, 260, 0.3, 0.6, 1.5);
+      this.beam.position.set(lead.headlight?.x ?? lead.length / 2, lead.headlight?.y ?? 2.6, 0); this.beam.target.position.set(lead.length / 2 + 60, 0.3, 0);
+      lead.body.add(this.beam, this.beam.target);
+    }
+    // visible beam: an additive cone that shows in darkness, fog and rain
+    const cg = new THREE.ConeGeometry(6.5, 70, 32, 1, true); cg.translate(0, -35, 0); cg.rotateZ(PI / 2);
+    this.coneMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uI: { value: 0 } },
+      vertexShader: 'varying float vL; varying vec3 vN, vV; void main(){ vL = clamp(position.x / 70.0, 0.0, 1.0); vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uI; varying float vL; varying vec3 vN, vV; void main(){ float edge = pow(abs(dot(vN, vV)), 1.6); float a = uI * edge * (1.0 - vL) * (1.0 - vL) * smoothstep(0.0, 0.04, vL); gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * a, a); }' });
+    this.cone = new THREE.Mesh(cg, this.coneMat); this.cone.position.set(lead.headlight?.x ?? lead.length / 2 + 0.3, lead.headlight?.y ?? 2.6, 0); this.cone.rotation.z = -0.025; this.cone.frustumCulled = false; this.cone.renderOrder = 3; lead.body.add(this.cone);
+    this.lights = true; this.setLights(true, false);
+  }
+  setLights(on, night) { this.lights = on; setHeadlights(M.lens, on); this.night = night; this.updateBeam(this.haze || 0); }
+  // haze: 0 clear daylight .. 1 dense fog / heavy rain / night
+  updateBeam(haze) { if (!this.beam && !this.coneMat) return; this.haze = haze; const on = this.lights, k = on ? Math.max(this.night ? 1 : 0, haze) : 0; if (this.beam) this.beam.intensity = k * 1600; if (this.coneMat) this.coneMat.uniforms.uI.value = on ? (this.night ? 0.05 : 0) + haze * 0.07 : 0; }
+  place(sHead, v) {
+    const P = this.path, a = {}, b = {}, c = {}, e = {}, dir = this.dir || 1, lat = this.lat, L = P.length;
+    const W = (s, o) => { P.at(s, o); if (lat) { const d = lat(s); o.x -= Math.sin(o.h) * d; o.z += Math.cos(o.h) * d; } return o; };
+    this.dist += (sHead - this.sHead) * dir; this.sHead = sHead; this.t += 0.016;
+    const speed = Math.abs(v);
+    this.vehicles.forEach((veh, i) => {
+      const sc = sHead - dir * this.offsets[i];
+      const hide = sc < 4 || sc > L - 4; if (veh.group.visible === hide) veh.group.visible = !hide; if (hide) return;
+      const bx = veh.bogies.length ? Math.abs(veh.bogies[0].x) : veh.length * 0.35;
+      W(sc + dir * bx, a); W(sc - dir * bx, b);
+      const dx = a.x - b.x, dz = a.z - b.z, dy = a.y - b.y, Lh = Math.hypot(dx, dz);
+      const yaw = Math.atan2(dz, dx);
+      veh.group.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+      veh.group.rotation.set(0, -yaw, Math.atan2(dy, Lh), 'YZX');
+      for (const bg of veh.bogies) { W(sc + dir * (bg.x + 1), c); W(sc + dir * (bg.x - 1), e); bg.group.rotation.y = -(Math.atan2(c.z - e.z, c.x - e.x) - yaw); }
+      const k = P.at(sc, {}).k * dir, roll = clamp(-v * v * k * 0.012, -0.03, 0.03);
+      veh.body.rotation.x = roll + Math.sin(this.t * 5.3 + i * 1.7) * 0.0025 * Math.min(1, speed / 25);
+      veh.body.position.y = Math.sin(this.t * 7.1 + i) * 0.006 * Math.min(1, speed / 25);
+      spinWheels(veh, this.dist);
+    });
+  }
+  get tailS() { return this.sHead - this.dir*this.length; }
+  headWorld(out = new V3()) { const v = this.vehicles[0]; return out.setFromMatrixPosition(v.group.matrixWorld); }
+  cabWorld(out = new V3()) { const v = this.vehicles[0]; const c = v.cab || { x: v.length / 2 - 2, y: 3.2 }; return v.body.localToWorld(out.set(c.x, c.y, -0.55)); }
+  doorNear(s) {
+    let best = null, bd = 25;
+    for (const car of this.formation?.cars || []) {
+      const sc = this.sHead - this.dir * car.offset;
+      for (const x of car.doors) {
+        const door = sc + this.dir*x, d = Math.abs(door - s);
+        if (d < bd) { bd = d; best = door; }
+      }
+    }
+    return best;
+  }
+  lod(camPos) {
+    const nb = bogieLOD.near;
+    for (const v of this.vehicles) {
+      const d2 = v.group.position.distanceToSquared(camPos), far = d2 > 170 * 170;
+      if (v._far !== far) { v._far = far; for (const d of v.decals) d.visible = !far; }
+      // detailed bogies near the camera, stand-ins beyond (10 m of hysteresis so they don't flicker at the edge)
+      const bf = v._bFar ? d2 > (nb - 10) * (nb - 10) : d2 > nb * nb;
+      if (v._bFar !== bf) { v._bFar = bf; for (const bg of v.bogies) { const lo = bg.lo || bg.group.children.find((o) => o.userData.bogieLo); if (!lo) continue; bg.lo = lo; for (const o of bg.group.children) o.visible = o === lo ? bf : !bf; } }
+    }
+  }
+  pantos(dt) { for (const v of this.vehicles) for (const p of v.pantos) p.update(dt); }
+  dispose(scene) { scene.remove(this.root); }
+}

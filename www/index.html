@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Indian Railways: The Ultimate Journey</title>
+<link href="./fonts/fonts.css" rel="stylesheet"><link rel="icon" href="./icon.png">
+<style>
+/* VOICE: a railway-cab game console: confident, tactile, legible at a glance.
+   IDEA: the driver's desk and the yellow station board; the 3D world is always the backdrop.
+   PICTURE: full-screen live railway scene; panels sit on it like cab instruments.
+   COLOUR and TYPE: night-blue panels, saffron accent, signal red/yellow/green; Barlow Condensed + Barlow.
+   LAYOUT: landscape-first; HUD corners, controls bottom-right; menus as one left column of large buttons. */
+:root{color-scheme:dark;--bg:#0f141a;--panel:rgba(14,19,26,.86);--panel2:rgba(26,33,42,.92);--ink:#eef1f4;--mute:#9aa6b2;--line:rgba(255,255,255,.12);--acc:#f08a24;--acc2:#ffb347;--good:#3ddc84;--warn:#ffcc33;--bad:#ff4d4d;--board:#f5c518}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}
+.scr{position:fixed;inset:0;display:none;pointer-events:none;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.scr.on{display:block}.scr>*{pointer-events:auto}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif;margin:0;line-height:1.05;text-wrap:balance}
+button,select,input{font:600 16px Barlow,sans-serif;color:var(--ink)}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+button:hover{border-color:rgba(255,255,255,.35)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri,label.pri{background:var(--acc);border-color:var(--acc);color:#1a0f02;font-weight:700}.sheet>*{flex-shrink:0}#settings .form{overflow:visible}button.sel,button[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);padding:0 10px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(8px)}
+.muted{color:var(--mute)}
+/* generic sheet */
+.sheet{position:absolute;inset:max(16px,2vw);display:flex;flex-direction:column;gap:12px;padding:18px}
+.sheet header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.sheet header h2{font-size:34px;flex:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;overflow:auto;padding-right:4px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;text-align:left}
+.card h3{font-size:22px}.card .meta{font-size:13px;color:var(--mute)}
+.card.locked{opacity:.55}.stars{color:var(--board);letter-spacing:2px;font-size:18px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+/* collection */
+#collection .left{position:absolute;left:max(16px,2vw);top:max(16px,2vw);bottom:max(16px,2vw);width:min(300px,40vw);display:flex;flex-direction:column;gap:8px;padding:12px}
+#collection .list{overflow:auto;display:flex;flex-direction:column;gap:6px}
+#collection .list button{text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#collection .right{position:absolute;right:max(16px,2vw);top:max(16px,2vw);width:min(380px,44vw);max-height:calc(100% - 140px);overflow:auto;padding:16px}
+#collection .right h2{font-size:42px}#collection .right .cls{color:var(--acc2);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:top}td:last-child{text-align:right;font-weight:600;padding-left:10px}
+#collection .cams{position:absolute;left:50%;transform:translateX(-50%);bottom:max(16px,2vw);display:flex;gap:6px;padding:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 32px)}
+#collection .cams{width:max-content;max-width:calc(100% - 32px)}
+#collection.inspecting .left,#collection.inspecting .right{display:none}
+#collection .inspectionTitle{display:none;position:absolute;left:2vw;top:2vw;padding:10px 15px;font-size:18px;font-weight:700}
+#collection.inspecting .inspectionTitle{display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.src a{color:var(--acc2);font-size:13px;display:block;overflow-wrap:anywhere}
+/* free roam */
+#free .sheet{overflow:auto}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;overflow:visible}
+.form label{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.routecard{min-height:120px;border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;border:2px solid transparent;text-align:left}
+.routecard.sel{border-color:var(--acc)}
+.tebox{background:rgba(10,14,20,.72);border:1px solid var(--line);border-radius:12px;padding:12px;display:none;flex-direction:column;gap:10px}
+.tebox.on{display:flex}
+.testrip{display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow:auto;padding:4px 0}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:8px;font-size:13px;font-weight:600;background:#1f2833;border:1px solid rgba(255,255,255,.15);color:#eef1f4}
+.chip.loco{background:#522b0e;border-color:var(--acc);color:#ffd8aa}
+.chip.rear{background:#3f2a1d;border-color:#d49048;color:#ffe2be}
+.chip button{min-height:20px;min-width:20px;padding:0 5px;border-radius:5px;font-size:12px;line-height:1;background:rgba(0,0,0,.35);border:none;color:#fff}
+.chip button:hover{background:var(--bad)}
+/* HUD */
+#hud .tl{position:absolute;left:max(12px,1.5vw);top:max(12px,1.5vw);padding:8px 12px;width:min(265px,28vw);min-width:180px}
+#hud .tl .st{font:700 20px "Barlow Condensed","Arial Narrow",Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hud .tl .sub{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{position:relative;height:6px;background:rgba(255,255,255,.12);border-radius:3px;margin:8px 0 2px}.prog i{position:absolute;left:0;top:0;bottom:0;background:var(--acc);border-radius:3px}.prog b{position:absolute;top:-3px;width:3px;height:12px;background:var(--board)}
+#hud .tc{position:absolute;left:50%;transform:translateX(-50%);top:max(12px,1.5vw);display:flex;gap:10px;align-items:stretch}
+.sigbox{display:flex;gap:10px;align-items:center;padding:8px 12px}
+.sighead{width:24px;padding:4px;border-radius:12px;background:#0b0d10;display:flex;flex-direction:column;gap:4px}.sighead i{width:16px;height:16px;border-radius:50%;background:#26292d}
+.sighead i.g.on{background:var(--good);box-shadow:0 0 12px var(--good)}.sighead i.y.on{background:var(--warn);box-shadow:0 0 12px var(--warn)}.sighead i.r.on{background:var(--bad);box-shadow:0 0 12px var(--bad)}
+.lim{width:64px;height:64px;border-radius:50%;background:#fff;border:7px solid #c81e1e;color:#111;display:grid;place-items:center;font:800 26px "Barlow Condensed","Arial Narrow",Arial,sans-serif}
+.lim.warn{background:var(--board);border-color:#111}
+#hud .tr{position:absolute;right:max(12px,1.5vw);top:max(12px,1.5vw);width:min(300px,34vw);padding:10px 14px}
+#hud .tr li{list-style:none;font-size:14px;padding:2px 0}#hud .tr ul{margin:4px 0 0;padding:0}
+.ok{color:var(--good)}.no{color:var(--mute)}
+#hud .bl{position:absolute;left:max(12px,1.5vw);bottom:max(12px,1.5vw);padding:10px;display:flex;gap:12px;align-items:center}
+.dial{width:170px;height:170px}
+
+
+#hud .br{position:absolute;right:max(12px,1.5vw);bottom:max(12px,1.5vw);display:flex;gap:10px;align-items:flex-end;padding:10px}
+.lever{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:600;font-size:13px}
+.lever input{writing-mode:vertical-lr;direction:rtl;width:56px;height:170px;accent-color:var(--acc)}
+.lever.brk input{accent-color:#e05050}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:200px}
+.btns button{min-height:48px;font-size:15px}
+#eb{background:#7a1010;border-color:#c81e1e}#eb[aria-pressed=true]{background:var(--bad);color:#fff}
+#hornBtn:active{background:var(--acc)}
+.camrow{position:absolute;right:max(12px,1.5vw);top:calc(max(12px,1.5vw) + 0px);display:none}
+#toasts{position:absolute;left:50%;top:110px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;width:min(560px,90vw)}
+.toast{padding:8px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-weight:600;text-align:center}
+.toast.bad{border-color:var(--bad);color:#ffd2d2}.toast.good{border-color:var(--good)}
+#paBanner{position:absolute;left:50%;bottom:205px;transform:translateX(-50%);width:min(680px,92vw);padding:8px 14px;border-radius:10px;background:rgba(12,17,24,.92);border:1px solid rgba(245,197,24,.55);color:#f7f2dc;font-size:13px;line-height:1.4;text-align:center;display:none;pointer-events:none;z-index:4}
+#paBanner b{color:var(--board)}
+.planGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;overflow:auto;flex:1}
+@media (max-width:900px){.planGrid{grid-template-columns:1fr}}
+.svcCard{flex-shrink:0;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px;text-align:left;cursor:pointer}
+.svcCard.sel{border-color:var(--acc)}
+.stRow{display:flex;justify-content:space-between;gap:8px;padding:4px 8px;border-radius:6px;font-size:13px;border-bottom:1px solid rgba(255,255,255,.06)}
+.stRow.stop{background:rgba(240,138,36,.12);font-weight:600}
+.stRow.pass{color:var(--mute);font-size:12px}
+.badge{display:inline-block;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:700;background:rgba(240,138,36,.2);color:var(--acc2);border:1px solid rgba(240,138,36,.35)}
+.over .dialnum{fill:var(--bad)}
+/* results, pause */
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);max-height:92%;overflow:auto;padding:22px}
+.modal h2{font-size:40px}.bigstars{font-size:46px;color:var(--board);letter-spacing:6px}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:9;transition:opacity .5s}
+#load.done{opacity:0;pointer-events:none}
+#load .box{text-align:center}#load h1{font-size:44px}#load p{color:var(--mute)}
+.help{font-size:14px;color:var(--mute)}kbd{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1px 6px;font:600 13px Barlow,Arial,sans-serif}
+@media (max-width:900px),(max-height:560px){
+ .dial{width:120px;height:120px}.readout{display:none}
+ .lever input{height:120px}.btns{width:170px}.btns button{min-height:42px;font-size:14px}
+ #hud .tl{min-width:0;padding:8px 10px}#hud .tl .st{font-size:20px}
+ .lim{width:50px;height:50px;font-size:20px;border-width:5px}
+ #collection .right{top:auto;bottom:80px;width:auto;left:max(16px,2vw);max-height:38%}
+ #collection .left{width:auto;right:max(16px,2vw);bottom:auto;max-height:40%}
+}
+
+
+
+
+@media (prefers-reduced-motion:reduce){#load{transition:none}}
+</style>
+<link rel="stylesheet" href="./rail.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load"><div class="box"><h1>Indian Railways: The Ultimate Journey</h1><p id="loadMsg">Laying track…</p></div></div>
+
+<section id="menu" class="scr">
+ <div class="topbar" id="profile"></div>
+ <div class="col">
+  <div class="brand"><h1>Indian <br>Railways</h1><div>The Ultimate Journey</div></div>
+<button class="mbtn" data-go="career"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 16V6Q5 3 9 3H15Q19 3 19 6V16Q19 18 17 18H7Q5 18 5 16ZM5 11H19M9 6H15M8 14H9M15 14H16M8 18L5 21M16 18L19 21"/></svg>Career</button>
+<button class="mbtn" data-go="free"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 19L9 8L12 12L16 5L23 19ZM6 13L9 14L11 12"/></svg>Free roam</button>
+<button class="mbtn" data-go="planner"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 17L15 7M18 9V15M3 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M14 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg>Network planner</button>
+<button class="mbtn" data-go="timetable"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5H21V21H3ZM3 10H21M8 3V7M16 3V7M8 14H10M14 14H16M8 17H10"/></svg>Timetable</button>
+<button class="mbtn" data-go="freight"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 10H22V20H2ZM7 13V17M12 13V17M17 13V17M3 10L12 4L21 10M12 4V2"/></svg>Freight</button>
+<button class="mbtn" data-go="collection"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6H22V18H2ZM2 13H22M7 6V13M12 6V13M17 6V13M6 20H8M16 20H18"/></svg>Train collection</button>
+ </div>
+ <div class="utilities"><button data-go="settings" title="Settings" aria-label="Settings"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 2H14L15 5L18 6L21 5L23 9L20 12L23 15L21 19L18 18L15 19L14 22H10L9 19L6 18L3 19L1 15L4 12L1 9L3 5L6 6L9 5ZM8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/></svg></button><button id="aboutBtn" title="About the game" aria-label="About the game"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M12 11V17M12 7V7.2"/></svg></button></div>
+ <dialog id="about"><h2>Indian Railways</h2><p >Fan-made and not affiliated with Indian Railways. Station layouts and distances are fictionalised; trains are modelled from published specifications.</p><form method="dialog"><button>Close</button></form></dialog>
+ <details class="daily panel"><summary><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5H21V21H3ZM3 10H21M8 3V7M16 3V7M8 14H10M14 14H16M8 17H10"/></svg>Daily challenge</summary><div id="daily"></div></details>
+</section>
+
+<section id="career" class="scr"><div class="sheet panel">
+ <header><h2 id="careerTitle">Career</h2><div class="tabs" id="careerTabs"></div><button data-back>Back</button></header>
+ <div class="grid" id="missionGrid"></div>
+</div></section>
+
+<section id="planner" class="scr"><div class="sheet panel">
+ <header><h2>Journey Planner</h2><button data-back>Back</button><button class="pri" id="plStart" disabled>Start journey</button></header>
+ <div class="form">
+  <label>From<button id="plFrom"></button></label>
+  <button id="plSwap" aria-label="Swap stations" title="Swap stations"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7H20L16 3M21 17H4L8 21"/></svg></button>
+  <label>To<button id="plTo"></button></label>
+  <label>Weather<select id="plWeather"></select></label>
+ </div>
+ <div class="planGrid">
+  <div style="display:flex;flex-direction:column;gap:8px;overflow:auto;padding-right:4px" id="plServices"></div>
+  <div class="panel" style="padding:14px;overflow:auto;display:flex;flex-direction:column;gap:8px" id="plDetail"></div>
+ </div>
+</div></section>
+
+<section id="free" class="scr"><div class="sheet panel">
+ <header><h2>Free roam</h2><button data-back>Back</button><button class="pri" id="freeStart">Start driving</button></header>
+ <div class="row" id="routeCards"></div>
+ <div class="form">
+  <label>From station<button id="fFromPick"></button><select id="fFrom" hidden></select></label>
+  <label>Destination<button id="fToPick"></button><select id="fTo" hidden></select></label>
+  <label>Train or formation<select id="fFormation"></select></label>
+  <label>Locomotive<select id="fLoco"></select></label>
+  <label>Livery<select id="fLivery"></select></label>
+  <label>Weather<select id="fWeather"></select></label>
+  <label>Time of day<select id="fTime"></select></label>
+ </div>
+ <div class="row" style="justify-content:space-between;align-items:center">
+  <button id="editTrainBtn" type="button">Edit train</button>
+  <span class="muted" id="teQuick" style="font-size:13px"></span>
+ </div>
+ <div class="tebox" id="trainEditor">
+  <div class="row" id="teLocoRow">
+   <strong style="font-size:14px">Engines:</strong>
+   <select id="teLocoSel" aria-label="Engine class"></select>
+   <select id="teLocoLiv" aria-label="Engine livery"></select>
+   <button id="teAddFront" type="button">+ Front Engine</button>
+   <button id="teAddRear" type="button">+ Rear Banker</button>
+  </div>
+  <div class="row" id="teCoachRow">
+   <strong style="font-size:14px">Coaches / Wagons:</strong>
+   <select id="teCoachSel" aria-label="Coach or wagon type"></select>
+   <select id="teCoachLiv" aria-label="Coach livery"></select>
+   <button id="teAddCoach" type="button" class="pri">+ Add Coach</button>
+   <button id="teAdd3" type="button">+3</button>
+   <button id="teRemLast" type="button">− Remove Last</button>
+   <button id="teClear" type="button">Clear</button>
+   <button id="teReset" type="button">Reset Default</button>
+  </div>
+  <div class="testrip" id="teStrip"></div>
+  <div class="muted" id="teStats" style="font-size:13px"></div>
+ </div>
+ <details><summary>Journey details</summary><p class="help" id="freeHelp"></p></details>
+</div></section>
+
+<section id="collection" class="scr">
+ <div class="left panel"><div class="tabs" id="colTabs"></div><div class="list" id="colList"></div><button data-back>Back to menu</button></div>
+ <div class="right panel" id="colInfo"></div>
+ <div class="panel inspectionTitle" id="inspectionTitle"></div>
+ <div class="cams panel" id="colCams"></div>
+</section>
+
+<section id="settings" class="scr"><div class="sheet panel" style="overflow:auto">
+ <header><h2>Settings</h2><button data-back>Back</button></header>
+ <div class="form">
+  <label>Volume<input id="sVol" type="range" min="0" max="1" step="0.05"></label>
+  <label>Default camera<select id="sCam"></select></label>
+  <label>Announcements<select id="sAnn"><option value="bilingual">English + Hindi (Default)</option><option value="en">English only</option><option value="hi">Hindi only</option></select></label>
+  <button id="paPreview" aria-pressed="false" style="align-self:end">Preview announcement</button>
+ </div>
+ <h3>Graphics</h3>
+ <div class="form" id="gfxBox"></div>
+ <h3>Real map data (OpenStreetMap)</h3>
+ <div id="osmBox" class="help"></div>
+ <h3>Controls</h3>
+ <p class="help"><kbd>W</kbd>/<kbd>S</kbd> throttle up/down · <kbd>D</kbd>/<kbd>A</kbd> brake apply/release · <kbd>Space</kbd> emergency brake · hold <kbd>H</kbd> horn · <kbd>L</kbd> headlights · <kbd>R</kbd> reverser · <kbd>X</kbd> handbrake · <kbd>C</kbd> camera · <kbd>J</kbd> skip stations · <kbd>Esc</kbd> pause. On touch screens use the levers and buttons; drag to orbit the camera and pinch to zoom.</p>
+ <h3>Research and sources</h3>
+ <div id="sources" class="help"></div>
+ <div class="row"><button id="sReset">Reset progress</button><span class="help" id="saveNote"></span></div>
+</div></section>
+
+<section id="hud" class="scr">
+ <div id="osmAttr" style="position:absolute;right:8px;bottom:4px;font:11px/1.2 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;opacity:.85;display:none;pointer-events:auto">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:#fff">OpenStreetMap contributors</a> (ODbL) · station positions: datameet (CC0)</div>
+ <div class="tl panel"><div class="routeLine"><span id="hClock"></span><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 22Q4 13 4 9a8 8 0 1 1 16 0Q20 13 12 22ZM9 9a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg><span class="st" id="hNext"></span><span id="hDist"></span></div><div class="prog" id="hProg"><i></i></div></div>
+ <div class="tc sigbox panel"><div class="sighead"><i class="g"></i><i class="y"></i><i class="r"></i></div><strong id="hSig"></strong><span id="hSigD"></span><span id="hClearEta" title="Estimated time until signal clears"></span></div>
+ <div class="tools"><button id="skipBtn" title="Skip stations (J)" aria-label="Skip stations" aria-haspopup="dialog"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5L11 12L3 19ZM11 5L19 12L11 19ZM21 5V19"/></svg></button><button id="guideBtn" title="Platform alignment guide (G)" aria-label="Platform alignment guide" aria-pressed="true"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3 5 21M16 3l3 18M7 8h10M6 14h12M4 19h16M2 4h20"/></svg></button><button id="tasks" title="Journey and objectives" aria-label="Journey and objectives"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6L5 8L8 4M3 13L5 15L8 11M11 6H21M11 13H21M11 20H21M4 20H6"/></svg></button><button id="pauseBtn" title="Pause" aria-label="Pause"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6V18M16 6V18"/></svg></button></div>
+ <aside class="tr panel" hidden><b id="hMission"></b><div id="nextDetail"></div><div id="hDue"></div><div id="hOps"></div><ul id="hObj"></ul></aside>
+ <section id="stopGuide" class="panel" aria-label="Platform stopping guide" hidden>
+  <div class="stopTop"><b id="stopPF"></b><span id="stopPhase"></span><strong id="stopGap"></strong></div>
+  <div class="stopMeter"><i></i></div>
+  <div class="stopRead"><span id="stopAim"></span><span id="stopSpeed"></span></div>
+  <div id="stopCars" tabindex="0" aria-label="Formation from the front"></div>
+ </section>
+ <div id="toasts"></div>
+ <div id="paBanner"></div>
+ <div class="bl"><svg class="dial" viewBox="0 0 200 200" id="dial"></svg><div class="lim" id="hLim">130</div><div class="driveStatus"><span id="hNL"></span><span id="hRev"></span><span id="hDwell"></span></div></div>
+ <div class="br panel">
+  <label class="lever">Power<input id="thr" type="range" min="0" max="1" step="0.01" value="0" aria-label="Throttle"><b id="hThr"></b></label>
+  <label class="lever brk">Brake<input id="brk" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Brake"><b id="hBrk"></b></label>
+  <div class="btns"><button id="hornBtn" title="Horn (H)" aria-label="Horn (H)"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10H9L20 5V19L9 14H3ZM6 14L8 20H12L10 15"/></svg></button><button id="lightBtn" title="Lights (L)" aria-label="Lights (L)"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5Q27 5 20 16Q18 19 12 19ZM2 9L8 7M2 14L8 12M2 19L8 17"/></svg></button><button id="revBtn" title="Direction (R)">Fwd</button><button id="hbBtn" title="Handbrake (X)" aria-label="Handbrake (X)"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M10 16V9H13a2 2 0 1 1 0 4H10M3 6Q0 12 3 18M21 6Q24 12 21 18"/></svg></button><button id="camBtn" title="Camera (C)"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7H7L9 4H15L17 7H22V20H2ZM8 13a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/></svg><span></span></button><button id="eb" aria-label="Emergency brake">E-stop</button></div>
+ </div>
+</section>
+
+<dialog id="skipDialog" aria-labelledby="skipTitle">
+ <header><h2 id="skipTitle">Skip stations</h2><button id="skipCancel" aria-label="Cancel" autofocus>×</button></header>
+ <div class="jumpShortcuts"><button id="skipNext">Next stop</button><button id="skipFinal">Destination</button></div>
+ <div id="skipList" role="group" aria-label="Upcoming stations"></div>
+ <small id="skipPractice">Skipping turns this mission into practice. No career rewards.</small>
+ <footer><div aria-live="polite"><b id="skipName"></b><small id="skipDetail"></small></div><button id="skipGo" class="pri">Skip ahead</button></footer>
+</dialog>
+<section id="pause" class="scr"><div class="modal panel"><h2>Paused</h2><p class="muted" id="pauseInfo"></p><div class="row"><button class="pri" id="resume">Resume</button><button id="pauseSkip" aria-haspopup="dialog">Skip stations</button><button id="restart">Restart</button><button id="quit">Quit to menu</button></div><div class="form" style="margin-top:12px"><label>Weather<select id="pWeather"></select></label><label>Time of day<select id="pTime"></select></label><label>Livery<select id="pLivery"></select></label><label>Announcements<select id="pAnn"><option value="bilingual">English + Hindi</option><option value="en">English only</option><option value="hi">Hindi only</option></select></label></div></div></section>
+
+<section id="results" class="scr"><div class="modal panel" id="resBox"></div></section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

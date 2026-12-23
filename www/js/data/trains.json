@@ -1,0 +1,7658 @@
+{
+  "meta": {
+    "primaryReference": "Trains at a Glance (46th edition, effective 1 January 2026) — https://rb.indianrailways.gov.in/show-directorate/preview/228",
+    "supplementaryReferences": [
+      "Indian Railways / NTES / IRCTC Public Timetable Index",
+      "erail.in / ixigo / RailYatri 2026 running schedules"
+    ],
+    "policy": "Offline timetable snapshot. Numbered passenger services use published station calls and times at the linked sources. Weekly operation, platforms and traffic are illustrative."
+  },
+  "services": [
+    {
+      "number": "12314",
+      "name": "New Delhi – Sealdah Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NDLS",
+      "destination": "SDAH",
+      "corridorId": "ndls_sdah_gc",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 1454,
+      "source": "https://www.confirmtkt.com/train-schedule/12314",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "16:30",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "CNB",
+          "arr": "21:10",
+          "dep": "21:15",
+          "halt": 5,
+          "day": 1,
+          "km": 440
+        },
+        {
+          "code": "DDU",
+          "arr": "01:23",
+          "dep": "01:30",
+          "halt": 7,
+          "day": 2,
+          "km": 787
+        },
+        {
+          "code": "GAYA",
+          "arr": "03:42",
+          "dep": "03:45",
+          "halt": 3,
+          "day": 2,
+          "km": 990
+        },
+        {
+          "code": "DHN",
+          "arr": "06:18",
+          "dep": "06:23",
+          "halt": 5,
+          "day": 2,
+          "km": 1189
+        },
+        {
+          "code": "ASN",
+          "arr": "07:01",
+          "dep": "07:03",
+          "halt": 2,
+          "day": 2,
+          "km": 1247
+        },
+        {
+          "code": "DGR",
+          "arr": "07:31",
+          "dep": "07:33",
+          "halt": 2,
+          "day": 2,
+          "km": 1289
+        },
+        {
+          "code": "SDAH",
+          "arr": "10:10",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1454
+        }
+      ]
+    },
+    {
+      "number": "12313",
+      "name": "Sealdah – New Delhi Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "SDAH",
+      "destination": "NDLS",
+      "corridorId": "ndls_sdah_gc",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 1455,
+      "source": "https://www.confirmtkt.com/train-schedule/12313",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "SDAH",
+          "arr": null,
+          "dep": "16:50",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "DGR",
+          "arr": "18:38",
+          "dep": "18:40",
+          "halt": 2,
+          "day": 1,
+          "km": 165
+        },
+        {
+          "code": "ASN",
+          "arr": "19:06",
+          "dep": "19:10",
+          "halt": 4,
+          "day": 1,
+          "km": 207
+        },
+        {
+          "code": "DHN",
+          "arr": "20:20",
+          "dep": "20:25",
+          "halt": 5,
+          "day": 1,
+          "km": 266
+        },
+        {
+          "code": "GAYA",
+          "arr": "22:57",
+          "dep": "23:00",
+          "halt": 3,
+          "day": 1,
+          "km": 464
+        },
+        {
+          "code": "DDU",
+          "arr": "01:13",
+          "dep": "01:20",
+          "halt": 7,
+          "day": 2,
+          "km": 667
+        },
+        {
+          "code": "CNB",
+          "arr": "05:15",
+          "dep": "05:20",
+          "halt": 5,
+          "day": 2,
+          "km": 1015
+        },
+        {
+          "code": "NDLS",
+          "arr": "10:50",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1455
+        }
+      ]
+    },
+    {
+      "number": "12302",
+      "name": "New Delhi – Howrah Rajdhani Express (via Gaya)",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NDLS",
+      "destination": "HWH",
+      "corridorId": "ndls_sdah_gc",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "hwh",
+      "vmax": 130,
+      "distanceKm": 1449,
+      "source": "https://www.confirmtkt.com/train-schedule/12302",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "16:50",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "CNB",
+          "arr": "21:30",
+          "dep": "21:35",
+          "halt": 5,
+          "day": 1,
+          "km": 441
+        },
+        {
+          "code": "PRYJ",
+          "arr": "23:41",
+          "dep": "23:43",
+          "halt": 2,
+          "day": 1,
+          "km": 636
+        },
+        {
+          "code": "DDU",
+          "arr": "01:33",
+          "dep": "01:40",
+          "halt": 7,
+          "day": 2,
+          "km": 788
+        },
+        {
+          "code": "GAYA",
+          "arr": "03:57",
+          "dep": "04:00",
+          "halt": 3,
+          "day": 2,
+          "km": 991
+        },
+        {
+          "code": "PNME",
+          "arr": "05:43",
+          "dep": "05:45",
+          "halt": 2,
+          "day": 2,
+          "km": 1143
+        },
+        {
+          "code": "DHN",
+          "arr": "06:33",
+          "dep": "06:38",
+          "halt": 5,
+          "day": 2,
+          "km": 1190
+        },
+        {
+          "code": "ASN",
+          "arr": "07:18",
+          "dep": "07:20",
+          "halt": 2,
+          "day": 2,
+          "km": 1249
+        },
+        {
+          "code": "HWH",
+          "arr": "09:55",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1449
+        }
+      ]
+    },
+    {
+      "number": "12305",
+      "name": "Howrah – New Delhi Rajdhani Express (via Patna)",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "HWH",
+      "destination": "NDLS",
+      "corridorId": "ndls_pnbe_hwh_ml",
+      "days": [
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7",
+      "livery": "hwh",
+      "vmax": 130,
+      "distanceKm": 1531,
+      "source": "https://www.confirmtkt.com/train-schedule/12305",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "HWH",
+          "arr": null,
+          "dep": "14:05",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BWN",
+          "arr": "14:57",
+          "dep": "14:59",
+          "halt": 2,
+          "day": 1,
+          "km": 95
+        },
+        {
+          "code": "MDP",
+          "arr": "17:02",
+          "dep": "17:05",
+          "halt": 3,
+          "day": 1,
+          "km": 282
+        },
+        {
+          "code": "JSME",
+          "arr": "17:29",
+          "dep": "17:33",
+          "halt": 4,
+          "day": 1,
+          "km": 311
+        },
+        {
+          "code": "PNBE",
+          "arr": "21:28",
+          "dep": "21:35",
+          "halt": 7,
+          "day": 1,
+          "km": 532
+        },
+        {
+          "code": "DDU",
+          "arr": "00:43",
+          "dep": "00:50",
+          "halt": 7,
+          "day": 2,
+          "km": 744
+        },
+        {
+          "code": "PRYJ",
+          "arr": "02:40",
+          "dep": "02:42",
+          "halt": 2,
+          "day": 2,
+          "km": 896
+        },
+        {
+          "code": "CNB",
+          "arr": "04:45",
+          "dep": "04:50",
+          "halt": 5,
+          "day": 2,
+          "km": 1091
+        },
+        {
+          "code": "NDLS",
+          "arr": "10:05",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1531
+        }
+      ]
+    },
+    {
+      "number": "12310",
+      "name": "New Delhi – Rajendra Nagar Patna Tejas Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NDLS",
+      "destination": "RJPB",
+      "corridorId": "ndls_pnbe_hwh_ml",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 1003,
+      "source": "https://www.confirmtkt.com/train-schedule/12310",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "17:10",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "CNB",
+          "arr": "21:50",
+          "dep": "21:55",
+          "halt": 5,
+          "day": 1,
+          "km": 441
+        },
+        {
+          "code": "PRYJ",
+          "arr": "00:01",
+          "dep": "00:03",
+          "halt": 2,
+          "day": 2,
+          "km": 636
+        },
+        {
+          "code": "DDU",
+          "arr": "01:53",
+          "dep": "02:00",
+          "halt": 7,
+          "day": 2,
+          "km": 788
+        },
+        {
+          "code": "DNR",
+          "arr": "04:15",
+          "dep": "04:17",
+          "halt": 2,
+          "day": 2,
+          "km": 990
+        },
+        {
+          "code": "PNBE",
+          "arr": "04:38",
+          "dep": "04:45",
+          "halt": 7,
+          "day": 2,
+          "km": 1000
+        },
+        {
+          "code": "RJPB",
+          "arr": "05:15",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1003
+        }
+      ]
+    },
+    {
+      "number": "22347",
+      "name": "Howrah – Patna Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "HWH",
+      "destination": "PNBE",
+      "corridorId": "ndls_pnbe_hwh_ml",
+      "days": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "blue",
+      "vmax": 130,
+      "distanceKm": 532,
+      "source": "https://www.confirmtkt.com/train-schedule/22347",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "HWH",
+          "arr": null,
+          "dep": "15:50",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "DGR",
+          "arr": "17:18",
+          "dep": "17:20",
+          "halt": 2,
+          "day": 1,
+          "km": 158
+        },
+        {
+          "code": "ASN",
+          "arr": "17:44",
+          "dep": "17:47",
+          "halt": 3,
+          "day": 1,
+          "km": 200
+        },
+        {
+          "code": "JMT",
+          "arr": "18:15",
+          "dep": "18:17",
+          "halt": 2,
+          "day": 1,
+          "km": 240
+        },
+        {
+          "code": "JSME",
+          "arr": "18:57",
+          "dep": "18:59",
+          "halt": 2,
+          "day": 1,
+          "km": 311
+        },
+        {
+          "code": "JMU",
+          "arr": "20:05",
+          "dep": "20:07",
+          "halt": 2,
+          "day": 1,
+          "km": 381
+        },
+        {
+          "code": "LKR",
+          "arr": "20:35",
+          "dep": "20:37",
+          "halt": 2,
+          "day": 1,
+          "km": 410
+        },
+        {
+          "code": "MKA",
+          "arr": "21:05",
+          "dep": "21:07",
+          "halt": 2,
+          "day": 1,
+          "km": 443
+        },
+        {
+          "code": "BKP",
+          "arr": "21:31",
+          "dep": "21:33",
+          "halt": 2,
+          "day": 1,
+          "km": 486
+        },
+        {
+          "code": "PNC",
+          "arr": "21:53",
+          "dep": "21:55",
+          "halt": 2,
+          "day": 1,
+          "km": 522
+        },
+        {
+          "code": "PNBE",
+          "arr": "22:40",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 532
+        }
+      ]
+    },
+    {
+      "number": "12273",
+      "name": "Howrah – New Delhi Duronto Express",
+      "category": "Duronto Express",
+      "catKey": "duronto",
+      "origin": "HWH",
+      "destination": "NDLS",
+      "corridorId": "ndls_pnbe_hwh_ml",
+      "days": [
+        "Mon",
+        "Fri"
+      ],
+      "formation": "duronto",
+      "loco": "wap7",
+      "livery": "hwh",
+      "vmax": 130,
+      "distanceKm": 1531,
+      "source": "https://www.confirmtkt.com/train-schedule/12273",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "HWH",
+          "arr": null,
+          "dep": "08:45",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "ASN",
+          "arr": "10:50",
+          "dep": "10:55",
+          "halt": 5,
+          "day": 1,
+          "km": 200
+        },
+        {
+          "code": "JSME",
+          "arr": "12:08",
+          "dep": "12:10",
+          "halt": 2,
+          "day": 1,
+          "km": 311
+        },
+        {
+          "code": "PNBE",
+          "arr": "16:03",
+          "dep": "16:10",
+          "halt": 7,
+          "day": 1,
+          "km": 532
+        },
+        {
+          "code": "DDU",
+          "arr": "20:08",
+          "dep": "20:15",
+          "halt": 7,
+          "day": 1,
+          "km": 744
+        },
+        {
+          "code": "CNB",
+          "arr": "00:50",
+          "dep": "00:55",
+          "halt": 5,
+          "day": 2,
+          "km": 1091
+        },
+        {
+          "code": "NDLS",
+          "arr": "06:55",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1531
+        }
+      ]
+    },
+    {
+      "number": "82901",
+      "name": "Mumbai Central – Ahmedabad IRCTC Tejas Express",
+      "category": "Tejas Express",
+      "catKey": "tejas",
+      "origin": "MMCT",
+      "destination": "ADI",
+      "corridorId": "mmct_adi_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "tejas",
+      "loco": "wap5",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 491,
+      "source": "https://www.confirmtkt.com/train-schedule/82901",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MMCT",
+          "arr": null,
+          "dep": "15:55",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BVI",
+          "arr": "16:20",
+          "dep": "16:22",
+          "halt": 2,
+          "day": 1,
+          "km": 30
+        },
+        {
+          "code": "VAPI",
+          "arr": "17:48",
+          "dep": "17:50",
+          "halt": 2,
+          "day": 1,
+          "km": 170
+        },
+        {
+          "code": "ST",
+          "arr": "19:10",
+          "dep": "19:15",
+          "halt": 5,
+          "day": 1,
+          "km": 263
+        },
+        {
+          "code": "BH",
+          "arr": "19:55",
+          "dep": "19:57",
+          "halt": 2,
+          "day": 1,
+          "km": 322
+        },
+        {
+          "code": "BRC",
+          "arr": "20:49",
+          "dep": "20:54",
+          "halt": 5,
+          "day": 1,
+          "km": 392
+        },
+        {
+          "code": "ND",
+          "arr": "21:33",
+          "dep": "21:35",
+          "halt": 2,
+          "day": 1,
+          "km": 446
+        },
+        {
+          "code": "ADI",
+          "arr": "22:30",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 491
+        }
+      ]
+    },
+    {
+      "number": "20901",
+      "name": "Mumbai Central – Gandhinagar Capital Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "MMCT",
+      "destination": "GNC",
+      "corridorId": "mmct_adi_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "saffron",
+      "vmax": 130,
+      "distanceKm": 521,
+      "source": "https://www.confirmtkt.com/train-schedule/20901",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MMCT",
+          "arr": null,
+          "dep": "06:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BVI",
+          "arr": "06:23",
+          "dep": "06:25",
+          "halt": 2,
+          "day": 1,
+          "km": 30
+        },
+        {
+          "code": "VAPI",
+          "arr": "07:53",
+          "dep": "07:55",
+          "halt": 2,
+          "day": 1,
+          "km": 170
+        },
+        {
+          "code": "BL",
+          "arr": "08:18",
+          "dep": "08:20",
+          "halt": 2,
+          "day": 1,
+          "km": 194
+        },
+        {
+          "code": "NVS",
+          "arr": "08:43",
+          "dep": "08:45",
+          "halt": 2,
+          "day": 1,
+          "km": 233
+        },
+        {
+          "code": "ST",
+          "arr": "09:05",
+          "dep": "09:08",
+          "halt": 3,
+          "day": 1,
+          "km": 263
+        },
+        {
+          "code": "BRC",
+          "arr": "10:23",
+          "dep": "10:26",
+          "halt": 3,
+          "day": 1,
+          "km": 392
+        },
+        {
+          "code": "ANND",
+          "arr": "10:48",
+          "dep": "10:50",
+          "halt": 2,
+          "day": 1,
+          "km": 427
+        },
+        {
+          "code": "ADI",
+          "arr": "11:35",
+          "dep": "11:40",
+          "halt": 5,
+          "day": 1,
+          "km": 491
+        },
+        {
+          "code": "GNC",
+          "arr": "12:30",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 521
+        }
+      ]
+    },
+    {
+      "number": "12009",
+      "name": "Mumbai Central – Ahmedabad Shatabdi Express",
+      "category": "Shatabdi Express",
+      "catKey": "shatabdi",
+      "origin": "MMCT",
+      "destination": "ADI",
+      "corridorId": "mmct_adi_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat"
+      ],
+      "formation": "shatabdi",
+      "loco": "wap5",
+      "livery": "std",
+      "vmax": 130,
+      "distanceKm": 491,
+      "source": "https://www.confirmtkt.com/train-schedule/12009",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MMCT",
+          "arr": null,
+          "dep": "06:20",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BVI",
+          "arr": "06:43",
+          "dep": "06:45",
+          "halt": 2,
+          "day": 1,
+          "km": 30
+        },
+        {
+          "code": "VAPI",
+          "arr": "08:05",
+          "dep": "08:07",
+          "halt": 2,
+          "day": 1,
+          "km": 170
+        },
+        {
+          "code": "ST",
+          "arr": "09:21",
+          "dep": "09:24",
+          "halt": 3,
+          "day": 1,
+          "km": 263
+        },
+        {
+          "code": "BH",
+          "arr": "10:02",
+          "dep": "10:04",
+          "halt": 2,
+          "day": 1,
+          "km": 322
+        },
+        {
+          "code": "BRC",
+          "arr": "10:54",
+          "dep": "10:59",
+          "halt": 5,
+          "day": 1,
+          "km": 392
+        },
+        {
+          "code": "ANND",
+          "arr": "11:30",
+          "dep": "11:32",
+          "halt": 2,
+          "day": 1,
+          "km": 427
+        },
+        {
+          "code": "ND",
+          "arr": "11:46",
+          "dep": "11:48",
+          "halt": 2,
+          "day": 1,
+          "km": 446
+        },
+        {
+          "code": "ADI",
+          "arr": "12:40",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 491
+        }
+      ]
+    },
+    {
+      "number": "12267",
+      "name": "Mumbai Central – Hapa Duronto Express (via Ahmedabad, Rajkot)",
+      "category": "Duronto Express",
+      "catKey": "duronto",
+      "origin": "MMCT",
+      "destination": "HAPA",
+      "corridorId": "mmct_adi_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "duronto",
+      "loco": "wap7",
+      "livery": "brc",
+      "vmax": 130,
+      "distanceKm": 814,
+      "source": "https://www.confirmtkt.com/train-schedule/12267",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MMCT",
+          "arr": null,
+          "dep": "22:50",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "ADI",
+          "arr": "04:45",
+          "dep": "04:55",
+          "halt": 10,
+          "day": 2,
+          "km": 491
+        },
+        {
+          "code": "SUNR",
+          "arr": "06:47",
+          "dep": "06:52",
+          "halt": 5,
+          "day": 2,
+          "km": 622
+        },
+        {
+          "code": "RJT",
+          "arr": "08:30",
+          "dep": "08:40",
+          "halt": 10,
+          "day": 2,
+          "km": 738
+        },
+        {
+          "code": "HAPA",
+          "arr": "10:10",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 814
+        }
+      ]
+    },
+    {
+      "number": "12951",
+      "name": "Mumbai Central – New Delhi Tejas Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "MMCT",
+      "destination": "NDLS",
+      "corridorId": "mmct_ndls_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "brc",
+      "vmax": 130,
+      "distanceKm": 1384,
+      "source": "https://www.confirmtkt.com/train-schedule/12951",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MMCT",
+          "arr": null,
+          "dep": "17:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BVI",
+          "arr": "17:20",
+          "dep": "17:22",
+          "halt": 2,
+          "day": 1,
+          "km": 30
+        },
+        {
+          "code": "ST",
+          "arr": "19:43",
+          "dep": "19:48",
+          "halt": 5,
+          "day": 1,
+          "km": 263
+        },
+        {
+          "code": "BRC",
+          "arr": "21:06",
+          "dep": "21:16",
+          "halt": 10,
+          "day": 1,
+          "km": 392
+        },
+        {
+          "code": "RTM",
+          "arr": "00:25",
+          "dep": "00:28",
+          "halt": 3,
+          "day": 2,
+          "km": 653
+        },
+        {
+          "code": "NAD",
+          "arr": "01:08",
+          "dep": "01:10",
+          "halt": 2,
+          "day": 2,
+          "km": 695
+        },
+        {
+          "code": "KOTA",
+          "arr": "03:15",
+          "dep": "03:20",
+          "halt": 5,
+          "day": 2,
+          "km": 920
+        },
+        {
+          "code": "NDLS",
+          "arr": "08:32",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1384
+        }
+      ]
+    },
+    {
+      "number": "12953",
+      "name": "August Kranti Tejas Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "MMCT",
+      "destination": "NZM",
+      "corridorId": "mmct_ndls_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "brc",
+      "vmax": 130,
+      "distanceKm": 1377,
+      "source": "https://www.confirmtkt.com/train-schedule/12953",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MMCT",
+          "arr": null,
+          "dep": "17:10",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BVI",
+          "arr": "17:38",
+          "dep": "17:40",
+          "halt": 2,
+          "day": 1,
+          "km": 30
+        },
+        {
+          "code": "VAPI",
+          "arr": "18:53",
+          "dep": "18:55",
+          "halt": 2,
+          "day": 1,
+          "km": 170
+        },
+        {
+          "code": "BL",
+          "arr": "19:13",
+          "dep": "19:15",
+          "halt": 2,
+          "day": 1,
+          "km": 194
+        },
+        {
+          "code": "ST",
+          "arr": "20:10",
+          "dep": "20:15",
+          "halt": 5,
+          "day": 1,
+          "km": 263
+        },
+        {
+          "code": "BH",
+          "arr": "20:53",
+          "dep": "20:55",
+          "halt": 2,
+          "day": 1,
+          "km": 322
+        },
+        {
+          "code": "BRC",
+          "arr": "21:44",
+          "dep": "21:54",
+          "halt": 10,
+          "day": 1,
+          "km": 392
+        },
+        {
+          "code": "DHD",
+          "arr": "23:38",
+          "dep": "23:40",
+          "halt": 2,
+          "day": 1,
+          "km": 540
+        },
+        {
+          "code": "RTM",
+          "arr": "01:13",
+          "dep": "01:15",
+          "halt": 2,
+          "day": 2,
+          "km": 653
+        },
+        {
+          "code": "KOTA",
+          "arr": "04:05",
+          "dep": "04:15",
+          "halt": 10,
+          "day": 2,
+          "km": 920
+        },
+        {
+          "code": "SWM",
+          "arr": "05:23",
+          "dep": "05:25",
+          "halt": 2,
+          "day": 2,
+          "km": 1027
+        },
+        {
+          "code": "MTJ",
+          "arr": "07:53",
+          "dep": "07:55",
+          "halt": 2,
+          "day": 2,
+          "km": 1244
+        },
+        {
+          "code": "NZM",
+          "arr": "09:43",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1377
+        }
+      ]
+    },
+    {
+      "number": "22209",
+      "name": "Mumbai Central – Hazrat Nizamuddin Duronto Express",
+      "category": "Duronto Express",
+      "catKey": "duronto",
+      "origin": "MMCT",
+      "destination": "NZM",
+      "corridorId": "mmct_ndls_wr",
+      "days": [
+        "Mon",
+        "Fri"
+      ],
+      "formation": "duronto",
+      "loco": "wap7",
+      "livery": "brc",
+      "vmax": 130,
+      "distanceKm": 1377,
+      "source": "https://www.confirmtkt.com/train-schedule/22209",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MMCT",
+          "arr": null,
+          "dep": "23:10",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BRC",
+          "arr": "03:26",
+          "dep": "03:36",
+          "halt": 10,
+          "day": 2,
+          "km": 392
+        },
+        {
+          "code": "RTM",
+          "arr": "07:00",
+          "dep": "07:05",
+          "halt": 5,
+          "day": 2,
+          "km": 653
+        },
+        {
+          "code": "KOTA",
+          "arr": "10:00",
+          "dep": "10:05",
+          "halt": 5,
+          "day": 2,
+          "km": 920
+        },
+        {
+          "code": "NZM",
+          "arr": "15:50",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1377
+        }
+      ]
+    },
+    {
+      "number": "22221",
+      "name": "Mumbai CSMT – Hazrat Nizamuddin Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "CSMT",
+      "destination": "NZM",
+      "corridorId": "csmt_pune_konkan",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 1543,
+      "source": "https://www.confirmtkt.com/train-schedule/22221",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "CSMT",
+          "arr": null,
+          "dep": "16:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KYN",
+          "arr": "16:43",
+          "dep": "16:45",
+          "halt": 2,
+          "day": 1,
+          "km": 54
+        },
+        {
+          "code": "NK",
+          "arr": "18:17",
+          "dep": "18:19",
+          "halt": 2,
+          "day": 1,
+          "km": 188
+        },
+        {
+          "code": "JL",
+          "arr": "20:43",
+          "dep": "20:45",
+          "halt": 2,
+          "day": 1,
+          "km": 420
+        },
+        {
+          "code": "BSL",
+          "arr": "21:15",
+          "dep": "21:17",
+          "halt": 2,
+          "day": 1,
+          "km": 445
+        },
+        {
+          "code": "BPL",
+          "arr": "01:55",
+          "dep": "02:00",
+          "halt": 5,
+          "day": 2,
+          "km": 850
+        },
+        {
+          "code": "VGLJ",
+          "arr": "05:06",
+          "dep": "05:11",
+          "halt": 5,
+          "day": 2,
+          "km": 1141
+        },
+        {
+          "code": "GWL",
+          "arr": "06:09",
+          "dep": "06:11",
+          "halt": 2,
+          "day": 2,
+          "km": 1238
+        },
+        {
+          "code": "AGC",
+          "arr": "07:30",
+          "dep": "07:32",
+          "halt": 2,
+          "day": 2,
+          "km": 1356
+        },
+        {
+          "code": "NZM",
+          "arr": "09:55",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1543
+        }
+      ]
+    },
+    {
+      "number": "12263",
+      "name": "Pune – Hazrat Nizamuddin AC Duronto Express",
+      "category": "Duronto Express",
+      "catKey": "duronto",
+      "origin": "PUNE",
+      "destination": "NZM",
+      "corridorId": "csmt_pune_konkan",
+      "days": [
+        "Tue",
+        "Fri"
+      ],
+      "formation": "duronto",
+      "loco": "wap7",
+      "livery": "brc",
+      "vmax": 130,
+      "distanceKm": 1520,
+      "source": "https://www.confirmtkt.com/train-schedule/12263",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "PUNE",
+          "arr": null,
+          "dep": "11:10",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BSR",
+          "arr": "14:20",
+          "dep": "14:25",
+          "halt": 5,
+          "day": 1,
+          "km": 191
+        },
+        {
+          "code": "ST",
+          "arr": "16:53",
+          "dep": "16:55",
+          "halt": 2,
+          "day": 1,
+          "km": 406
+        },
+        {
+          "code": "BRC",
+          "arr": "18:25",
+          "dep": "18:35",
+          "halt": 10,
+          "day": 1,
+          "km": 535
+        },
+        {
+          "code": "RTM",
+          "arr": "21:55",
+          "dep": "22:00",
+          "halt": 5,
+          "day": 1,
+          "km": 797
+        },
+        {
+          "code": "KOTA",
+          "arr": "00:55",
+          "dep": "01:05",
+          "halt": 10,
+          "day": 2,
+          "km": 1063
+        },
+        {
+          "code": "NZM",
+          "arr": "07:00",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1520
+        }
+      ]
+    },
+    {
+      "number": "15636",
+      "name": "Guwahati – Okha Dwarka Express (via Ahmedabad)",
+      "category": "Mail / Express",
+      "catKey": "express",
+      "origin": "GHY",
+      "destination": "OKHA",
+      "corridorId": "ghy_adi_ew",
+      "days": [
+        "Mon"
+      ],
+      "formation": "passenger",
+      "loco": "wap7",
+      "livery": "gzb",
+      "vmax": 110,
+      "distanceKm": 3225,
+      "source": "https://www.confirmtkt.com/train-schedule/15636",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "GHY",
+          "arr": null,
+          "dep": "10:45",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KYQ",
+          "arr": "10:58",
+          "dep": "11:03",
+          "halt": 5,
+          "day": 1,
+          "km": 7
+        },
+        {
+          "code": "RNY",
+          "arr": "11:45",
+          "dep": "11:50",
+          "halt": 5,
+          "day": 1,
+          "km": 48
+        },
+        {
+          "code": "NBQ",
+          "arr": "13:25",
+          "dep": "13:35",
+          "halt": 10,
+          "day": 1,
+          "km": 157
+        },
+        {
+          "code": "FKM",
+          "arr": "14:00",
+          "dep": "14:02",
+          "halt": 2,
+          "day": 1,
+          "km": 195
+        },
+        {
+          "code": "NOQ",
+          "arr": "15:25",
+          "dep": "15:30",
+          "halt": 5,
+          "day": 1,
+          "km": 264
+        },
+        {
+          "code": "NCB",
+          "arr": "15:50",
+          "dep": "15:55",
+          "halt": 5,
+          "day": 1,
+          "km": 283
+        },
+        {
+          "code": "NJP",
+          "arr": "18:10",
+          "dep": "18:20",
+          "halt": 10,
+          "day": 1,
+          "km": 409
+        },
+        {
+          "code": "KNE",
+          "arr": "19:25",
+          "dep": "19:27",
+          "halt": 2,
+          "day": 1,
+          "km": 496
+        },
+        {
+          "code": "BOE",
+          "arr": "20:15",
+          "dep": "20:17",
+          "halt": 2,
+          "day": 1,
+          "km": 553
+        },
+        {
+          "code": "KIR",
+          "arr": "22:05",
+          "dep": "22:15",
+          "halt": 10,
+          "day": 1,
+          "km": 610
+        },
+        {
+          "code": "NNA",
+          "arr": "22:53",
+          "dep": "22:55",
+          "halt": 2,
+          "day": 1,
+          "km": 667
+        },
+        {
+          "code": "KGG",
+          "arr": "23:55",
+          "dep": "23:57",
+          "halt": 2,
+          "day": 1,
+          "km": 733
+        },
+        {
+          "code": "NBJU",
+          "arr": "01:20",
+          "dep": "01:25",
+          "halt": 5,
+          "day": 2,
+          "km": 787
+        },
+        {
+          "code": "MKA",
+          "arr": "02:32",
+          "dep": "02:34",
+          "halt": 2,
+          "day": 2,
+          "km": 808
+        },
+        {
+          "code": "BKP",
+          "arr": "03:06",
+          "dep": "03:08",
+          "halt": 2,
+          "day": 2,
+          "km": 852
+        },
+        {
+          "code": "PNBE",
+          "arr": "04:08",
+          "dep": "04:15",
+          "halt": 7,
+          "day": 2,
+          "km": 897
+        },
+        {
+          "code": "BXR",
+          "arr": "05:56",
+          "dep": "05:58",
+          "halt": 2,
+          "day": 2,
+          "km": 1015
+        },
+        {
+          "code": "DDU",
+          "arr": "09:05",
+          "dep": "09:10",
+          "halt": 5,
+          "day": 2,
+          "km": 1109
+        },
+        {
+          "code": "BSB",
+          "arr": "10:00",
+          "dep": "10:10",
+          "halt": 10,
+          "day": 2,
+          "km": 1126
+        },
+        {
+          "code": "ABP",
+          "arr": "12:14",
+          "dep": "12:16",
+          "halt": 2,
+          "day": 2,
+          "km": 1260
+        },
+        {
+          "code": "AYC",
+          "arr": "13:23",
+          "dep": "13:25",
+          "halt": 2,
+          "day": 2,
+          "km": 1322
+        },
+        {
+          "code": "LKO",
+          "arr": "16:50",
+          "dep": "17:00",
+          "halt": 10,
+          "day": 2,
+          "km": 1449
+        },
+        {
+          "code": "CNB",
+          "arr": "19:20",
+          "dep": "19:25",
+          "halt": 5,
+          "day": 2,
+          "km": 1523
+        },
+        {
+          "code": "TDL",
+          "arr": "22:50",
+          "dep": "22:55",
+          "halt": 5,
+          "day": 2,
+          "km": 1754
+        },
+        {
+          "code": "IDH",
+          "arr": "23:40",
+          "dep": "23:45",
+          "halt": 5,
+          "day": 2,
+          "km": 1778
+        },
+        {
+          "code": "BXN",
+          "arr": "01:28",
+          "dep": "01:30",
+          "halt": 2,
+          "day": 3,
+          "km": 1861
+        },
+        {
+          "code": "GGC",
+          "arr": "02:15",
+          "dep": "02:20",
+          "halt": 5,
+          "day": 3,
+          "km": 1938
+        },
+        {
+          "code": "SWM",
+          "arr": "03:00",
+          "dep": "03:02",
+          "halt": 2,
+          "day": 3,
+          "km": 2002
+        },
+        {
+          "code": "KOTA",
+          "arr": "04:15",
+          "dep": "04:25",
+          "halt": 10,
+          "day": 3,
+          "km": 2109
+        },
+        {
+          "code": "BWM",
+          "arr": "05:28",
+          "dep": "05:30",
+          "halt": 2,
+          "day": 3,
+          "km": 2210
+        },
+        {
+          "code": "NAD",
+          "arr": "07:05",
+          "dep": "07:07",
+          "halt": 2,
+          "day": 3,
+          "km": 2334
+        },
+        {
+          "code": "RTM",
+          "arr": "07:45",
+          "dep": "07:55",
+          "halt": 10,
+          "day": 3,
+          "km": 2376
+        },
+        {
+          "code": "CYI",
+          "arr": "11:16",
+          "dep": "11:21",
+          "halt": 5,
+          "day": 3,
+          "km": 2630
+        },
+        {
+          "code": "ND",
+          "arr": "12:13",
+          "dep": "12:15",
+          "halt": 2,
+          "day": 3,
+          "km": 2680
+        },
+        {
+          "code": "ADI",
+          "arr": "13:40",
+          "dep": "13:50",
+          "halt": 10,
+          "day": 3,
+          "km": 2726
+        },
+        {
+          "code": "VG",
+          "arr": "14:54",
+          "dep": "14:56",
+          "halt": 2,
+          "day": 3,
+          "km": 2791
+        },
+        {
+          "code": "SUNR",
+          "arr": "16:01",
+          "dep": "16:03",
+          "halt": 2,
+          "day": 3,
+          "km": 2856
+        },
+        {
+          "code": "RJT",
+          "arr": "17:54",
+          "dep": "18:04",
+          "halt": 10,
+          "day": 3,
+          "km": 2972
+        },
+        {
+          "code": "HAPA",
+          "arr": "19:23",
+          "dep": "19:25",
+          "halt": 2,
+          "day": 3,
+          "km": 3049
+        },
+        {
+          "code": "JAM",
+          "arr": "19:37",
+          "dep": "19:42",
+          "halt": 5,
+          "day": 3,
+          "km": 3057
+        },
+        {
+          "code": "KMBL",
+          "arr": "20:34",
+          "dep": "20:36",
+          "halt": 2,
+          "day": 3,
+          "km": 3112
+        },
+        {
+          "code": "DWK",
+          "arr": "21:58",
+          "dep": "22:03",
+          "halt": 5,
+          "day": 3,
+          "km": 3196
+        },
+        {
+          "code": "OKHA",
+          "arr": "23:05",
+          "dep": null,
+          "halt": 0,
+          "day": 3,
+          "km": 3225
+        }
+      ]
+    },
+    {
+      "number": "15668",
+      "name": "Kamakhya – Gandhidham Express (via Ahmedabad)",
+      "category": "Mail / Express",
+      "catKey": "express",
+      "origin": "KYQ",
+      "destination": "GIMB",
+      "corridorId": "ghy_adi_ew",
+      "days": [
+        "Wed"
+      ],
+      "formation": "passenger",
+      "loco": "wap7",
+      "livery": "hwh",
+      "vmax": 110,
+      "distanceKm": 3149,
+      "source": "https://www.confirmtkt.com/train-schedule/15668",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "KYQ",
+          "arr": null,
+          "dep": "11:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "GLPT",
+          "arr": "12:35",
+          "dep": "12:37",
+          "halt": 2,
+          "day": 1,
+          "km": 122
+        },
+        {
+          "code": "NBQ",
+          "arr": "13:30",
+          "dep": "13:40",
+          "halt": 10,
+          "day": 1,
+          "km": 202
+        },
+        {
+          "code": "KOJ",
+          "arr": "14:30",
+          "dep": "14:32",
+          "halt": 2,
+          "day": 1,
+          "km": 230
+        },
+        {
+          "code": "NOQ",
+          "arr": "15:25",
+          "dep": "15:30",
+          "halt": 5,
+          "day": 1,
+          "km": 309
+        },
+        {
+          "code": "NCB",
+          "arr": "15:50",
+          "dep": "15:55",
+          "halt": 5,
+          "day": 1,
+          "km": 327
+        },
+        {
+          "code": "NJP",
+          "arr": "18:10",
+          "dep": "18:20",
+          "halt": 10,
+          "day": 1,
+          "km": 454
+        },
+        {
+          "code": "KNE",
+          "arr": "19:28",
+          "dep": "19:30",
+          "halt": 2,
+          "day": 1,
+          "km": 541
+        },
+        {
+          "code": "KIR",
+          "arr": "22:05",
+          "dep": "22:15",
+          "halt": 10,
+          "day": 1,
+          "km": 655
+        },
+        {
+          "code": "KGG",
+          "arr": "23:55",
+          "dep": "23:57",
+          "halt": 2,
+          "day": 1,
+          "km": 778
+        },
+        {
+          "code": "BGS",
+          "arr": "00:31",
+          "dep": "00:33",
+          "halt": 2,
+          "day": 2,
+          "km": 819
+        },
+        {
+          "code": "NBJU",
+          "arr": "01:20",
+          "dep": "01:25",
+          "halt": 5,
+          "day": 2,
+          "km": 832
+        },
+        {
+          "code": "PNBE",
+          "arr": "04:08",
+          "dep": "04:15",
+          "halt": 7,
+          "day": 2,
+          "km": 942
+        },
+        {
+          "code": "ARA",
+          "arr": "04:56",
+          "dep": "04:58",
+          "halt": 2,
+          "day": 2,
+          "km": 991
+        },
+        {
+          "code": "BXR",
+          "arr": "05:56",
+          "dep": "05:58",
+          "halt": 2,
+          "day": 2,
+          "km": 1060
+        },
+        {
+          "code": "DDU",
+          "arr": "09:05",
+          "dep": "09:10",
+          "halt": 5,
+          "day": 2,
+          "km": 1154
+        },
+        {
+          "code": "BSB",
+          "arr": "10:00",
+          "dep": "10:10",
+          "halt": 10,
+          "day": 2,
+          "km": 1171
+        },
+        {
+          "code": "AYC",
+          "arr": "13:23",
+          "dep": "13:25",
+          "halt": 2,
+          "day": 2,
+          "km": 1366
+        },
+        {
+          "code": "LKO",
+          "arr": "16:50",
+          "dep": "17:00",
+          "halt": 10,
+          "day": 2,
+          "km": 1494
+        },
+        {
+          "code": "CNB",
+          "arr": "19:20",
+          "dep": "19:25",
+          "halt": 5,
+          "day": 2,
+          "km": 1568
+        },
+        {
+          "code": "TDL",
+          "arr": "22:50",
+          "dep": "22:55",
+          "halt": 5,
+          "day": 2,
+          "km": 1799
+        },
+        {
+          "code": "IDH",
+          "arr": "23:40",
+          "dep": "23:45",
+          "halt": 5,
+          "day": 2,
+          "km": 1823
+        },
+        {
+          "code": "BXN",
+          "arr": "01:28",
+          "dep": "01:30",
+          "halt": 2,
+          "day": 3,
+          "km": 1906
+        },
+        {
+          "code": "SWM",
+          "arr": "03:00",
+          "dep": "03:02",
+          "halt": 2,
+          "day": 3,
+          "km": 2047
+        },
+        {
+          "code": "KOTA",
+          "arr": "04:15",
+          "dep": "04:25",
+          "halt": 10,
+          "day": 3,
+          "km": 2154
+        },
+        {
+          "code": "RTM",
+          "arr": "07:45",
+          "dep": "07:55",
+          "halt": 10,
+          "day": 3,
+          "km": 2421
+        },
+        {
+          "code": "DHD",
+          "arr": "09:17",
+          "dep": "09:19",
+          "halt": 2,
+          "day": 3,
+          "km": 2534
+        },
+        {
+          "code": "CYI",
+          "arr": "11:16",
+          "dep": "11:21",
+          "halt": 5,
+          "day": 3,
+          "km": 2675
+        },
+        {
+          "code": "ADI",
+          "arr": "13:40",
+          "dep": "13:50",
+          "halt": 10,
+          "day": 3,
+          "km": 2771
+        },
+        {
+          "code": "VG",
+          "arr": "14:54",
+          "dep": "14:56",
+          "halt": 2,
+          "day": 3,
+          "km": 2836
+        },
+        {
+          "code": "SUNR",
+          "arr": "16:01",
+          "dep": "16:03",
+          "halt": 2,
+          "day": 3,
+          "km": 2901
+        },
+        {
+          "code": "WKR",
+          "arr": "17:07",
+          "dep": "17:12",
+          "halt": 5,
+          "day": 3,
+          "km": 2976
+        },
+        {
+          "code": "MVI",
+          "arr": "17:50",
+          "dep": "17:55",
+          "halt": 5,
+          "day": 3,
+          "km": 3004
+        },
+        {
+          "code": "SIOB",
+          "arr": "20:00",
+          "dep": "20:02",
+          "halt": 2,
+          "day": 3,
+          "km": 3096
+        },
+        {
+          "code": "BCOB",
+          "arr": "20:18",
+          "dep": "20:20",
+          "halt": 2,
+          "day": 3,
+          "km": 3112
+        },
+        {
+          "code": "GIMB",
+          "arr": "21:20",
+          "dep": null,
+          "halt": 0,
+          "day": 3,
+          "km": 3149
+        }
+      ]
+    },
+    {
+      "number": "12424",
+      "name": "New Delhi – Dibrugarh Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NDLS",
+      "destination": "DBRG",
+      "corridorId": "ghy_adi_ew",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 2434,
+      "source": "https://www.confirmtkt.com/train-schedule/12424",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "16:20",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "CNB",
+          "arr": "21:00",
+          "dep": "21:05",
+          "halt": 5,
+          "day": 1,
+          "km": 441
+        },
+        {
+          "code": "PRYJ",
+          "arr": "23:08",
+          "dep": "23:10",
+          "halt": 2,
+          "day": 1,
+          "km": 636
+        },
+        {
+          "code": "DDU",
+          "arr": "01:13",
+          "dep": "01:20",
+          "halt": 7,
+          "day": 2,
+          "km": 788
+        },
+        {
+          "code": "DNR",
+          "arr": "03:38",
+          "dep": "03:40",
+          "halt": 2,
+          "day": 2,
+          "km": 990
+        },
+        {
+          "code": "PPTA",
+          "arr": "04:00",
+          "dep": "04:10",
+          "halt": 10,
+          "day": 2,
+          "km": 996
+        },
+        {
+          "code": "BJU",
+          "arr": "06:35",
+          "dep": "06:45",
+          "halt": 10,
+          "day": 2,
+          "km": 1105
+        },
+        {
+          "code": "MNE",
+          "arr": "07:38",
+          "dep": "07:40",
+          "halt": 2,
+          "day": 2,
+          "km": 1169
+        },
+        {
+          "code": "NNA",
+          "arr": "08:24",
+          "dep": "08:26",
+          "halt": 2,
+          "day": 2,
+          "km": 1227
+        },
+        {
+          "code": "KIR",
+          "arr": "09:35",
+          "dep": "09:45",
+          "halt": 10,
+          "day": 2,
+          "km": 1284
+        },
+        {
+          "code": "KNE",
+          "arr": "11:00",
+          "dep": "11:02",
+          "halt": 2,
+          "day": 2,
+          "km": 1380
+        },
+        {
+          "code": "NJP",
+          "arr": "12:30",
+          "dep": "12:40",
+          "halt": 10,
+          "day": 2,
+          "km": 1468
+        },
+        {
+          "code": "NCB",
+          "arr": "14:15",
+          "dep": "14:17",
+          "halt": 2,
+          "day": 2,
+          "km": 1594
+        },
+        {
+          "code": "KOJ",
+          "arr": "15:15",
+          "dep": "15:17",
+          "halt": 2,
+          "day": 2,
+          "km": 1691
+        },
+        {
+          "code": "NBQ",
+          "arr": "16:15",
+          "dep": "16:25",
+          "halt": 10,
+          "day": 2,
+          "km": 1719
+        },
+        {
+          "code": "RNY",
+          "arr": "17:40",
+          "dep": "17:42",
+          "halt": 2,
+          "day": 2,
+          "km": 1828
+        },
+        {
+          "code": "GHY",
+          "arr": "19:10",
+          "dep": "19:25",
+          "halt": 15,
+          "day": 2,
+          "km": 1876
+        },
+        {
+          "code": "CPK",
+          "arr": "20:43",
+          "dep": "20:45",
+          "halt": 2,
+          "day": 2,
+          "km": 1967
+        },
+        {
+          "code": "LMG",
+          "arr": "22:15",
+          "dep": "22:20",
+          "halt": 5,
+          "day": 2,
+          "km": 2056
+        },
+        {
+          "code": "DPU",
+          "arr": "22:50",
+          "dep": "22:52",
+          "halt": 2,
+          "day": 2,
+          "km": 2088
+        },
+        {
+          "code": "DMV",
+          "arr": "23:30",
+          "dep": "23:37",
+          "halt": 7,
+          "day": 2,
+          "km": 2125
+        },
+        {
+          "code": "FKG",
+          "arr": "00:58",
+          "dep": "01:00",
+          "halt": 2,
+          "day": 3,
+          "km": 2195
+        },
+        {
+          "code": "MXN",
+          "arr": "02:10",
+          "dep": "02:15",
+          "halt": 5,
+          "day": 3,
+          "km": 2234
+        },
+        {
+          "code": "NTSK",
+          "arr": "04:20",
+          "dep": "04:30",
+          "halt": 10,
+          "day": 3,
+          "km": 2390
+        },
+        {
+          "code": "DBRG",
+          "arr": "06:20",
+          "dep": null,
+          "halt": 0,
+          "day": 3,
+          "km": 2434
+        }
+      ]
+    },
+    {
+      "number": "22228",
+      "name": "Guwahati – New Jalpaiguri Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "GHY",
+      "destination": "NJP",
+      "corridorId": "ghy_adi_ew",
+      "days": [
+        "Mon",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "blue",
+      "vmax": 110,
+      "distanceKm": 409,
+      "source": "https://www.confirmtkt.com/train-schedule/22228",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "GHY",
+          "arr": null,
+          "dep": "16:30",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KYQ",
+          "arr": "16:40",
+          "dep": "16:42",
+          "halt": 2,
+          "day": 1,
+          "km": 7
+        },
+        {
+          "code": "RNY",
+          "arr": "17:05",
+          "dep": "17:07",
+          "halt": 2,
+          "day": 1,
+          "km": 48
+        },
+        {
+          "code": "BPRD",
+          "arr": "17:50",
+          "dep": "17:52",
+          "halt": 2,
+          "day": 1,
+          "km": 113
+        },
+        {
+          "code": "NBQ",
+          "arr": "18:25",
+          "dep": "18:27",
+          "halt": 2,
+          "day": 1,
+          "km": 157
+        },
+        {
+          "code": "KOJ",
+          "arr": "18:50",
+          "dep": "18:51",
+          "halt": 1,
+          "day": 1,
+          "km": 185
+        },
+        {
+          "code": "GOGH",
+          "arr": "19:14",
+          "dep": "19:15",
+          "halt": 1,
+          "day": 1,
+          "km": 218
+        },
+        {
+          "code": "NOQ",
+          "arr": "19:46",
+          "dep": "19:47",
+          "halt": 1,
+          "day": 1,
+          "km": 264
+        },
+        {
+          "code": "NCB",
+          "arr": "20:00",
+          "dep": "20:01",
+          "halt": 1,
+          "day": 1,
+          "km": 283
+        },
+        {
+          "code": "NJP",
+          "arr": "22:00",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 409
+        }
+      ]
+    },
+    {
+      "number": "12505",
+      "name": "Kamakhya – Anand Vihar North East Express",
+      "category": "Superfast Express",
+      "catKey": "superfast",
+      "origin": "KYQ",
+      "destination": "ANVT",
+      "corridorId": "ghy_adi_ew",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wap7",
+      "livery": "gzb",
+      "vmax": 110,
+      "distanceKm": 1856,
+      "source": "https://www.confirmtkt.com/train-schedule/12505",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "KYQ",
+          "arr": null,
+          "dep": "12:40",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KDKN",
+          "arr": "13:00",
+          "dep": "13:02",
+          "halt": 2,
+          "day": 1,
+          "km": 32
+        },
+        {
+          "code": "RNY",
+          "arr": "13:15",
+          "dep": "13:20",
+          "halt": 5,
+          "day": 1,
+          "km": 42
+        },
+        {
+          "code": "BPRD",
+          "arr": "14:00",
+          "dep": "14:02",
+          "halt": 2,
+          "day": 1,
+          "km": 106
+        },
+        {
+          "code": "BJF",
+          "arr": "14:20",
+          "dep": "14:22",
+          "halt": 2,
+          "day": 1,
+          "km": 133
+        },
+        {
+          "code": "NBQ",
+          "arr": "14:45",
+          "dep": "14:55",
+          "halt": 10,
+          "day": 1,
+          "km": 151
+        },
+        {
+          "code": "KOJ",
+          "arr": "15:50",
+          "dep": "15:52",
+          "halt": 2,
+          "day": 1,
+          "km": 179
+        },
+        {
+          "code": "GOGH",
+          "arr": "16:13",
+          "dep": "16:15",
+          "halt": 2,
+          "day": 1,
+          "km": 211
+        },
+        {
+          "code": "NOQ",
+          "arr": "16:48",
+          "dep": "16:50",
+          "halt": 2,
+          "day": 1,
+          "km": 258
+        },
+        {
+          "code": "NCB",
+          "arr": "17:10",
+          "dep": "17:12",
+          "halt": 2,
+          "day": 1,
+          "km": 276
+        },
+        {
+          "code": "JPE",
+          "arr": "18:43",
+          "dep": "18:45",
+          "halt": 2,
+          "day": 1,
+          "km": 369
+        },
+        {
+          "code": "NJP",
+          "arr": "19:40",
+          "dep": "19:50",
+          "halt": 10,
+          "day": 1,
+          "km": 402
+        },
+        {
+          "code": "KNE",
+          "arr": "21:00",
+          "dep": "21:02",
+          "halt": 2,
+          "day": 1,
+          "km": 490
+        },
+        {
+          "code": "BOE",
+          "arr": "21:40",
+          "dep": "21:42",
+          "halt": 2,
+          "day": 1,
+          "km": 547
+        },
+        {
+          "code": "SRI",
+          "arr": "22:03",
+          "dep": "22:05",
+          "halt": 2,
+          "day": 1,
+          "km": 556
+        },
+        {
+          "code": "KIR",
+          "arr": "23:35",
+          "dep": "23:45",
+          "halt": 10,
+          "day": 1,
+          "km": 586
+        },
+        {
+          "code": "NNA",
+          "arr": "00:28",
+          "dep": "00:30",
+          "halt": 2,
+          "day": 2,
+          "km": 642
+        },
+        {
+          "code": "MNE",
+          "arr": "01:25",
+          "dep": "01:27",
+          "halt": 2,
+          "day": 2,
+          "km": 701
+        },
+        {
+          "code": "KGG",
+          "arr": "01:37",
+          "dep": "01:39",
+          "halt": 2,
+          "day": 2,
+          "km": 709
+        },
+        {
+          "code": "BGS",
+          "arr": "02:08",
+          "dep": "02:10",
+          "halt": 2,
+          "day": 2,
+          "km": 750
+        },
+        {
+          "code": "BJU",
+          "arr": "02:40",
+          "dep": "02:50",
+          "halt": 10,
+          "day": 2,
+          "km": 765
+        },
+        {
+          "code": "PPTA",
+          "arr": "05:30",
+          "dep": "05:40",
+          "halt": 10,
+          "day": 2,
+          "km": 873
+        },
+        {
+          "code": "DNR",
+          "arr": "05:56",
+          "dep": "05:58",
+          "halt": 2,
+          "day": 2,
+          "km": 879
+        },
+        {
+          "code": "ARA",
+          "arr": "06:46",
+          "dep": "06:48",
+          "halt": 2,
+          "day": 2,
+          "km": 919
+        },
+        {
+          "code": "BXR",
+          "arr": "07:38",
+          "dep": "07:40",
+          "halt": 2,
+          "day": 2,
+          "km": 987
+        },
+        {
+          "code": "DDU",
+          "arr": "09:53",
+          "dep": "10:00",
+          "halt": 7,
+          "day": 2,
+          "km": 1081
+        },
+        {
+          "code": "PRYJ",
+          "arr": "12:25",
+          "dep": "12:27",
+          "halt": 2,
+          "day": 2,
+          "km": 1234
+        },
+        {
+          "code": "FTP",
+          "arr": "13:38",
+          "dep": "13:40",
+          "halt": 2,
+          "day": 2,
+          "km": 1351
+        },
+        {
+          "code": "CNB",
+          "arr": "15:00",
+          "dep": "15:05",
+          "halt": 5,
+          "day": 2,
+          "km": 1429
+        },
+        {
+          "code": "ETW",
+          "arr": "16:35",
+          "dep": "16:37",
+          "halt": 2,
+          "day": 2,
+          "km": 1568
+        },
+        {
+          "code": "TDL",
+          "arr": "18:00",
+          "dep": "18:02",
+          "halt": 2,
+          "day": 2,
+          "km": 1660
+        },
+        {
+          "code": "ALJN",
+          "arr": "18:55",
+          "dep": "18:57",
+          "halt": 2,
+          "day": 2,
+          "km": 1738
+        },
+        {
+          "code": "GZB",
+          "arr": "21:13",
+          "dep": "21:15",
+          "halt": 2,
+          "day": 2,
+          "km": 1844
+        },
+        {
+          "code": "ANVT",
+          "arr": "21:50",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1856
+        }
+      ]
+    },
+    {
+      "number": "26401",
+      "name": "Jammu Tawi – SMVD Katra – Srinagar Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "JAT",
+      "destination": "SINA",
+      "corridorId": "ndls_svdk_sina",
+      "days": [
+        "Mon",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "saffron",
+      "vmax": 100,
+      "distanceKm": 269,
+      "source": "https://www.confirmtkt.com/train-schedule/26401",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "JAT",
+          "arr": null,
+          "dep": "06:20",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "MCTM",
+          "arr": "07:39",
+          "dep": "07:41",
+          "halt": 2,
+          "day": 1,
+          "km": 54
+        },
+        {
+          "code": "SVDK",
+          "arr": "08:05",
+          "dep": "08:10",
+          "halt": 5,
+          "day": 1,
+          "km": 78
+        },
+        {
+          "code": "REAI",
+          "arr": "08:28",
+          "dep": "08:30",
+          "halt": 2,
+          "day": 1,
+          "km": 97
+        },
+        {
+          "code": "BAHL",
+          "arr": "09:56",
+          "dep": "09:58",
+          "halt": 2,
+          "day": 1,
+          "km": 190
+        },
+        {
+          "code": "SINA",
+          "arr": "11:10",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 269
+        }
+      ]
+    },
+    {
+      "number": "26402",
+      "name": "Srinagar – SMVD Katra – Jammu Tawi Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "SINA",
+      "destination": "JAT",
+      "corridorId": "ndls_svdk_sina",
+      "days": [
+        "Mon",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "saffron",
+      "vmax": 100,
+      "distanceKm": 269,
+      "source": "https://www.confirmtkt.com/train-schedule/26402",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "SINA",
+          "arr": null,
+          "dep": "14:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BAHL",
+          "arr": "14:58",
+          "dep": "15:00",
+          "halt": 2,
+          "day": 1,
+          "km": 79
+        },
+        {
+          "code": "REAI",
+          "arr": "16:34",
+          "dep": "16:36",
+          "halt": 2,
+          "day": 1,
+          "km": 172
+        },
+        {
+          "code": "SVDK",
+          "arr": "16:55",
+          "dep": "17:00",
+          "halt": 5,
+          "day": 1,
+          "km": 191
+        },
+        {
+          "code": "MCTM",
+          "arr": "17:25",
+          "dep": "17:27",
+          "halt": 2,
+          "day": 1,
+          "km": 215
+        },
+        {
+          "code": "JAT",
+          "arr": "18:50",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 269
+        }
+      ]
+    },
+    {
+      "number": "22439",
+      "name": "New Delhi – SMVD Katra Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "NDLS",
+      "destination": "SVDK",
+      "corridorId": "ndls_svdk_sina",
+      "days": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "blue",
+      "vmax": 130,
+      "distanceKm": 655,
+      "source": "https://www.confirmtkt.com/train-schedule/22439",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "06:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "UMB",
+          "arr": "08:10",
+          "dep": "08:12",
+          "halt": 2,
+          "day": 1,
+          "km": 199
+        },
+        {
+          "code": "LDH",
+          "arr": "09:19",
+          "dep": "09:21",
+          "halt": 2,
+          "day": 1,
+          "km": 312
+        },
+        {
+          "code": "JRC",
+          "arr": "10:00",
+          "dep": "10:02",
+          "halt": 2,
+          "day": 1,
+          "km": 365
+        },
+        {
+          "code": "PTKC",
+          "arr": "11:15",
+          "dep": "11:17",
+          "halt": 2,
+          "day": 1,
+          "km": 478
+        },
+        {
+          "code": "JAT",
+          "arr": "12:43",
+          "dep": "12:45",
+          "halt": 2,
+          "day": 1,
+          "km": 577
+        },
+        {
+          "code": "SVDK",
+          "arr": "14:20",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 655
+        }
+      ]
+    },
+    {
+      "number": "12426",
+      "name": "Jammu Tawi – New Delhi Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "JAT",
+      "destination": "NDLS",
+      "corridorId": "ndls_svdk_sina",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 577,
+      "source": "https://www.confirmtkt.com/train-schedule/12426",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "JAT",
+          "arr": null,
+          "dep": "21:25",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "MSKT",
+          "arr": "22:31",
+          "dep": "22:33",
+          "halt": 2,
+          "day": 1,
+          "km": 77
+        },
+        {
+          "code": "PTKC",
+          "arr": "23:05",
+          "dep": "23:07",
+          "halt": 2,
+          "day": 1,
+          "km": 100
+        },
+        {
+          "code": "LDH",
+          "arr": "01:35",
+          "dep": "01:45",
+          "halt": 10,
+          "day": 2,
+          "km": 265
+        },
+        {
+          "code": "NDLS",
+          "arr": "05:55",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 577
+        }
+      ]
+    },
+    {
+      "number": "12434",
+      "name": "Hazrat Nizamuddin – MGR Chennai Central Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NZM",
+      "destination": "MAS",
+      "corridorId": "ndls_ngp_mas_gt",
+      "days": [
+        "Wed",
+        "Fri"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7",
+      "livery": "lko",
+      "vmax": 130,
+      "distanceKm": 2174,
+      "source": "https://www.confirmtkt.com/train-schedule/12434",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NZM",
+          "arr": null,
+          "dep": "15:35",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "AGC",
+          "arr": "17:25",
+          "dep": "17:27",
+          "halt": 2,
+          "day": 1,
+          "km": 188
+        },
+        {
+          "code": "GWL",
+          "arr": "18:53",
+          "dep": "18:55",
+          "halt": 2,
+          "day": 1,
+          "km": 306
+        },
+        {
+          "code": "VGLJ",
+          "arr": "20:10",
+          "dep": "20:15",
+          "halt": 5,
+          "day": 1,
+          "km": 403
+        },
+        {
+          "code": "BPL",
+          "arr": "23:30",
+          "dep": "23:40",
+          "halt": 10,
+          "day": 1,
+          "km": 694
+        },
+        {
+          "code": "NGP",
+          "arr": "05:05",
+          "dep": "05:10",
+          "halt": 5,
+          "day": 2,
+          "km": 1083
+        },
+        {
+          "code": "BPQ",
+          "arr": "08:00",
+          "dep": "08:05",
+          "halt": 5,
+          "day": 2,
+          "km": 1294
+        },
+        {
+          "code": "WL",
+          "arr": "11:14",
+          "dep": "11:15",
+          "halt": 1,
+          "day": 2,
+          "km": 1536
+        },
+        {
+          "code": "BZA",
+          "arr": "14:20",
+          "dep": "14:30",
+          "halt": 10,
+          "day": 2,
+          "km": 1744
+        },
+        {
+          "code": "MAS",
+          "arr": "20:50",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 2174
+        }
+      ]
+    },
+    {
+      "number": "12622",
+      "name": "New Delhi – MGR Chennai Central Tamil Nadu Express",
+      "category": "Superfast Express",
+      "catKey": "superfast",
+      "origin": "NDLS",
+      "destination": "MAS",
+      "corridorId": "ndls_ngp_mas_gt",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wap7",
+      "livery": "rpm",
+      "vmax": 130,
+      "distanceKm": 2181,
+      "source": "https://www.confirmtkt.com/train-schedule/12622",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "21:05",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "AGC",
+          "arr": "23:25",
+          "dep": "23:27",
+          "halt": 2,
+          "day": 1,
+          "km": 195
+        },
+        {
+          "code": "GWL",
+          "arr": "01:13",
+          "dep": "01:15",
+          "halt": 2,
+          "day": 2,
+          "km": 313
+        },
+        {
+          "code": "VGLJ",
+          "arr": "02:30",
+          "dep": "02:38",
+          "halt": 8,
+          "day": 2,
+          "km": 410
+        },
+        {
+          "code": "BPL",
+          "arr": "06:45",
+          "dep": "06:50",
+          "halt": 5,
+          "day": 2,
+          "km": 701
+        },
+        {
+          "code": "ET",
+          "arr": "08:35",
+          "dep": "08:40",
+          "halt": 5,
+          "day": 2,
+          "km": 793
+        },
+        {
+          "code": "NGP",
+          "arr": "13:05",
+          "dep": "13:10",
+          "halt": 5,
+          "day": 2,
+          "km": 1090
+        },
+        {
+          "code": "BPQ",
+          "arr": "16:20",
+          "dep": "16:25",
+          "halt": 5,
+          "day": 2,
+          "km": 1301
+        },
+        {
+          "code": "WL",
+          "arr": "19:48",
+          "dep": "19:50",
+          "halt": 2,
+          "day": 2,
+          "km": 1544
+        },
+        {
+          "code": "KMT",
+          "arr": "20:59",
+          "dep": "21:00",
+          "halt": 1,
+          "day": 2,
+          "km": 1651
+        },
+        {
+          "code": "BZA",
+          "arr": "23:00",
+          "dep": "23:10",
+          "halt": 10,
+          "day": 2,
+          "km": 1751
+        },
+        {
+          "code": "MAS",
+          "arr": "06:35",
+          "dep": null,
+          "halt": 0,
+          "day": 3,
+          "km": 2181
+        }
+      ]
+    },
+    {
+      "number": "12438",
+      "name": "Hazrat Nizamuddin – Secunderabad Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NZM",
+      "destination": "SC",
+      "corridorId": "ndls_ngp_mas_gt",
+      "days": [
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7",
+      "livery": "lko",
+      "vmax": 130,
+      "distanceKm": 1660,
+      "source": "https://www.confirmtkt.com/train-schedule/12438",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NZM",
+          "arr": null,
+          "dep": "15:35",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "VGLJ",
+          "arr": "20:10",
+          "dep": "20:15",
+          "halt": 5,
+          "day": 1,
+          "km": 403
+        },
+        {
+          "code": "BPL",
+          "arr": "23:30",
+          "dep": "23:40",
+          "halt": 10,
+          "day": 1,
+          "km": 694
+        },
+        {
+          "code": "NGP",
+          "arr": "05:05",
+          "dep": "05:10",
+          "halt": 5,
+          "day": 2,
+          "km": 1083
+        },
+        {
+          "code": "BPQ",
+          "arr": "08:00",
+          "dep": "08:05",
+          "halt": 5,
+          "day": 2,
+          "km": 1294
+        },
+        {
+          "code": "KZJ",
+          "arr": "11:03",
+          "dep": "11:05",
+          "halt": 2,
+          "day": 2,
+          "km": 1528
+        },
+        {
+          "code": "SC",
+          "arr": "13:40",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1660
+        }
+      ]
+    },
+    {
+      "number": "12286",
+      "name": "Hazrat Nizamuddin – Secunderabad Duronto Express",
+      "category": "Duronto Express",
+      "catKey": "duronto",
+      "origin": "NZM",
+      "destination": "SC",
+      "corridorId": "ndls_ngp_mas_gt",
+      "days": [
+        "Mon",
+        "Fri"
+      ],
+      "formation": "duronto",
+      "loco": "wap7",
+      "livery": "lko",
+      "vmax": 130,
+      "distanceKm": 1660,
+      "source": "https://www.confirmtkt.com/train-schedule/12286",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NZM",
+          "arr": null,
+          "dep": "15:55",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "VGLJ",
+          "arr": "20:45",
+          "dep": "20:50",
+          "halt": 5,
+          "day": 1,
+          "km": 403
+        },
+        {
+          "code": "RKMP",
+          "arr": "00:12",
+          "dep": "00:20",
+          "halt": 8,
+          "day": 2,
+          "km": 700
+        },
+        {
+          "code": "NGP",
+          "arr": "05:35",
+          "dep": "05:40",
+          "halt": 5,
+          "day": 2,
+          "km": 1083
+        },
+        {
+          "code": "BPQ",
+          "arr": "08:30",
+          "dep": "08:35",
+          "halt": 5,
+          "day": 2,
+          "km": 1294
+        },
+        {
+          "code": "SC",
+          "arr": "14:35",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1660
+        }
+      ]
+    },
+    {
+      "number": "22692",
+      "name": "Hazrat Nizamuddin – KSR Bengaluru Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NZM",
+      "destination": "SBC",
+      "corridorId": "ndls_ngp_mas_gt",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7",
+      "livery": "lko",
+      "vmax": 130,
+      "distanceKm": 2365,
+      "source": "https://www.confirmtkt.com/train-schedule/22692",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NZM",
+          "arr": null,
+          "dep": "19:50",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "AGC",
+          "arr": "21:45",
+          "dep": "21:47",
+          "halt": 2,
+          "day": 1,
+          "km": 188
+        },
+        {
+          "code": "GWL",
+          "arr": "23:08",
+          "dep": "23:10",
+          "halt": 2,
+          "day": 1,
+          "km": 306
+        },
+        {
+          "code": "VGLJ",
+          "arr": "00:25",
+          "dep": "00:30",
+          "halt": 5,
+          "day": 2,
+          "km": 403
+        },
+        {
+          "code": "BPL",
+          "arr": "03:45",
+          "dep": "03:55",
+          "halt": 10,
+          "day": 2,
+          "km": 694
+        },
+        {
+          "code": "ET",
+          "arr": "05:23",
+          "dep": "05:25",
+          "halt": 2,
+          "day": 2,
+          "km": 786
+        },
+        {
+          "code": "NGP",
+          "arr": "09:25",
+          "dep": "09:30",
+          "halt": 5,
+          "day": 2,
+          "km": 1083
+        },
+        {
+          "code": "BPQ",
+          "arr": "12:15",
+          "dep": "12:20",
+          "halt": 5,
+          "day": 2,
+          "km": 1294
+        },
+        {
+          "code": "KZJ",
+          "arr": "15:08",
+          "dep": "15:10",
+          "halt": 2,
+          "day": 2,
+          "km": 1528
+        },
+        {
+          "code": "SC",
+          "arr": "17:15",
+          "dep": "17:25",
+          "halt": 10,
+          "day": 2,
+          "km": 1660
+        },
+        {
+          "code": "SEM",
+          "arr": "19:29",
+          "dep": "19:30",
+          "halt": 1,
+          "day": 2,
+          "km": 1806
+        },
+        {
+          "code": "YG",
+          "arr": "20:43",
+          "dep": "20:45",
+          "halt": 2,
+          "day": 2,
+          "km": 1882
+        },
+        {
+          "code": "RC",
+          "arr": "21:38",
+          "dep": "21:40",
+          "halt": 2,
+          "day": 2,
+          "km": 1951
+        },
+        {
+          "code": "GTL",
+          "arr": "23:35",
+          "dep": "23:40",
+          "halt": 5,
+          "day": 2,
+          "km": 2072
+        },
+        {
+          "code": "SSPN",
+          "arr": "01:58",
+          "dep": "02:00",
+          "halt": 2,
+          "day": 3,
+          "km": 2206
+        },
+        {
+          "code": "SBC",
+          "arr": "05:20",
+          "dep": null,
+          "halt": 0,
+          "day": 3,
+          "km": 2365
+        }
+      ]
+    },
+    {
+      "number": "20806",
+      "name": "New Delhi – Visakhapatnam AP Express",
+      "category": "Superfast Express",
+      "catKey": "superfast",
+      "origin": "NDLS",
+      "destination": "VSKP",
+      "corridorId": "east_coast_jharkhand",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wap7",
+      "livery": "rpm",
+      "vmax": 130,
+      "distanceKm": 2101,
+      "source": "https://www.confirmtkt.com/train-schedule/20806",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "20:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "AGC",
+          "arr": "21:58",
+          "dep": "22:00",
+          "halt": 2,
+          "day": 1,
+          "km": 195
+        },
+        {
+          "code": "GWL",
+          "arr": "23:43",
+          "dep": "23:45",
+          "halt": 2,
+          "day": 1,
+          "km": 313
+        },
+        {
+          "code": "VGLJ",
+          "arr": "01:10",
+          "dep": "01:15",
+          "halt": 5,
+          "day": 2,
+          "km": 410
+        },
+        {
+          "code": "BPL",
+          "arr": "04:35",
+          "dep": "04:45",
+          "halt": 10,
+          "day": 2,
+          "km": 701
+        },
+        {
+          "code": "NGP",
+          "arr": "10:25",
+          "dep": "10:30",
+          "halt": 5,
+          "day": 2,
+          "km": 1090
+        },
+        {
+          "code": "CD",
+          "arr": "13:00",
+          "dep": "13:02",
+          "halt": 2,
+          "day": 2,
+          "km": 1287
+        },
+        {
+          "code": "BPQ",
+          "arr": "14:00",
+          "dep": "14:05",
+          "halt": 5,
+          "day": 2,
+          "km": 1301
+        },
+        {
+          "code": "SKZR",
+          "arr": "14:59",
+          "dep": "15:00",
+          "halt": 1,
+          "day": 2,
+          "km": 1371
+        },
+        {
+          "code": "RDM",
+          "arr": "15:49",
+          "dep": "15:50",
+          "halt": 1,
+          "day": 2,
+          "km": 1443
+        },
+        {
+          "code": "PDPL",
+          "arr": "16:09",
+          "dep": "16:10",
+          "halt": 1,
+          "day": 2,
+          "km": 1460
+        },
+        {
+          "code": "WL",
+          "arr": "17:28",
+          "dep": "17:30",
+          "halt": 2,
+          "day": 2,
+          "km": 1544
+        },
+        {
+          "code": "KMT",
+          "arr": "18:59",
+          "dep": "19:00",
+          "halt": 1,
+          "day": 2,
+          "km": 1651
+        },
+        {
+          "code": "BZA",
+          "arr": "21:25",
+          "dep": "21:40",
+          "halt": 15,
+          "day": 2,
+          "km": 1751
+        },
+        {
+          "code": "EE",
+          "arr": "22:28",
+          "dep": "22:30",
+          "halt": 2,
+          "day": 2,
+          "km": 1810
+        },
+        {
+          "code": "TDD",
+          "arr": "23:08",
+          "dep": "23:10",
+          "halt": 2,
+          "day": 2,
+          "km": 1858
+        },
+        {
+          "code": "RJY",
+          "arr": "00:03",
+          "dep": "00:05",
+          "halt": 2,
+          "day": 3,
+          "km": 1900
+        },
+        {
+          "code": "SLO",
+          "arr": "00:48",
+          "dep": "00:50",
+          "halt": 2,
+          "day": 3,
+          "km": 1950
+        },
+        {
+          "code": "AKP",
+          "arr": "02:28",
+          "dep": "02:30",
+          "halt": 2,
+          "day": 3,
+          "km": 2068
+        },
+        {
+          "code": "DVD",
+          "arr": "03:23",
+          "dep": "03:25",
+          "halt": 2,
+          "day": 3,
+          "km": 2083
+        },
+        {
+          "code": "VSKP",
+          "arr": "04:20",
+          "dep": null,
+          "halt": 0,
+          "day": 3,
+          "km": 2101
+        }
+      ]
+    },
+    {
+      "number": "22824",
+      "name": "New Delhi – Bhubaneswar Tejas Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NDLS",
+      "destination": "BBS",
+      "corridorId": "east_coast_jharkhand",
+      "days": [
+        "Tue",
+        "Wed",
+        "Thu",
+        "Sat"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "hwh",
+      "vmax": 130,
+      "distanceKm": 1801,
+      "source": "https://www.confirmtkt.com/train-schedule/22824",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "17:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "CNB",
+          "arr": "21:40",
+          "dep": "21:45",
+          "halt": 5,
+          "day": 1,
+          "km": 441
+        },
+        {
+          "code": "PRYJ",
+          "arr": "23:51",
+          "dep": "23:53",
+          "halt": 2,
+          "day": 1,
+          "km": 636
+        },
+        {
+          "code": "DDU",
+          "arr": "01:43",
+          "dep": "01:50",
+          "halt": 7,
+          "day": 2,
+          "km": 788
+        },
+        {
+          "code": "GAYA",
+          "arr": "04:10",
+          "dep": "04:13",
+          "halt": 3,
+          "day": 2,
+          "km": 991
+        },
+        {
+          "code": "KQR",
+          "arr": "05:18",
+          "dep": "05:20",
+          "halt": 2,
+          "day": 2,
+          "km": 1067
+        },
+        {
+          "code": "GMO",
+          "arr": "06:25",
+          "dep": "06:30",
+          "halt": 5,
+          "day": 2,
+          "km": 1161
+        },
+        {
+          "code": "BKSC",
+          "arr": "07:25",
+          "dep": "07:30",
+          "halt": 5,
+          "day": 2,
+          "km": 1193
+        },
+        {
+          "code": "MURI",
+          "arr": "08:18",
+          "dep": "08:20",
+          "halt": 2,
+          "day": 2,
+          "km": 1245
+        },
+        {
+          "code": "TATA",
+          "arr": "10:35",
+          "dep": "10:40",
+          "halt": 5,
+          "day": 2,
+          "km": 1349
+        },
+        {
+          "code": "HIJ",
+          "arr": "12:40",
+          "dep": "12:50",
+          "halt": 10,
+          "day": 2,
+          "km": 1484
+        },
+        {
+          "code": "BLS",
+          "arr": "14:08",
+          "dep": "14:10",
+          "halt": 2,
+          "day": 2,
+          "km": 1596
+        },
+        {
+          "code": "BHC",
+          "arr": "15:05",
+          "dep": "15:07",
+          "halt": 2,
+          "day": 2,
+          "km": 1658
+        },
+        {
+          "code": "CTC",
+          "arr": "16:33",
+          "dep": "16:35",
+          "halt": 2,
+          "day": 2,
+          "km": 1773
+        },
+        {
+          "code": "BBS",
+          "arr": "17:30",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1801
+        }
+      ]
+    },
+    {
+      "number": "20840",
+      "name": "New Delhi – Ranchi Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NDLS",
+      "destination": "RNC",
+      "corridorId": "east_coast_jharkhand",
+      "days": [
+        "Mon",
+        "Fri"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7",
+      "livery": "hwh",
+      "vmax": 130,
+      "distanceKm": 1307,
+      "source": "https://www.confirmtkt.com/train-schedule/20840",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "16:10",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "CNB",
+          "arr": "20:50",
+          "dep": "20:55",
+          "halt": 5,
+          "day": 1,
+          "km": 441
+        },
+        {
+          "code": "DDU",
+          "arr": "01:03",
+          "dep": "01:10",
+          "halt": 7,
+          "day": 2,
+          "km": 788
+        },
+        {
+          "code": "DOS",
+          "arr": "02:24",
+          "dep": "02:26",
+          "halt": 2,
+          "day": 2,
+          "km": 906
+        },
+        {
+          "code": "GAYA",
+          "arr": "03:27",
+          "dep": "03:30",
+          "halt": 3,
+          "day": 2,
+          "km": 991
+        },
+        {
+          "code": "KQR",
+          "arr": "04:40",
+          "dep": "04:42",
+          "halt": 2,
+          "day": 2,
+          "km": 1067
+        },
+        {
+          "code": "BKSC",
+          "arr": "06:25",
+          "dep": "06:30",
+          "halt": 5,
+          "day": 2,
+          "km": 1193
+        },
+        {
+          "code": "RNC",
+          "arr": "09:05",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1307
+        }
+      ]
+    },
+    {
+      "number": "22353",
+      "name": "Patna – SMVT Bengaluru Humsafar Express",
+      "category": "Humsafar Express",
+      "catKey": "humsafar",
+      "origin": "PNBE",
+      "destination": "SMVB",
+      "corridorId": "ndls_ngp_mas_gt",
+      "days": [
+        "Thu"
+      ],
+      "formation": "humsafar",
+      "loco": "wap7",
+      "livery": "hwh",
+      "vmax": 120,
+      "distanceKm": 2694,
+      "source": "https://www.confirmtkt.com/train-schedule/22353",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "PNBE",
+          "arr": null,
+          "dep": "20:20",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "ARA",
+          "arr": "21:03",
+          "dep": "21:05",
+          "halt": 2,
+          "day": 1,
+          "km": 50
+        },
+        {
+          "code": "BXR",
+          "arr": "21:46",
+          "dep": "21:48",
+          "halt": 2,
+          "day": 1,
+          "km": 118
+        },
+        {
+          "code": "DDU",
+          "arr": "23:43",
+          "dep": "23:50",
+          "halt": 7,
+          "day": 1,
+          "km": 212
+        },
+        {
+          "code": "PCOI",
+          "arr": "02:05",
+          "dep": "02:10",
+          "halt": 5,
+          "day": 2,
+          "km": 356
+        },
+        {
+          "code": "STA",
+          "arr": "04:50",
+          "dep": "04:55",
+          "halt": 5,
+          "day": 2,
+          "km": 525
+        },
+        {
+          "code": "KTE",
+          "arr": "06:10",
+          "dep": "06:15",
+          "halt": 5,
+          "day": 2,
+          "km": 623
+        },
+        {
+          "code": "JBP",
+          "arr": "07:50",
+          "dep": "08:00",
+          "halt": 10,
+          "day": 2,
+          "km": 714
+        },
+        {
+          "code": "PPI",
+          "arr": "10:03",
+          "dep": "10:05",
+          "halt": 2,
+          "day": 2,
+          "km": 892
+        },
+        {
+          "code": "ET",
+          "arr": "12:35",
+          "dep": "12:45",
+          "halt": 10,
+          "day": 2,
+          "km": 959
+        },
+        {
+          "code": "BZU",
+          "arr": "14:08",
+          "dep": "14:10",
+          "halt": 2,
+          "day": 2,
+          "km": 1066
+        },
+        {
+          "code": "NGP",
+          "arr": "17:15",
+          "dep": "17:20",
+          "halt": 5,
+          "day": 2,
+          "km": 1256
+        },
+        {
+          "code": "CD",
+          "arr": "19:43",
+          "dep": "19:45",
+          "halt": 2,
+          "day": 2,
+          "km": 1454
+        },
+        {
+          "code": "BPQ",
+          "arr": "21:05",
+          "dep": "21:10",
+          "halt": 5,
+          "day": 2,
+          "km": 1468
+        },
+        {
+          "code": "WL",
+          "arr": "00:08",
+          "dep": "00:10",
+          "halt": 2,
+          "day": 3,
+          "km": 1710
+        },
+        {
+          "code": "BZA",
+          "arr": "03:45",
+          "dep": "03:55",
+          "halt": 10,
+          "day": 3,
+          "km": 1917
+        },
+        {
+          "code": "GDR",
+          "arr": "08:03",
+          "dep": "08:05",
+          "halt": 2,
+          "day": 3,
+          "km": 2210
+        },
+        {
+          "code": "PER",
+          "arr": "10:15",
+          "dep": "10:20",
+          "halt": 5,
+          "day": 3,
+          "km": 2347
+        },
+        {
+          "code": "KPD",
+          "arr": "12:05",
+          "dep": "12:20",
+          "halt": 15,
+          "day": 3,
+          "km": 2471
+        },
+        {
+          "code": "JTJ",
+          "arr": "13:40",
+          "dep": "13:45",
+          "halt": 5,
+          "day": 3,
+          "km": 2555
+        },
+        {
+          "code": "KJM",
+          "arr": "15:49",
+          "dep": "15:50",
+          "halt": 1,
+          "day": 3,
+          "km": 2689
+        },
+        {
+          "code": "SMVB",
+          "arr": "16:35",
+          "dep": null,
+          "halt": 0,
+          "day": 3,
+          "km": 2694
+        }
+      ]
+    },
+    {
+      "number": "12236",
+      "name": "Anand Vihar – Madhupur Humsafar Express",
+      "category": "Humsafar Express",
+      "catKey": "humsafar",
+      "origin": "ANVT",
+      "destination": "MDP",
+      "corridorId": "ndls_pnbe_hwh_ml",
+      "days": [
+        "Thu"
+      ],
+      "formation": "humsafar",
+      "loco": "wap7",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 1237,
+      "source": "https://www.confirmtkt.com/train-schedule/12236",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "ANVT",
+          "arr": null,
+          "dep": "17:20",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "CNB",
+          "arr": "22:12",
+          "dep": "22:17",
+          "halt": 5,
+          "day": 1,
+          "km": 428
+        },
+        {
+          "code": "PRYJ",
+          "arr": "00:23",
+          "dep": "00:25",
+          "halt": 2,
+          "day": 2,
+          "km": 623
+        },
+        {
+          "code": "DDU",
+          "arr": "02:33",
+          "dep": "02:40",
+          "halt": 7,
+          "day": 2,
+          "km": 775
+        },
+        {
+          "code": "BXR",
+          "arr": "03:40",
+          "dep": "03:42",
+          "halt": 2,
+          "day": 2,
+          "km": 870
+        },
+        {
+          "code": "ARA",
+          "arr": "04:25",
+          "dep": "04:27",
+          "halt": 2,
+          "day": 2,
+          "km": 938
+        },
+        {
+          "code": "PNBE",
+          "arr": "05:13",
+          "dep": "05:20",
+          "halt": 7,
+          "day": 2,
+          "km": 987
+        },
+        {
+          "code": "MKA",
+          "arr": "06:21",
+          "dep": "06:23",
+          "halt": 2,
+          "day": 2,
+          "km": 1076
+        },
+        {
+          "code": "KIUL",
+          "arr": "06:50",
+          "dep": "06:52",
+          "halt": 2,
+          "day": 2,
+          "km": 1110
+        },
+        {
+          "code": "JAJ",
+          "arr": "08:50",
+          "dep": "08:55",
+          "halt": 5,
+          "day": 2,
+          "km": 1164
+        },
+        {
+          "code": "JSME",
+          "arr": "09:25",
+          "dep": "09:27",
+          "halt": 2,
+          "day": 2,
+          "km": 1208
+        },
+        {
+          "code": "MDP",
+          "arr": "10:20",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1237
+        }
+      ]
+    },
+    {
+      "number": "12004",
+      "name": "New Delhi – Lucknow Swarna Shatabdi Express",
+      "category": "Shatabdi Express",
+      "catKey": "shatabdi",
+      "origin": "NDLS",
+      "destination": "LJN",
+      "corridorId": "hwh_pnbe_via_lko",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "shatabdi",
+      "loco": "wap5",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 512,
+      "source": "https://www.confirmtkt.com/train-schedule/12004",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "06:10",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "GZB",
+          "arr": "06:40",
+          "dep": "06:42",
+          "halt": 2,
+          "day": 1,
+          "km": 24
+        },
+        {
+          "code": "ALJN",
+          "arr": "07:47",
+          "dep": "07:49",
+          "halt": 2,
+          "day": 1,
+          "km": 129
+        },
+        {
+          "code": "TDL",
+          "arr": "08:45",
+          "dep": "08:47",
+          "halt": 2,
+          "day": 1,
+          "km": 207
+        },
+        {
+          "code": "ETW",
+          "arr": "09:40",
+          "dep": "09:42",
+          "halt": 2,
+          "day": 1,
+          "km": 299
+        },
+        {
+          "code": "PHD",
+          "arr": "10:14",
+          "dep": "10:15",
+          "halt": 1,
+          "day": 1,
+          "km": 355
+        },
+        {
+          "code": "CNB",
+          "arr": "11:23",
+          "dep": "11:28",
+          "halt": 5,
+          "day": 1,
+          "km": 439
+        },
+        {
+          "code": "ON",
+          "arr": "11:54",
+          "dep": "11:56",
+          "halt": 2,
+          "day": 1,
+          "km": 456
+        },
+        {
+          "code": "LJN",
+          "arr": "13:00",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 512
+        }
+      ]
+    },
+    {
+      "number": "22426",
+      "name": "Anand Vihar – Ayodhya Cantt Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "ANVT",
+      "destination": "AYC",
+      "corridorId": "hwh_pnbe_via_lko",
+      "days": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "saffron",
+      "vmax": 130,
+      "distanceKm": 629,
+      "source": "https://www.confirmtkt.com/train-schedule/22426",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "ANVT",
+          "arr": null,
+          "dep": "06:10",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KRJ",
+          "arr": "07:10",
+          "dep": "07:12",
+          "halt": 2,
+          "day": 1,
+          "km": 76
+        },
+        {
+          "code": "ALJN",
+          "arr": "07:36",
+          "dep": "07:38",
+          "halt": 2,
+          "day": 1,
+          "km": 119
+        },
+        {
+          "code": "CNB",
+          "arr": "11:00",
+          "dep": "11:05",
+          "halt": 5,
+          "day": 1,
+          "km": 428
+        },
+        {
+          "code": "LKO",
+          "arr": "12:35",
+          "dep": "12:40",
+          "halt": 5,
+          "day": 1,
+          "km": 502
+        },
+        {
+          "code": "AYC",
+          "arr": "14:30",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 629
+        }
+      ]
+    },
+    {
+      "number": "12005",
+      "name": "New Delhi – Kalka Shatabdi Express",
+      "category": "Shatabdi Express",
+      "catKey": "shatabdi",
+      "origin": "NDLS",
+      "destination": "KLK",
+      "corridorId": "punjab_kalka_branches",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "shatabdi",
+      "loco": "wap5",
+      "livery": "std",
+      "vmax": 130,
+      "distanceKm": 303,
+      "source": "https://www.confirmtkt.com/train-schedule/12005",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "17:15",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "PNP",
+          "arr": "18:18",
+          "dep": "18:20",
+          "halt": 2,
+          "day": 1,
+          "km": 90
+        },
+        {
+          "code": "KKDE",
+          "arr": "19:00",
+          "dep": "19:02",
+          "halt": 2,
+          "day": 1,
+          "km": 157
+        },
+        {
+          "code": "UMB",
+          "arr": "19:50",
+          "dep": "19:53",
+          "halt": 3,
+          "day": 1,
+          "km": 199
+        },
+        {
+          "code": "CDG",
+          "arr": "20:30",
+          "dep": "20:38",
+          "halt": 8,
+          "day": 1,
+          "km": 266
+        },
+        {
+          "code": "KLK",
+          "arr": "21:15",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 303
+        }
+      ]
+    },
+    {
+      "number": "12013",
+      "name": "New Delhi – Amritsar Shatabdi Express",
+      "category": "Shatabdi Express",
+      "catKey": "shatabdi",
+      "origin": "NDLS",
+      "destination": "ASR",
+      "corridorId": "punjab_kalka_branches",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "shatabdi",
+      "loco": "wap5",
+      "livery": "gzbp5",
+      "vmax": 130,
+      "distanceKm": 448,
+      "source": "https://www.confirmtkt.com/train-schedule/12013",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "16:30",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "UMB",
+          "arr": "18:51",
+          "dep": "18:53",
+          "halt": 2,
+          "day": 1,
+          "km": 199
+        },
+        {
+          "code": "SIR",
+          "arr": "19:26",
+          "dep": "19:27",
+          "halt": 1,
+          "day": 1,
+          "km": 252
+        },
+        {
+          "code": "LDH",
+          "arr": "20:16",
+          "dep": "20:19",
+          "halt": 3,
+          "day": 1,
+          "km": 312
+        },
+        {
+          "code": "PGW",
+          "arr": "20:48",
+          "dep": "20:50",
+          "halt": 2,
+          "day": 1,
+          "km": 348
+        },
+        {
+          "code": "JUC",
+          "arr": "21:26",
+          "dep": "21:28",
+          "halt": 2,
+          "day": 1,
+          "km": 369
+        },
+        {
+          "code": "BEAS",
+          "arr": "21:58",
+          "dep": "22:00",
+          "halt": 2,
+          "day": 1,
+          "km": 406
+        },
+        {
+          "code": "ASR",
+          "arr": "23:05",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 448
+        }
+      ]
+    },
+    {
+      "number": "12007",
+      "name": "MGR Chennai Central – Mysuru Shatabdi Express",
+      "category": "Shatabdi Express",
+      "catKey": "shatabdi",
+      "origin": "MAS",
+      "destination": "MYS",
+      "corridorId": "south_peninsular",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "shatabdi",
+      "loco": "wap5",
+      "livery": "std",
+      "vmax": 130,
+      "distanceKm": 500,
+      "source": "https://www.confirmtkt.com/train-schedule/12007",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MAS",
+          "arr": null,
+          "dep": "06:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KPD",
+          "arr": "07:28",
+          "dep": "07:30",
+          "halt": 2,
+          "day": 1,
+          "km": 130
+        },
+        {
+          "code": "SBC",
+          "arr": "10:30",
+          "dep": "10:35",
+          "halt": 5,
+          "day": 1,
+          "km": 362
+        },
+        {
+          "code": "MYS",
+          "arr": "13:00",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 500
+        }
+      ]
+    },
+    {
+      "number": "20607",
+      "name": "MGR Chennai Central – Mysuru Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "MAS",
+      "destination": "MYS",
+      "corridorId": "south_peninsular",
+      "days": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "blue",
+      "vmax": 130,
+      "distanceKm": 500,
+      "source": "https://www.confirmtkt.com/train-schedule/20607",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MAS",
+          "arr": null,
+          "dep": "05:50",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KPD",
+          "arr": "07:13",
+          "dep": "07:15",
+          "halt": 2,
+          "day": 1,
+          "km": 130
+        },
+        {
+          "code": "SBC",
+          "arr": "10:00",
+          "dep": "10:05",
+          "halt": 5,
+          "day": 1,
+          "km": 362
+        },
+        {
+          "code": "MYS",
+          "arr": "12:20",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 500
+        }
+      ]
+    },
+    {
+      "number": "20665",
+      "name": "Chennai Egmore – Tirunelveli Vande Bharat Express (via Madurai)",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "MS",
+      "destination": "TEN",
+      "corridorId": "south_peninsular",
+      "days": [
+        "Mon",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "blue",
+      "vmax": 110,
+      "distanceKm": 653,
+      "source": "https://www.confirmtkt.com/train-schedule/20665",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MS",
+          "arr": null,
+          "dep": "15:10",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "TBM",
+          "arr": "15:30",
+          "dep": "15:32",
+          "halt": 2,
+          "day": 1,
+          "km": 25
+        },
+        {
+          "code": "VM",
+          "arr": "17:00",
+          "dep": "17:02",
+          "halt": 2,
+          "day": 1,
+          "km": 159
+        },
+        {
+          "code": "VRI",
+          "arr": "17:32",
+          "dep": "17:34",
+          "halt": 2,
+          "day": 1,
+          "km": 213
+        },
+        {
+          "code": "TPJ",
+          "arr": "19:00",
+          "dep": "19:05",
+          "halt": 5,
+          "day": 1,
+          "km": 336
+        },
+        {
+          "code": "DG",
+          "arr": "19:58",
+          "dep": "20:00",
+          "halt": 2,
+          "day": 1,
+          "km": 431
+        },
+        {
+          "code": "MDU",
+          "arr": "20:45",
+          "dep": "20:50",
+          "halt": 5,
+          "day": 1,
+          "km": 497
+        },
+        {
+          "code": "VPT",
+          "arr": "21:20",
+          "dep": "21:22",
+          "halt": 2,
+          "day": 1,
+          "km": 540
+        },
+        {
+          "code": "CVP",
+          "arr": "21:48",
+          "dep": "21:50",
+          "halt": 2,
+          "day": 1,
+          "km": 588
+        },
+        {
+          "code": "TEN",
+          "arr": "23:00",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 653
+        }
+      ]
+    },
+    {
+      "number": "20631",
+      "name": "Mangaluru Central – Thiruvananthapuram Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "MAQ",
+      "destination": "TVC",
+      "corridorId": "south_peninsular",
+      "days": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "saffron",
+      "vmax": 110,
+      "distanceKm": 619,
+      "source": "https://www.confirmtkt.com/train-schedule/20631",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "MAQ",
+          "arr": null,
+          "dep": "06:25",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KGQ",
+          "arr": "06:58",
+          "dep": "07:00",
+          "halt": 2,
+          "day": 1,
+          "km": 46
+        },
+        {
+          "code": "CAN",
+          "arr": "07:55",
+          "dep": "07:57",
+          "halt": 2,
+          "day": 1,
+          "km": 132
+        },
+        {
+          "code": "CLT",
+          "arr": "08:57",
+          "dep": "08:59",
+          "halt": 2,
+          "day": 1,
+          "km": 221
+        },
+        {
+          "code": "TIR",
+          "arr": "09:22",
+          "dep": "09:24",
+          "halt": 2,
+          "day": 1,
+          "km": 262
+        },
+        {
+          "code": "SRR",
+          "arr": "09:58",
+          "dep": "10:00",
+          "halt": 2,
+          "day": 1,
+          "km": 307
+        },
+        {
+          "code": "TCR",
+          "arr": "10:33",
+          "dep": "10:35",
+          "halt": 2,
+          "day": 1,
+          "km": 340
+        },
+        {
+          "code": "ERS",
+          "arr": "11:40",
+          "dep": "11:43",
+          "halt": 3,
+          "day": 1,
+          "km": 414
+        },
+        {
+          "code": "ALLP",
+          "arr": "12:33",
+          "dep": "12:35",
+          "halt": 2,
+          "day": 1,
+          "km": 471
+        },
+        {
+          "code": "QLN",
+          "arr": "13:38",
+          "dep": "13:40",
+          "halt": 2,
+          "day": 1,
+          "km": 555
+        },
+        {
+          "code": "TVC",
+          "arr": "15:05",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 619
+        }
+      ]
+    },
+    {
+      "number": "12677",
+      "name": "KSR Bengaluru – Ernakulam Intercity Express",
+      "category": "Mail / Express",
+      "catKey": "express",
+      "origin": "SBC",
+      "destination": "ERS",
+      "corridorId": "south_peninsular",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wap7",
+      "livery": "rpm",
+      "vmax": 110,
+      "distanceKm": 583,
+      "source": "https://www.confirmtkt.com/train-schedule/12677",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "SBC",
+          "arr": null,
+          "dep": "06:10",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BNC",
+          "arr": "06:21",
+          "dep": "06:22",
+          "halt": 1,
+          "day": 1,
+          "km": 4
+        },
+        {
+          "code": "CRLM",
+          "arr": "06:41",
+          "dep": "06:42",
+          "halt": 1,
+          "day": 1,
+          "km": 24
+        },
+        {
+          "code": "HSRA",
+          "arr": "07:11",
+          "dep": "07:12",
+          "halt": 1,
+          "day": 1,
+          "km": 59
+        },
+        {
+          "code": "DPJ",
+          "arr": "08:40",
+          "dep": "08:42",
+          "halt": 2,
+          "day": 1,
+          "km": 152
+        },
+        {
+          "code": "SA",
+          "arr": "10:02",
+          "dep": "10:05",
+          "halt": 3,
+          "day": 1,
+          "km": 218
+        },
+        {
+          "code": "SGE",
+          "arr": "10:39",
+          "dep": "10:40",
+          "halt": 1,
+          "day": 1,
+          "km": 256
+        },
+        {
+          "code": "ED",
+          "arr": "11:05",
+          "dep": "11:15",
+          "halt": 10,
+          "day": 1,
+          "km": 277
+        },
+        {
+          "code": "TUP",
+          "arr": "11:58",
+          "dep": "12:00",
+          "halt": 2,
+          "day": 1,
+          "km": 328
+        },
+        {
+          "code": "CBE",
+          "arr": "12:57",
+          "dep": "13:00",
+          "halt": 3,
+          "day": 1,
+          "km": 378
+        },
+        {
+          "code": "PGT",
+          "arr": "14:02",
+          "dep": "14:05",
+          "halt": 3,
+          "day": 1,
+          "km": 434
+        },
+        {
+          "code": "OTP",
+          "arr": "14:30",
+          "dep": "14:31",
+          "halt": 1,
+          "day": 1,
+          "km": 465
+        },
+        {
+          "code": "TCR",
+          "arr": "15:27",
+          "dep": "15:30",
+          "halt": 3,
+          "day": 1,
+          "km": 509
+        },
+        {
+          "code": "AWY",
+          "arr": "16:13",
+          "dep": "16:15",
+          "halt": 2,
+          "day": 1,
+          "km": 564
+        },
+        {
+          "code": "ERS",
+          "arr": "17:10",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 583
+        }
+      ]
+    },
+    {
+      "number": "22119",
+      "name": "Mumbai CSMT – Madgaon (Karmali) Tejas Express",
+      "category": "Tejas Express",
+      "catKey": "tejas",
+      "origin": "CSMT",
+      "destination": "MAO",
+      "corridorId": "csmt_pune_konkan",
+      "days": [
+        "Tue",
+        "Wed",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "tejas",
+      "loco": "wap5",
+      "livery": "std",
+      "vmax": 120,
+      "distanceKm": 765,
+      "source": "https://www.confirmtkt.com/train-schedule/22119",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "CSMT",
+          "arr": null,
+          "dep": "05:50",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "DR",
+          "arr": "06:00",
+          "dep": "06:02",
+          "halt": 2,
+          "day": 1,
+          "km": 9
+        },
+        {
+          "code": "TNA",
+          "arr": "06:23",
+          "dep": "06:25",
+          "halt": 2,
+          "day": 1,
+          "km": 34
+        },
+        {
+          "code": "PNVL",
+          "arr": "06:48",
+          "dep": "06:50",
+          "halt": 2,
+          "day": 1,
+          "km": 69
+        },
+        {
+          "code": "CHI",
+          "arr": "09:30",
+          "dep": "09:32",
+          "halt": 2,
+          "day": 1,
+          "km": 325
+        },
+        {
+          "code": "RN",
+          "arr": "11:10",
+          "dep": "11:15",
+          "halt": 5,
+          "day": 1,
+          "km": 431
+        },
+        {
+          "code": "KUDL",
+          "arr": "13:10",
+          "dep": "13:12",
+          "halt": 2,
+          "day": 1,
+          "km": 626
+        },
+        {
+          "code": "KRMI",
+          "arr": "14:10",
+          "dep": "14:12",
+          "halt": 2,
+          "day": 1,
+          "km": 725
+        },
+        {
+          "code": "MAO",
+          "arr": "15:00",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 765
+        }
+      ]
+    },
+    {
+      "number": "12124",
+      "name": "Pune – Mumbai CSMT Deccan Queen Superfast Express",
+      "category": "Superfast Express",
+      "catKey": "superfast",
+      "origin": "PUNE",
+      "destination": "CSMT",
+      "corridorId": "csmt_pune_konkan",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "shatabdi",
+      "loco": "wap7",
+      "livery": "gzb",
+      "vmax": 105,
+      "distanceKm": 192,
+      "source": "https://www.confirmtkt.com/train-schedule/12124",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "PUNE",
+          "arr": null,
+          "dep": "07:15",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "LNL",
+          "arr": "08:06",
+          "dep": "08:07",
+          "halt": 1,
+          "day": 1,
+          "km": 64
+        },
+        {
+          "code": "DR",
+          "arr": "10:03",
+          "dep": "10:05",
+          "halt": 2,
+          "day": 1,
+          "km": 183
+        },
+        {
+          "code": "CSMT",
+          "arr": "10:25",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 192
+        }
+      ]
+    },
+    {
+      "number": "63234",
+      "name": "Pt. DDU – Patna MEMU Passenger",
+      "category": "MEMU",
+      "catKey": "memu",
+      "origin": "DDU",
+      "destination": "PNBE",
+      "corridorId": "ndls_pnbe_hwh_ml",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "memu",
+      "loco": "memu",
+      "livery": "nr",
+      "vmax": 100,
+      "distanceKm": 211,
+      "source": "https://www.confirmtkt.com/train-schedule/63234",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "DDU",
+          "arr": null,
+          "dep": "08:45",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KCA",
+          "arr": "09:05",
+          "dep": "09:06",
+          "halt": 1,
+          "day": 1,
+          "km": 10
+        },
+        {
+          "code": "SLD",
+          "arr": "09:12",
+          "dep": "09:13",
+          "halt": 1,
+          "day": 1,
+          "km": 18
+        },
+        {
+          "code": "TLAM",
+          "arr": "09:19",
+          "dep": "09:20",
+          "halt": 1,
+          "day": 1,
+          "km": 24
+        },
+        {
+          "code": "DHA",
+          "arr": "09:27",
+          "dep": "09:28",
+          "halt": 1,
+          "day": 1,
+          "km": 31
+        },
+        {
+          "code": "BHCL",
+          "arr": "09:35",
+          "dep": "09:36",
+          "halt": 1,
+          "day": 1,
+          "km": 39
+        },
+        {
+          "code": "ZNA",
+          "arr": "09:46",
+          "dep": "09:48",
+          "halt": 2,
+          "day": 1,
+          "km": 44
+        },
+        {
+          "code": "DRV",
+          "arr": "09:54",
+          "dep": "09:55",
+          "halt": 1,
+          "day": 1,
+          "km": 50
+        },
+        {
+          "code": "DLN",
+          "arr": "10:02",
+          "dep": "10:04",
+          "halt": 2,
+          "day": 1,
+          "km": 57
+        },
+        {
+          "code": "USK",
+          "arr": "10:08",
+          "dep": "10:09",
+          "halt": 1,
+          "day": 1,
+          "km": 62
+        },
+        {
+          "code": "BWH",
+          "arr": "10:13",
+          "dep": "10:14",
+          "halt": 1,
+          "day": 1,
+          "km": 65
+        },
+        {
+          "code": "KKRH",
+          "arr": "10:18",
+          "dep": "10:19",
+          "halt": 1,
+          "day": 1,
+          "km": 69
+        },
+        {
+          "code": "GMR",
+          "arr": "10:23",
+          "dep": "10:24",
+          "halt": 1,
+          "day": 1,
+          "km": 73
+        },
+        {
+          "code": "BQW",
+          "arr": "10:29",
+          "dep": "10:30",
+          "halt": 1,
+          "day": 1,
+          "km": 77
+        },
+        {
+          "code": "CSA",
+          "arr": "10:34",
+          "dep": "10:35",
+          "halt": 1,
+          "day": 1,
+          "km": 83
+        },
+        {
+          "code": "PWXP",
+          "arr": "10:41",
+          "dep": "10:42",
+          "halt": 1,
+          "day": 1,
+          "km": 88
+        },
+        {
+          "code": "BXR",
+          "arr": "11:50",
+          "dep": "11:55",
+          "halt": 5,
+          "day": 1,
+          "km": 93
+        },
+        {
+          "code": "NDON",
+          "arr": "12:02",
+          "dep": "12:03",
+          "halt": 1,
+          "day": 1,
+          "km": 97
+        },
+        {
+          "code": "BUE",
+          "arr": "12:07",
+          "dep": "12:08",
+          "halt": 1,
+          "day": 1,
+          "km": 103
+        },
+        {
+          "code": "DURE",
+          "arr": "12:15",
+          "dep": "12:17",
+          "halt": 2,
+          "day": 1,
+          "km": 110
+        },
+        {
+          "code": "VVG",
+          "arr": "12:22",
+          "dep": "12:23",
+          "halt": 1,
+          "day": 1,
+          "km": 113
+        },
+        {
+          "code": "TWG",
+          "arr": "12:28",
+          "dep": "12:29",
+          "halt": 1,
+          "day": 1,
+          "km": 117
+        },
+        {
+          "code": "RPR",
+          "arr": "12:48",
+          "dep": "12:50",
+          "halt": 2,
+          "day": 1,
+          "km": 126
+        },
+        {
+          "code": "SKRI",
+          "arr": "12:55",
+          "dep": "12:56",
+          "halt": 1,
+          "day": 1,
+          "km": 130
+        },
+        {
+          "code": "BYN",
+          "arr": "13:00",
+          "dep": "13:01",
+          "halt": 1,
+          "day": 1,
+          "km": 135
+        },
+        {
+          "code": "BEA",
+          "arr": "13:10",
+          "dep": "13:12",
+          "halt": 2,
+          "day": 1,
+          "km": 140
+        },
+        {
+          "code": "KYA",
+          "arr": "13:22",
+          "dep": "13:23",
+          "halt": 1,
+          "day": 1,
+          "km": 148
+        },
+        {
+          "code": "KRS",
+          "arr": "13:31",
+          "dep": "13:32",
+          "halt": 1,
+          "day": 1,
+          "km": 152
+        },
+        {
+          "code": "MTBH",
+          "arr": "13:36",
+          "dep": "13:37",
+          "halt": 1,
+          "day": 1,
+          "km": 156
+        },
+        {
+          "code": "ARA",
+          "arr": "13:58",
+          "dep": "14:00",
+          "halt": 2,
+          "day": 1,
+          "km": 162
+        },
+        {
+          "code": "KUA",
+          "arr": "14:10",
+          "dep": "14:11",
+          "halt": 1,
+          "day": 1,
+          "km": 172
+        },
+        {
+          "code": "KWR",
+          "arr": "14:16",
+          "dep": "14:17",
+          "halt": 1,
+          "day": 1,
+          "km": 175
+        },
+        {
+          "code": "BTA",
+          "arr": "14:28",
+          "dep": "14:30",
+          "halt": 2,
+          "day": 1,
+          "km": 184
+        },
+        {
+          "code": "SDE",
+          "arr": "14:37",
+          "dep": "14:38",
+          "halt": 1,
+          "day": 1,
+          "km": 188
+        },
+        {
+          "code": "NEO",
+          "arr": "14:46",
+          "dep": "14:47",
+          "halt": 1,
+          "day": 1,
+          "km": 195
+        },
+        {
+          "code": "DNR",
+          "arr": "15:15",
+          "dep": "15:20",
+          "halt": 5,
+          "day": 1,
+          "km": 201
+        },
+        {
+          "code": "PWS",
+          "arr": "15:27",
+          "dep": "15:28",
+          "halt": 1,
+          "day": 1,
+          "km": 205
+        },
+        {
+          "code": "SCY",
+          "arr": "15:33",
+          "dep": "15:34",
+          "halt": 1,
+          "day": 1,
+          "km": 209
+        },
+        {
+          "code": "PNBE",
+          "arr": "17:05",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 211
+        }
+      ]
+    },
+    {
+      "number": "52455",
+      "name": "Kalka – Shimla Himalayan Queen",
+      "category": "Passenger",
+      "catKey": "passenger",
+      "origin": "KLK",
+      "destination": "SML",
+      "corridorId": "kalka_shimla",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wdm3a",
+      "livery": "orange",
+      "vmax": 35,
+      "distanceKm": 96,
+      "source": "https://www.confirmtkt.com/train-schedule/52455",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "KLK",
+          "arr": null,
+          "dep": "11:55",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "DMP",
+          "arr": "13:24",
+          "dep": "13:26",
+          "halt": 2,
+          "day": 1,
+          "km": 33
+        },
+        {
+          "code": "BOF",
+          "arr": "13:55",
+          "dep": "14:00",
+          "halt": 5,
+          "day": 1,
+          "km": 43
+        },
+        {
+          "code": "SOL",
+          "arr": "14:11",
+          "dep": "14:13",
+          "halt": 2,
+          "day": 1,
+          "km": 47
+        },
+        {
+          "code": "KDZ",
+          "arr": "14:48",
+          "dep": "14:50",
+          "halt": 2,
+          "day": 1,
+          "km": 59
+        },
+        {
+          "code": "KEJ",
+          "arr": "15:31",
+          "dep": "15:32",
+          "halt": 1,
+          "day": 1,
+          "km": 73
+        },
+        {
+          "code": "TVI",
+          "arr": "16:07",
+          "dep": "16:08",
+          "halt": 1,
+          "day": 1,
+          "km": 85
+        },
+        {
+          "code": "SML",
+          "arr": "16:55",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 96
+        }
+      ]
+    },
+    {
+      "number": "WR-90001",
+      "name": "Mumbai Central – Vasai Road Fast Local (simulation)",
+      "category": "Suburban Local",
+      "catKey": "local",
+      "origin": "MMCT",
+      "destination": "BSR",
+      "corridorId": "mmct_adi_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "memu",
+      "loco": "memu",
+      "livery": "wr",
+      "vmax": 100,
+      "distanceKm": 52,
+      "source": "Western Railway Mumbai Suburban Timetable representative service",
+      "verifiedDate": "2026-12-10",
+      "confidence": "representative_suburban",
+      "stops": [
+        {
+          "code": "MMCT",
+          "arr": null,
+          "dep": "08:05",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "DDR",
+          "arr": "08:15",
+          "dep": "08:16",
+          "halt": 1,
+          "day": 1,
+          "km": 6
+        },
+        {
+          "code": "BVI",
+          "arr": "08:42",
+          "dep": "08:43",
+          "halt": 1,
+          "day": 1,
+          "km": 30
+        },
+        {
+          "code": "BSR",
+          "arr": "09:10",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 52
+        }
+      ]
+    },
+    {
+      "number": "DFCC-FR1",
+      "name": "Dhanbad – Ghaziabad Coal Freight (simulation)",
+      "category": "Freight",
+      "catKey": "superfreight",
+      "origin": "DHN",
+      "destination": "GZB",
+      "corridorId": "ndls_sdah_gc",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "superfreight",
+      "loco": "wag12b",
+      "livery": "sre",
+      "vmax": 75,
+      "distanceKm": 1169,
+      "source": "Freight operational pattern (unscheduled tonnage rake)",
+      "verifiedDate": "2026-12-10",
+      "confidence": "representative_freight",
+      "stops": [
+        {
+          "code": "DHN",
+          "arr": null,
+          "dep": "02:00",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "DDU",
+          "arr": "09:30",
+          "dep": "10:00",
+          "halt": 30,
+          "day": 1,
+          "km": 402
+        },
+        {
+          "code": "CNB",
+          "arr": "16:30",
+          "dep": "17:00",
+          "halt": 30,
+          "day": 1,
+          "km": 749
+        },
+        {
+          "code": "GZB",
+          "arr": "23:45",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 1169
+        }
+      ]
+    },
+    {
+      "number": "52456",
+      "name": "Shimla – Kalka Himalayan Queen",
+      "category": "Passenger",
+      "catKey": "passenger",
+      "origin": "SML",
+      "destination": "KLK",
+      "corridorId": "kalka_shimla",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wdm3a",
+      "livery": "orange",
+      "vmax": 35,
+      "distanceKm": 96,
+      "source": "https://www.confirmtkt.com/train-schedule/52456",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "SML",
+          "arr": null,
+          "dep": "18:40",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "TVI",
+          "arr": "19:10",
+          "dep": "19:11",
+          "halt": 1,
+          "day": 1,
+          "km": 11
+        },
+        {
+          "code": "KEJ",
+          "arr": "19:46",
+          "dep": "19:47",
+          "halt": 1,
+          "day": 1,
+          "km": 24
+        },
+        {
+          "code": "KDZ",
+          "arr": "20:26",
+          "dep": "20:28",
+          "halt": 2,
+          "day": 1,
+          "km": 38
+        },
+        {
+          "code": "SOL",
+          "arr": "21:04",
+          "dep": "21:05",
+          "halt": 1,
+          "day": 1,
+          "km": 50
+        },
+        {
+          "code": "BOF",
+          "arr": "21:19",
+          "dep": "21:24",
+          "halt": 5,
+          "day": 1,
+          "km": 54
+        },
+        {
+          "code": "DMP",
+          "arr": "21:48",
+          "dep": "21:50",
+          "halt": 2,
+          "day": 1,
+          "km": 63
+        },
+        {
+          "code": "KLK",
+          "arr": "23:35",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 96
+        }
+      ]
+    },
+    {
+      "number": "52457",
+      "name": "Kalka – Shimla Passenger",
+      "category": "Passenger",
+      "catKey": "passenger",
+      "origin": "KLK",
+      "destination": "SML",
+      "corridorId": "kalka_shimla",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wdm3a",
+      "livery": "orange",
+      "vmax": 35,
+      "distanceKm": 96,
+      "source": "https://www.confirmtkt.com/train-schedule/52457",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "KLK",
+          "arr": null,
+          "dep": "03:30",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "TSL",
+          "arr": "03:46",
+          "dep": "03:47",
+          "halt": 1,
+          "day": 1,
+          "km": 6
+        },
+        {
+          "code": "GMM",
+          "arr": "04:02",
+          "dep": "04:03",
+          "halt": 1,
+          "day": 1,
+          "km": 11
+        },
+        {
+          "code": "KOTI",
+          "arr": "04:20",
+          "dep": "04:21",
+          "halt": 1,
+          "day": 1,
+          "km": 17
+        },
+        {
+          "code": "SWO",
+          "arr": "04:49",
+          "dep": "04:50",
+          "halt": 1,
+          "day": 1,
+          "km": 27
+        },
+        {
+          "code": "DMP",
+          "arr": "05:09",
+          "dep": "05:10",
+          "halt": 1,
+          "day": 1,
+          "km": 33
+        },
+        {
+          "code": "KMTI",
+          "arr": "05:27",
+          "dep": "05:28",
+          "halt": 1,
+          "day": 1,
+          "km": 39
+        },
+        {
+          "code": "BOF",
+          "arr": "05:40",
+          "dep": "05:45",
+          "halt": 5,
+          "day": 1,
+          "km": 43
+        },
+        {
+          "code": "SOL",
+          "arr": "05:58",
+          "dep": "05:59",
+          "halt": 1,
+          "day": 1,
+          "km": 47
+        },
+        {
+          "code": "SLR",
+          "arr": "06:19",
+          "dep": "06:20",
+          "halt": 1,
+          "day": 1,
+          "km": 53
+        },
+        {
+          "code": "KDZ",
+          "arr": "06:38",
+          "dep": "06:42",
+          "halt": 4,
+          "day": 1,
+          "km": 59
+        },
+        {
+          "code": "KANO",
+          "arr": "07:01",
+          "dep": "07:02",
+          "halt": 1,
+          "day": 1,
+          "km": 65
+        },
+        {
+          "code": "KEJ",
+          "arr": "07:24",
+          "dep": "07:25",
+          "halt": 1,
+          "day": 1,
+          "km": 73
+        },
+        {
+          "code": "SGS",
+          "arr": "07:42",
+          "dep": "07:43",
+          "halt": 1,
+          "day": 1,
+          "km": 78
+        },
+        {
+          "code": "TVI",
+          "arr": "08:03",
+          "dep": "08:04",
+          "halt": 1,
+          "day": 1,
+          "km": 85
+        },
+        {
+          "code": "JTO",
+          "arr": "08:19",
+          "dep": "08:20",
+          "halt": 1,
+          "day": 1,
+          "km": 90
+        },
+        {
+          "code": "SHZ",
+          "arr": "08:32",
+          "dep": "08:33",
+          "halt": 1,
+          "day": 1,
+          "km": 93
+        },
+        {
+          "code": "SML",
+          "arr": "08:50",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 96
+        }
+      ]
+    },
+    {
+      "number": "52458",
+      "name": "Shimla – Kalka Passenger",
+      "category": "Passenger",
+      "catKey": "passenger",
+      "origin": "SML",
+      "destination": "KLK",
+      "corridorId": "kalka_shimla",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wdm3a",
+      "livery": "orange",
+      "vmax": 35,
+      "distanceKm": 96,
+      "source": "https://www.confirmtkt.com/train-schedule/52458",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "SML",
+          "arr": null,
+          "dep": "10:55",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "SHZ",
+          "arr": "11:02",
+          "dep": "11:03",
+          "halt": 1,
+          "day": 1,
+          "km": 3
+        },
+        {
+          "code": "JTO",
+          "arr": "11:15",
+          "dep": "11:16",
+          "halt": 1,
+          "day": 1,
+          "km": 7
+        },
+        {
+          "code": "TVI",
+          "arr": "11:31",
+          "dep": "11:32",
+          "halt": 1,
+          "day": 1,
+          "km": 11
+        },
+        {
+          "code": "SGS",
+          "arr": "11:52",
+          "dep": "11:53",
+          "halt": 1,
+          "day": 1,
+          "km": 18
+        },
+        {
+          "code": "KANO",
+          "arr": "12:30",
+          "dep": "12:31",
+          "halt": 1,
+          "day": 1,
+          "km": 31
+        },
+        {
+          "code": "KDZ",
+          "arr": "12:52",
+          "dep": "12:56",
+          "halt": 4,
+          "day": 1,
+          "km": 38
+        },
+        {
+          "code": "SLR",
+          "arr": "13:12",
+          "dep": "13:13",
+          "halt": 1,
+          "day": 1,
+          "km": 43
+        },
+        {
+          "code": "SOL",
+          "arr": "13:33",
+          "dep": "13:34",
+          "halt": 1,
+          "day": 1,
+          "km": 50
+        },
+        {
+          "code": "BOF",
+          "arr": "13:48",
+          "dep": "13:53",
+          "halt": 5,
+          "day": 1,
+          "km": 54
+        },
+        {
+          "code": "DMP",
+          "arr": "14:24",
+          "dep": "14:26",
+          "halt": 2,
+          "day": 1,
+          "km": 63
+        },
+        {
+          "code": "KLK",
+          "arr": "16:15",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 96
+        }
+      ]
+    },
+    {
+      "number": "12006",
+      "name": "Kalka – New Delhi Shatabdi Express",
+      "category": "Shatabdi Express",
+      "catKey": "shatabdi",
+      "origin": "KLK",
+      "destination": "NDLS",
+      "corridorId": "punjab_kalka_branches",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "shatabdi",
+      "loco": "wap5",
+      "livery": "std",
+      "vmax": 130,
+      "distanceKm": 303,
+      "source": "https://www.confirmtkt.com/train-schedule/12006",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "KLK",
+          "arr": null,
+          "dep": "06:15",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "CDG",
+          "arr": "06:45",
+          "dep": "06:53",
+          "halt": 8,
+          "day": 1,
+          "km": 38
+        },
+        {
+          "code": "UMB",
+          "arr": "07:33",
+          "dep": "07:38",
+          "halt": 5,
+          "day": 1,
+          "km": 106
+        },
+        {
+          "code": "KKDE",
+          "arr": "08:08",
+          "dep": "08:10",
+          "halt": 2,
+          "day": 1,
+          "km": 147
+        },
+        {
+          "code": "PNP",
+          "arr": "08:50",
+          "dep": "08:52",
+          "halt": 2,
+          "day": 1,
+          "km": 214
+        },
+        {
+          "code": "NDLS",
+          "arr": "10:15",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 303
+        }
+      ]
+    },
+    {
+      "number": "12952",
+      "name": "New Delhi – Mumbai Central Tejas Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NDLS",
+      "destination": "MMCT",
+      "corridorId": "mmct_ndls_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "brc",
+      "vmax": 130,
+      "distanceKm": 1384,
+      "source": "https://www.confirmtkt.com/train-schedule/12952",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "16:55",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "KOTA",
+          "arr": "21:30",
+          "dep": "21:40",
+          "halt": 10,
+          "day": 1,
+          "km": 465
+        },
+        {
+          "code": "NAD",
+          "arr": "23:57",
+          "dep": "23:59",
+          "halt": 2,
+          "day": 1,
+          "km": 690
+        },
+        {
+          "code": "RTM",
+          "arr": "00:30",
+          "dep": "00:33",
+          "halt": 3,
+          "day": 2,
+          "km": 731
+        },
+        {
+          "code": "BRC",
+          "arr": "03:40",
+          "dep": "03:50",
+          "halt": 10,
+          "day": 2,
+          "km": 993
+        },
+        {
+          "code": "ST",
+          "arr": "05:13",
+          "dep": "05:18",
+          "halt": 5,
+          "day": 2,
+          "km": 1122
+        },
+        {
+          "code": "BVI",
+          "arr": "07:38",
+          "dep": "07:40",
+          "halt": 2,
+          "day": 2,
+          "km": 1355
+        },
+        {
+          "code": "MMCT",
+          "arr": "08:35",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1384
+        }
+      ]
+    },
+    {
+      "number": "12425",
+      "name": "New Delhi – Jammu Tawi Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NDLS",
+      "destination": "JAT",
+      "corridorId": "ndls_svdk_sina",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 577,
+      "source": "https://www.confirmtkt.com/train-schedule/12425",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "20:40",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "LDH",
+          "arr": "00:28",
+          "dep": "00:38",
+          "halt": 10,
+          "day": 2,
+          "km": 312
+        },
+        {
+          "code": "PTKC",
+          "arr": "03:10",
+          "dep": "03:12",
+          "halt": 2,
+          "day": 2,
+          "km": 478
+        },
+        {
+          "code": "MSKT",
+          "arr": "03:41",
+          "dep": "03:43",
+          "halt": 2,
+          "day": 2,
+          "km": 501
+        },
+        {
+          "code": "JAT",
+          "arr": "05:00",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 577
+        }
+      ]
+    },
+    {
+      "number": "22440",
+      "name": "SMVD Katra – New Delhi Vande Bharat Express",
+      "category": "Vande Bharat Express",
+      "catKey": "vb",
+      "origin": "SVDK",
+      "destination": "NDLS",
+      "corridorId": "ndls_svdk_sina",
+      "days": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "vb",
+      "loco": "vb",
+      "livery": "blue",
+      "vmax": 130,
+      "distanceKm": 655,
+      "source": "https://www.confirmtkt.com/train-schedule/22440",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "SVDK",
+          "arr": null,
+          "dep": "14:55",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "JAT",
+          "arr": "16:10",
+          "dep": "16:12",
+          "halt": 2,
+          "day": 1,
+          "km": 78
+        },
+        {
+          "code": "PTKC",
+          "arr": "17:29",
+          "dep": "17:31",
+          "halt": 2,
+          "day": 1,
+          "km": 178
+        },
+        {
+          "code": "JRC",
+          "arr": "18:51",
+          "dep": "18:53",
+          "halt": 2,
+          "day": 1,
+          "km": 291
+        },
+        {
+          "code": "LDH",
+          "arr": "19:34",
+          "dep": "19:36",
+          "halt": 2,
+          "day": 1,
+          "km": 343
+        },
+        {
+          "code": "UMB",
+          "arr": "20:54",
+          "dep": "20:56",
+          "halt": 2,
+          "day": 1,
+          "km": 456
+        },
+        {
+          "code": "NDLS",
+          "arr": "23:10",
+          "dep": null,
+          "halt": 0,
+          "day": 1,
+          "km": 655
+        }
+      ]
+    },
+    {
+      "number": "12954",
+      "name": "August Kranti Tejas Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NZM",
+      "destination": "MMCT",
+      "corridorId": "mmct_ndls_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "brc",
+      "vmax": 130,
+      "distanceKm": 1377,
+      "source": "https://www.confirmtkt.com/train-schedule/12954",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NZM",
+          "arr": null,
+          "dep": "17:15",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "MTJ",
+          "arr": "18:43",
+          "dep": "18:45",
+          "halt": 2,
+          "day": 1,
+          "km": 134
+        },
+        {
+          "code": "SWM",
+          "arr": "20:48",
+          "dep": "20:50",
+          "halt": 2,
+          "day": 1,
+          "km": 350
+        },
+        {
+          "code": "KOTA",
+          "arr": "22:00",
+          "dep": "22:10",
+          "halt": 10,
+          "day": 1,
+          "km": 458
+        },
+        {
+          "code": "RTM",
+          "arr": "01:05",
+          "dep": "01:07",
+          "halt": 2,
+          "day": 2,
+          "km": 724
+        },
+        {
+          "code": "DHD",
+          "arr": "02:31",
+          "dep": "02:33",
+          "halt": 2,
+          "day": 2,
+          "km": 838
+        },
+        {
+          "code": "BRC",
+          "arr": "04:29",
+          "dep": "04:39",
+          "halt": 10,
+          "day": 2,
+          "km": 986
+        },
+        {
+          "code": "BH",
+          "arr": "05:26",
+          "dep": "05:28",
+          "halt": 2,
+          "day": 2,
+          "km": 1056
+        },
+        {
+          "code": "ST",
+          "arr": "06:13",
+          "dep": "06:18",
+          "halt": 5,
+          "day": 2,
+          "km": 1115
+        },
+        {
+          "code": "BL",
+          "arr": "07:03",
+          "dep": "07:05",
+          "halt": 2,
+          "day": 2,
+          "km": 1183
+        },
+        {
+          "code": "VAPI",
+          "arr": "07:23",
+          "dep": "07:25",
+          "halt": 2,
+          "day": 2,
+          "km": 1207
+        },
+        {
+          "code": "BVI",
+          "arr": "09:08",
+          "dep": "09:10",
+          "halt": 2,
+          "day": 2,
+          "km": 1347
+        },
+        {
+          "code": "MMCT",
+          "arr": "10:05",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1377
+        }
+      ]
+    },
+    {
+      "number": "22222",
+      "name": "Hazrat Nizamuddin – Mumbai CSMT Rajdhani Express",
+      "category": "Rajdhani Express",
+      "catKey": "rajdhani",
+      "origin": "NZM",
+      "destination": "CSMT",
+      "corridorId": "csmt_pune_konkan",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "rajdhani",
+      "loco": "wap7hs",
+      "livery": "gzb",
+      "vmax": 130,
+      "distanceKm": 1537,
+      "source": "https://www.confirmtkt.com/train-schedule/22222",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "NZM",
+          "arr": null,
+          "dep": "16:55",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "AGC",
+          "arr": "18:45",
+          "dep": "18:47",
+          "halt": 2,
+          "day": 1,
+          "km": 188
+        },
+        {
+          "code": "GWL",
+          "arr": "20:08",
+          "dep": "20:10",
+          "halt": 2,
+          "day": 1,
+          "km": 306
+        },
+        {
+          "code": "VGLJ",
+          "arr": "21:28",
+          "dep": "21:33",
+          "halt": 5,
+          "day": 1,
+          "km": 403
+        },
+        {
+          "code": "BPL",
+          "arr": "00:35",
+          "dep": "00:40",
+          "halt": 5,
+          "day": 2,
+          "km": 694
+        },
+        {
+          "code": "BSL",
+          "arr": "05:15",
+          "dep": "05:17",
+          "halt": 2,
+          "day": 2,
+          "km": 1093
+        },
+        {
+          "code": "JL",
+          "arr": "05:38",
+          "dep": "05:40",
+          "halt": 2,
+          "day": 2,
+          "km": 1117
+        },
+        {
+          "code": "NK",
+          "arr": "08:08",
+          "dep": "08:10",
+          "halt": 2,
+          "day": 2,
+          "km": 1350
+        },
+        {
+          "code": "KYN",
+          "arr": "10:13",
+          "dep": "10:15",
+          "halt": 2,
+          "day": 2,
+          "km": 1484
+        },
+        {
+          "code": "CSMT",
+          "arr": "11:15",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1537
+        }
+      ]
+    },
+    {
+      "number": "12446",
+      "name": "SMVD Katra – New Delhi Uttar Sampark Kranti",
+      "category": "Superfast Express",
+      "catKey": "superfast",
+      "origin": "SVDK",
+      "destination": "NDLS",
+      "corridorId": "ndls_svdk_sina",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wap7",
+      "livery": "rpm",
+      "vmax": 130,
+      "distanceKm": 655,
+      "source": "https://www.confirmtkt.com/train-schedule/12446",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "SVDK",
+          "arr": null,
+          "dep": "19:50",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "MCTM",
+          "arr": "20:16",
+          "dep": "20:18",
+          "halt": 2,
+          "day": 1,
+          "km": 25
+        },
+        {
+          "code": "RMJK",
+          "arr": "20:32",
+          "dep": "20:34",
+          "halt": 2,
+          "day": 1,
+          "km": 35
+        },
+        {
+          "code": "MNVL",
+          "arr": "20:40",
+          "dep": "20:42",
+          "halt": 2,
+          "day": 1,
+          "km": 47
+        },
+        {
+          "code": "JAT",
+          "arr": "21:40",
+          "dep": "21:45",
+          "halt": 5,
+          "day": 1,
+          "km": 78
+        },
+        {
+          "code": "MSKT",
+          "arr": "22:50",
+          "dep": "22:52",
+          "halt": 2,
+          "day": 1,
+          "km": 155
+        },
+        {
+          "code": "PTKC",
+          "arr": "23:22",
+          "dep": "23:27",
+          "halt": 5,
+          "day": 1,
+          "km": 178
+        },
+        {
+          "code": "JRC",
+          "arr": "01:10",
+          "dep": "01:13",
+          "halt": 3,
+          "day": 2,
+          "km": 291
+        },
+        {
+          "code": "LDH",
+          "arr": "02:00",
+          "dep": "02:10",
+          "halt": 10,
+          "day": 2,
+          "km": 343
+        },
+        {
+          "code": "UMB",
+          "arr": "04:03",
+          "dep": "04:10",
+          "halt": 7,
+          "day": 2,
+          "km": 456
+        },
+        {
+          "code": "PNP",
+          "arr": "05:15",
+          "dep": "05:17",
+          "halt": 2,
+          "day": 2,
+          "km": 565
+        },
+        {
+          "code": "NDLS",
+          "arr": "06:55",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 655
+        }
+      ]
+    },
+    {
+      "number": "12925",
+      "name": "Bandra Terminus – Amritsar Paschim Express",
+      "category": "Superfast Express",
+      "catKey": "superfast",
+      "origin": "BDTS",
+      "destination": "ASR",
+      "corridorId": "mmct_ndls_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wap7",
+      "livery": "rpm",
+      "vmax": 130,
+      "distanceKm": 1887,
+      "source": "https://www.confirmtkt.com/train-schedule/12925",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "BDTS",
+          "arr": null,
+          "dep": "11:30",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BVI",
+          "arr": "11:53",
+          "dep": "11:55",
+          "halt": 2,
+          "day": 1,
+          "km": 19
+        },
+        {
+          "code": "DRD",
+          "arr": "13:08",
+          "dep": "13:10",
+          "halt": 2,
+          "day": 1,
+          "km": 109
+        },
+        {
+          "code": "VAPI",
+          "arr": "13:38",
+          "dep": "13:40",
+          "halt": 2,
+          "day": 1,
+          "km": 159
+        },
+        {
+          "code": "BL",
+          "arr": "14:02",
+          "dep": "14:05",
+          "halt": 3,
+          "day": 1,
+          "km": 183
+        },
+        {
+          "code": "NVS",
+          "arr": "14:43",
+          "dep": "14:45",
+          "halt": 2,
+          "day": 1,
+          "km": 223
+        },
+        {
+          "code": "ST",
+          "arr": "15:47",
+          "dep": "15:52",
+          "halt": 5,
+          "day": 1,
+          "km": 252
+        },
+        {
+          "code": "BH",
+          "arr": "16:38",
+          "dep": "16:40",
+          "halt": 2,
+          "day": 1,
+          "km": 311
+        },
+        {
+          "code": "BRC",
+          "arr": "17:40",
+          "dep": "17:50",
+          "halt": 10,
+          "day": 1,
+          "km": 381
+        },
+        {
+          "code": "GDA",
+          "arr": "19:03",
+          "dep": "19:05",
+          "halt": 2,
+          "day": 1,
+          "km": 455
+        },
+        {
+          "code": "DHD",
+          "arr": "19:55",
+          "dep": "19:57",
+          "halt": 2,
+          "day": 1,
+          "km": 529
+        },
+        {
+          "code": "MGN",
+          "arr": "20:22",
+          "dep": "20:24",
+          "halt": 2,
+          "day": 1,
+          "km": 562
+        },
+        {
+          "code": "RTM",
+          "arr": "21:40",
+          "dep": "21:45",
+          "halt": 5,
+          "day": 1,
+          "km": 642
+        },
+        {
+          "code": "KUH",
+          "arr": "22:14",
+          "dep": "22:16",
+          "halt": 2,
+          "day": 1,
+          "km": 670
+        },
+        {
+          "code": "NAD",
+          "arr": "22:55",
+          "dep": "23:00",
+          "halt": 5,
+          "day": 1,
+          "km": 684
+        },
+        {
+          "code": "SGZ",
+          "arr": "23:53",
+          "dep": "23:55",
+          "halt": 2,
+          "day": 1,
+          "km": 775
+        },
+        {
+          "code": "RMA",
+          "arr": "00:33",
+          "dep": "00:35",
+          "halt": 2,
+          "day": 2,
+          "km": 836
+        },
+        {
+          "code": "KOTA",
+          "arr": "01:40",
+          "dep": "01:50",
+          "halt": 10,
+          "day": 2,
+          "km": 909
+        },
+        {
+          "code": "SWM",
+          "arr": "03:03",
+          "dep": "03:05",
+          "halt": 2,
+          "day": 2,
+          "km": 1017
+        },
+        {
+          "code": "GGC",
+          "arr": "04:10",
+          "dep": "04:15",
+          "halt": 5,
+          "day": 2,
+          "km": 1080
+        },
+        {
+          "code": "HAN",
+          "arr": "04:48",
+          "dep": "04:50",
+          "halt": 2,
+          "day": 2,
+          "km": 1124
+        },
+        {
+          "code": "BXN",
+          "arr": "05:18",
+          "dep": "05:20",
+          "halt": 2,
+          "day": 2,
+          "km": 1157
+        },
+        {
+          "code": "BTE",
+          "arr": "06:08",
+          "dep": "06:10",
+          "halt": 2,
+          "day": 2,
+          "km": 1199
+        },
+        {
+          "code": "MTJ",
+          "arr": "07:30",
+          "dep": "07:35",
+          "halt": 5,
+          "day": 2,
+          "km": 1233
+        },
+        {
+          "code": "FDB",
+          "arr": "09:22",
+          "dep": "09:24",
+          "halt": 2,
+          "day": 2,
+          "km": 1345
+        },
+        {
+          "code": "NZM",
+          "arr": "09:54",
+          "dep": "09:56",
+          "halt": 2,
+          "day": 2,
+          "km": 1366
+        },
+        {
+          "code": "NDLS",
+          "arr": "10:40",
+          "dep": "11:05",
+          "halt": 25,
+          "day": 2,
+          "km": 1373
+        },
+        {
+          "code": "SZM",
+          "arr": "11:19",
+          "dep": "11:21",
+          "halt": 2,
+          "day": 2,
+          "km": 1377
+        },
+        {
+          "code": "SNP",
+          "arr": "11:48",
+          "dep": "11:50",
+          "halt": 2,
+          "day": 2,
+          "km": 1418
+        },
+        {
+          "code": "PNP",
+          "arr": "12:20",
+          "dep": "12:22",
+          "halt": 2,
+          "day": 2,
+          "km": 1463
+        },
+        {
+          "code": "KUN",
+          "arr": "12:44",
+          "dep": "12:46",
+          "halt": 2,
+          "day": 2,
+          "km": 1497
+        },
+        {
+          "code": "KKDE",
+          "arr": "13:09",
+          "dep": "13:11",
+          "halt": 2,
+          "day": 2,
+          "km": 1530
+        },
+        {
+          "code": "UMB",
+          "arr": "14:30",
+          "dep": "14:40",
+          "halt": 10,
+          "day": 2,
+          "km": 1572
+        },
+        {
+          "code": "CDG",
+          "arr": "15:23",
+          "dep": "15:32",
+          "halt": 9,
+          "day": 2,
+          "km": 1639
+        },
+        {
+          "code": "SASN",
+          "arr": "15:42",
+          "dep": "15:44",
+          "halt": 2,
+          "day": 2,
+          "km": 1650
+        },
+        {
+          "code": "LDH",
+          "arr": "17:39",
+          "dep": "17:47",
+          "halt": 8,
+          "day": 2,
+          "km": 1752
+        },
+        {
+          "code": "PGW",
+          "arr": "18:16",
+          "dep": "18:18",
+          "halt": 2,
+          "day": 2,
+          "km": 1787
+        },
+        {
+          "code": "JRC",
+          "arr": "18:35",
+          "dep": "18:37",
+          "halt": 2,
+          "day": 2,
+          "km": 1804
+        },
+        {
+          "code": "JUC",
+          "arr": "18:47",
+          "dep": "18:52",
+          "halt": 5,
+          "day": 2,
+          "km": 1808
+        },
+        {
+          "code": "BEAS",
+          "arr": "19:23",
+          "dep": "19:25",
+          "halt": 2,
+          "day": 2,
+          "km": 1845
+        },
+        {
+          "code": "ASR",
+          "arr": "20:10",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1887
+        }
+      ]
+    },
+    {
+      "number": "12926",
+      "name": "Amritsar – Bandra Terminus Paschim Express",
+      "category": "Superfast Express",
+      "catKey": "superfast",
+      "origin": "ASR",
+      "destination": "BDTS",
+      "corridorId": "mmct_ndls_wr",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "formation": "passenger",
+      "loco": "wap7",
+      "livery": "rpm",
+      "vmax": 130,
+      "distanceKm": 1887,
+      "source": "https://www.confirmtkt.com/train-schedule/12926",
+      "confidence": "published",
+      "stops": [
+        {
+          "code": "ASR",
+          "arr": null,
+          "dep": "07:20",
+          "halt": 0,
+          "day": 1,
+          "km": 0
+        },
+        {
+          "code": "BEAS",
+          "arr": "07:48",
+          "dep": "07:50",
+          "halt": 2,
+          "day": 1,
+          "km": 43
+        },
+        {
+          "code": "JUC",
+          "arr": "08:27",
+          "dep": "08:32",
+          "halt": 5,
+          "day": 1,
+          "km": 79
+        },
+        {
+          "code": "JRC",
+          "arr": "08:40",
+          "dep": "08:42",
+          "halt": 2,
+          "day": 1,
+          "km": 84
+        },
+        {
+          "code": "PGW",
+          "arr": "08:54",
+          "dep": "08:56",
+          "halt": 2,
+          "day": 1,
+          "km": 100
+        },
+        {
+          "code": "LDH",
+          "arr": "09:30",
+          "dep": "09:40",
+          "halt": 10,
+          "day": 1,
+          "km": 136
+        },
+        {
+          "code": "SASN",
+          "arr": "11:41",
+          "dep": "11:43",
+          "halt": 2,
+          "day": 1,
+          "km": 237
+        },
+        {
+          "code": "CDG",
+          "arr": "12:10",
+          "dep": "12:20",
+          "halt": 10,
+          "day": 1,
+          "km": 248
+        },
+        {
+          "code": "UMB",
+          "arr": "13:00",
+          "dep": "13:10",
+          "halt": 10,
+          "day": 1,
+          "km": 316
+        },
+        {
+          "code": "KKDE",
+          "arr": "13:39",
+          "dep": "13:41",
+          "halt": 2,
+          "day": 1,
+          "km": 357
+        },
+        {
+          "code": "KUN",
+          "arr": "14:04",
+          "dep": "14:06",
+          "halt": 2,
+          "day": 1,
+          "km": 390
+        },
+        {
+          "code": "PNP",
+          "arr": "14:28",
+          "dep": "14:30",
+          "halt": 2,
+          "day": 1,
+          "km": 425
+        },
+        {
+          "code": "SNP",
+          "arr": "14:58",
+          "dep": "15:00",
+          "halt": 2,
+          "day": 1,
+          "km": 470
+        },
+        {
+          "code": "SZM",
+          "arr": "15:29",
+          "dep": "15:31",
+          "halt": 2,
+          "day": 1,
+          "km": 510
+        },
+        {
+          "code": "NDLS",
+          "arr": "16:20",
+          "dep": "16:35",
+          "halt": 15,
+          "day": 1,
+          "km": 514
+        },
+        {
+          "code": "FDB",
+          "arr": "17:02",
+          "dep": "17:04",
+          "halt": 2,
+          "day": 1,
+          "km": 542
+        },
+        {
+          "code": "MTJ",
+          "arr": "19:10",
+          "dep": "19:15",
+          "halt": 5,
+          "day": 1,
+          "km": 655
+        },
+        {
+          "code": "BTE",
+          "arr": "19:38",
+          "dep": "19:40",
+          "halt": 2,
+          "day": 1,
+          "km": 688
+        },
+        {
+          "code": "BXN",
+          "arr": "20:13",
+          "dep": "20:15",
+          "halt": 2,
+          "day": 1,
+          "km": 730
+        },
+        {
+          "code": "HAN",
+          "arr": "20:38",
+          "dep": "20:40",
+          "halt": 2,
+          "day": 1,
+          "km": 763
+        },
+        {
+          "code": "GGC",
+          "arr": "21:10",
+          "dep": "21:15",
+          "halt": 5,
+          "day": 1,
+          "km": 807
+        },
+        {
+          "code": "SWM",
+          "arr": "21:58",
+          "dep": "22:00",
+          "halt": 2,
+          "day": 1,
+          "km": 871
+        },
+        {
+          "code": "KOTA",
+          "arr": "23:30",
+          "dep": "23:40",
+          "halt": 10,
+          "day": 1,
+          "km": 979
+        },
+        {
+          "code": "RMA",
+          "arr": "00:33",
+          "dep": "00:35",
+          "halt": 2,
+          "day": 2,
+          "km": 1051
+        },
+        {
+          "code": "SGZ",
+          "arr": "01:23",
+          "dep": "01:25",
+          "halt": 2,
+          "day": 2,
+          "km": 1112
+        },
+        {
+          "code": "NAD",
+          "arr": "03:38",
+          "dep": "03:40",
+          "halt": 2,
+          "day": 2,
+          "km": 1204
+        },
+        {
+          "code": "KUH",
+          "arr": "03:53",
+          "dep": "03:55",
+          "halt": 2,
+          "day": 2,
+          "km": 1217
+        },
+        {
+          "code": "RTM",
+          "arr": "04:25",
+          "dep": "04:35",
+          "halt": 10,
+          "day": 2,
+          "km": 1245
+        },
+        {
+          "code": "MGN",
+          "arr": "05:38",
+          "dep": "05:40",
+          "halt": 2,
+          "day": 2,
+          "km": 1325
+        },
+        {
+          "code": "DHD",
+          "arr": "06:04",
+          "dep": "06:06",
+          "halt": 2,
+          "day": 2,
+          "km": 1358
+        },
+        {
+          "code": "GDA",
+          "arr": "07:15",
+          "dep": "07:17",
+          "halt": 2,
+          "day": 2,
+          "km": 1433
+        },
+        {
+          "code": "BRC",
+          "arr": "08:17",
+          "dep": "08:27",
+          "halt": 10,
+          "day": 2,
+          "km": 1507
+        },
+        {
+          "code": "BH",
+          "arr": "09:20",
+          "dep": "09:22",
+          "halt": 2,
+          "day": 2,
+          "km": 1577
+        },
+        {
+          "code": "ST",
+          "arr": "10:29",
+          "dep": "10:34",
+          "halt": 5,
+          "day": 2,
+          "km": 1636
+        },
+        {
+          "code": "NVS",
+          "arr": "10:53",
+          "dep": "10:55",
+          "halt": 2,
+          "day": 2,
+          "km": 1665
+        },
+        {
+          "code": "BL",
+          "arr": "11:28",
+          "dep": "11:30",
+          "halt": 2,
+          "day": 2,
+          "km": 1704
+        },
+        {
+          "code": "VAPI",
+          "arr": "11:48",
+          "dep": "11:50",
+          "halt": 2,
+          "day": 2,
+          "km": 1728
+        },
+        {
+          "code": "DRD",
+          "arr": "12:18",
+          "dep": "12:20",
+          "halt": 2,
+          "day": 2,
+          "km": 1779
+        },
+        {
+          "code": "BVI",
+          "arr": "13:38",
+          "dep": "13:40",
+          "halt": 2,
+          "day": 2,
+          "km": 1868
+        },
+        {
+          "code": "BDTS",
+          "arr": "14:40",
+          "dep": null,
+          "halt": 0,
+          "day": 2,
+          "km": 1887
+        }
+      ]
+    }
+  ]
+}

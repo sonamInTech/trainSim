@@ -1,0 +1,27 @@
+# dependencies and build output
+node_modules/
+release/
+dist/
+*.log
+npm-debug.log*
+
+# Android (Capacitor regenerates these)
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+*.keystore
+*.jks
+
+# old preview bundles (each has its own .git) and archives
+sites/
+*.tar
+
+# editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

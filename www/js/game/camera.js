@@ -1,0 +1,93 @@
+// Camera rig: train follow (drag to orbit, pinch/wheel zoom), elevated isometric, cab, side tracking,
+// free orbit and automatic station-arrival shots. All transitions are smoothed.
+import { THREE, V3, clamp, lerp } from '../lib/util.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+export const CAM_MODES = [['follow', 'Follow'], ['iso', 'Isometric'], ['cab', 'Cab'], ['side', 'Side'], ['free', 'Free'], ['arrival', 'Station']];
+export class CameraRig {
+  constructor(camera, dom) {
+    this.cam = camera; this.dom = dom; this.mode = 'follow';
+    this.yaw = 0.38; this.pitch = 0.15; this.dist = 30; this.cur = new V3(); this.look = new V3(); this.init = false;
+    this.orbit = new OrbitControls(camera, dom); this.orbit.enabled = false; this.orbit.enableDamping = true; this.orbit.maxPolarAngle = Math.PI * 0.49;
+    this.events = new AbortController();
+    const listen = (name, fn, opts) => dom.addEventListener(name, fn, { ...opts, signal: this.events.signal });
+    this.ptrs = new Map(); this.pinch0 = 0;
+    listen('pointerdown', (e) => { if (this.mode === 'free') return; this.ptrs.set(e.pointerId, [e.clientX, e.clientY]); dom.setPointerCapture?.(e.pointerId); });
+    listen('pointermove', (e) => {
+      if (this.mode === 'free' || !this.ptrs.has(e.pointerId)) return;
+      const [x0, y0] = this.ptrs.get(e.pointerId); this.ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (this.ptrs.size === 1) { this.manualUntil=performance.now()+6000; this.yaw -= (e.clientX - x0) * 0.005; this.pitch = clamp(this.pitch + (e.clientY - y0) * 0.004, -0.05, 1.2); }
+      else if (this.ptrs.size === 2) { const [a, b] = [...this.ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (this.pinch0) this.dist = clamp(this.dist * this.pinch0 / d, 8, 160); this.pinch0 = d; }
+    });
+    const up = (e) => { this.ptrs.delete(e.pointerId); if (this.ptrs.size < 2) this.pinch0 = 0; };
+    listen('pointerup', up); listen('pointercancel', up);
+    listen('wheel', (e) => { if (this.mode !== 'free') this.dist = clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.08), 8, 160); }, { passive: true });
+  }
+  dispose() { this.events.abort(); this.orbit.dispose(); this.ptrs.clear(); }
+  setMode(m) {
+    if (m !== this.mode && this.init) { this.blendFrom = this.cam.position.clone(); this.blendLook = this.look.clone(); this.blendT = 0; }
+    this.mode = m; this.orbit.enabled = m === 'free'; if (m === 'free') { this.orbit.target.copy(this.look); } this.cam.fov = m === 'cab' ? 62 : 40; this.cam.updateProjectionMatrix();
+  }
+  // Positions are computed exactly in the train's own frame every frame (no lag behind a moving train, so no
+  // jitter at speed). Only the orbit parameters, the heading on curves and mode changes are spring-smoothed.
+  update(dt, ctx) {
+    const { path, train, sHead, heading, arrivalS } = ctx;
+    const e = (rate) => 1 - Math.exp(-dt * rate);
+    if (!this.sm) this.sm = { yaw: this.yaw, pitch: this.pitch, dist: this.dist, head: heading };
+    const S = this.sm;
+    S.yaw += (this.yaw - S.yaw) * e(9); S.pitch += (this.pitch - S.pitch) * e(9); S.dist += (this.dist - S.dist) * e(7);
+    let dh = heading - S.head; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); S.head += dh * e(2.2);
+    // Keep exterior views over the train's dispatched line through station loops.
+    const trackPoint = (s,d,y,out) => path.world(s, (train.lat?.(s) ?? 0) + d, y, out);
+    const head = train.headWorld(new V3()); const mid = trackPoint(sHead - Math.min(train.length * 0.3, 60), 0, 2.2, new V3());
+    const pos = new V3(), look = new V3();
+    const hdg = S.head, fwd = new V3(Math.cos(heading), 0, Math.sin(heading));
+    let mode = this.mode;
+    if (mode === 'arrival' && (arrivalS == null)) mode = 'follow';
+    if (ctx.tunnel && mode !== 'free') mode = 'cab';
+    // The high ALCO hood would occlude the track from the cab camera.
+    const hood = train.vehicles[0].cab?.hood;
+    if (hood) hood.visible = mode !== 'cab';
+    if (mode === 'follow') {
+      const tgt = trackPoint(sHead - 6, 0, 2.6, new V3());
+      const a = hdg + Math.PI + S.yaw, cd = Math.cos(S.pitch) * S.dist;
+      pos.set(tgt.x + Math.cos(a) * cd, tgt.y + Math.sin(S.pitch) * S.dist + 1.5, tgt.z + Math.sin(a) * cd); look.copy(tgt);
+    } else if (mode === 'iso') {
+      look.copy(mid); pos.copy(mid).add(new V3(38, 46, 38).multiplyScalar(S.dist / 34));
+    } else if (mode === 'cab') {
+      train.cabWorld(pos); look.copy(pos).addScaledVector(fwd, 50).add(new V3(0, -1.6, 0));
+      pos.y += Math.sin(performance.now() / 260) * 0.008 * Math.min(1, Math.abs(ctx.v) / 20);
+    } else if (mode === 'side') {
+      const s = sHead - train.length * 0.35; pos.copy(trackPoint(s, -16 - S.dist * 0.2, 2.2, new V3())); look.copy(trackPoint(s + 4, 0, 2.0, new V3()));
+    } else if (mode === 'arrival') {
+      pos.copy(trackPoint(arrivalS + 28, -3.15, 2.65, new V3())); look.copy(head);
+    } else if (mode === 'free') {
+      const d = new V3().subVectors(head, this.look); this.cam.position.add(d); this.orbit.target.add(d); this.look.copy(head);
+      this.orbit.update(); return;
+    }
+    // Slip inside the canopy edge before entering a platform. Keep orbit/iso fully manual.
+    if (mode === 'follow' || mode === 'side') {
+      const side = mode === 'side', s = sHead - (side ? train.length * .35 : 6);
+      let gap = Infinity;
+      for (const st of ctx.platforms || []) gap = Math.min(gap, Math.max(st.s0 - s, s - st.s1));
+      const automatic=mode==='side'||!(this.manualUntil>performance.now());
+      this.clearance = (this.clearance??1)+((automatic?1:0)-(this.clearance??1))*e(5);
+      const t = clamp((116-gap)/92,0,1)*this.clearance;
+      if (t > 0) {
+        const k = t*t*(3-2*t);
+        const d = side ? -3.15 : -3.08 * Math.tanh(6 * Math.sin(S.yaw));
+        const offset = side ? -8 : -Math.cos(S.yaw)*clamp(S.dist*.56, 6, 22);
+        pos.lerp(trackPoint(s + offset, d, 2.8, new V3()), k);
+        look.lerp(trackPoint(s + (side ? 2 : 0), 0, 2.25, new V3()), k);
+      }
+    }
+    if (!this.init) { this.init = true; this.blendT = 1; }
+    // keep the camera above the ground and clear of the near terrain
+    if (ctx.groundAt && mode !== 'cab') { const gy = ctx.groundAt(pos); if (pos.y < gy + 1.2) pos.y = gy + 1.2; }
+    if (this.blendT < 1) {
+      this.blendT = Math.min(1, this.blendT + dt / 0.9); const k = this.blendT * this.blendT * (3 - 2 * this.blendT);
+      if (this.blendFrom) { const moved = new V3().subVectors(head, this.blendLook); this.blendFrom.add(moved); this.blendLook.add(moved); pos.lerpVectors(this.blendFrom, pos, k); look.lerpVectors(this.blendLook, look, k); }
+    }
+    this.cam.position.copy(pos); this.cam.lookAt(look); this.look.copy(look); this.lookCur = look;
+  }
+}

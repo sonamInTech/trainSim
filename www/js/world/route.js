@@ -1,0 +1,252 @@
+import { synthesizeCorridorRoute } from '../game/RoutePlanner.js';
+// Route definitions and continuous track alignment. The alignment is integrated from
+// straights and constant-radius curves joined by linear curvature transitions (clothoid-like),
+// with a smoothed vertical profile. Sampled every metre; everything else queries by distance s.
+import { lerp, clamp } from '../lib/util.js';
+
+const C = (R, dir = 1) => dir / R; // curvature helper
+export const ROUTES = {
+  punjab: {
+    id: 'punjab', name: 'Punjab Plains', region: 'punjab', double: true, branch: { at: 'JRC', name: 'Pathankot branch' }, from: 'Amritsar Jn', to: 'Jalandhar City', electrified: true, lineSpeed: 130, unlock: { rank: 0 },
+    desc: 'Flat wheat and mustard country, canals, brick kilns and level crossings. Fog in winter mornings.', difficulty: 'Easy', weather: 'clear', time: 8,
+    segs: [[1600, 0], [700, C(2200, 1)], [1800, 0], [900, C(1600, -1)], [2600, 0], [600, C(3000, 1)], [1900, 0], [800, C(1800, 1)], [2200, 0], [700, C(2600, -1)], [2400, 0]],
+    grades: [[16200, 0]],
+    stations: [
+      { id: 'ASR', name: 'Amritsar Jn', hi: 'अमृतसर जं.', reg: 'ਅੰਮ੍ਰਿਤਸਰ ਜੰ.', script: 'gur', s: 900, size: 'major', style: 'brick' },
+      { id: 'BEAS', name: 'Beas', hi: 'ब्यास', reg: 'ਬਿਆਸ', script: 'gur', s: 7700, size: 'small', style: 'brick' },
+      { id: 'JRC', name: 'Jalandhar City', hi: 'जालंधर सिटी', reg: 'ਜਲੰਧਰ ਸਿਟੀ', script: 'gur', s: 15100, size: 'medium', style: 'brick' },
+    ],
+    crossings: [3300, 10600, 12900], bridges: [{ s: 4500, len: 40, type: 'canal', depth: 4 }, { s: 9300, len: 300, type: 'truss', depth: 9, name: 'Beas river bridge' }],
+    tunnels: [], limits: [{ s0: 9050, s1: 9550, v: 100 }],
+    roads: [[1620, 6200, -75], [10200, 14500, 85]], villages: [[2400, -260], [3600, 220], [5600, -340], [8400, 300], [11400, -200], [13300, 240]],
+    landmarks: [{ type: 'kiln', s: 2900, d: 330 }, { type: 'gurdwara', s: 2000, d: -420 }, { type: 'kiln', s: 11900, d: -380 }, { type: 'pylons', s: 0, d: 160 }, { type: 'watertower', s: 14100, d: -120 }],
+  },
+  rajasthan: {
+    id: 'rajasthan', name: 'Thar Desert', region: 'rajasthan', from: 'Jaipur Jn', to: 'Phulera Jn', electrified: true, lineSpeed: 110, unlock: { rank: 2 },
+    desc: 'Long straights through dunes and khejri scrub past an Aravalli hill fort. Heat haze, wide skies.', difficulty: 'Medium', weather: 'clear', time: 16,
+    segs: [[2200, 0], [900, C(2000, -1)], [3800, 0], [600, C(2500, 1)], [4200, 0], [800, C(1700, 1)], [4000, 0]],
+    grades: [[4000, 2], [4000, -1.5], [4000, 1], [4500, 0]],
+    stations: [
+      { id: 'JP', name: 'Jaipur Jn', hi: 'जयपुर जं.', reg: 'जयपुर जंक्शन', script: 'dev', s: 950, size: 'major', style: 'rajput' },
+      { id: 'JOB', name: 'Asalpur Jobner', hi: 'आसलपुर जोबनेर', reg: 'आसलपुर जोबनेर', script: 'dev', s: 8300, size: 'small', style: 'rajput' },
+      { id: 'FL', name: 'Phulera Jn', hi: 'फुलेरा जं.', reg: 'फुलेरा जंक्शन', script: 'dev', s: 15700, size: 'medium', style: 'rajput' },
+    ],
+    crossings: [4900, 11900], bridges: [{ s: 6200, len: 60, type: 'canal', depth: 5 }], tunnels: [], limits: [{ s0: 2150, s1: 3200, v: 90 }],
+    roads: [[9000, 14800, -90]], villages: [[3000, 300], [6800, -280], [10400, 260], [13600, -320]],
+    landmarks: [{ type: 'fort', s: 2600, d: -620 }, { type: 'chhatri', s: 9800, d: 220 }, { type: 'windmills', s: 12500, d: 700 }],
+  },
+  ghats: {
+    id: 'ghats', name: 'Western Ghats', region: 'ghats', branch: { at: 'KJT', name: 'Khopoli branch' }, from: 'Pune Jn', to: 'Karjat', electrified: true, lineSpeed: 100, unlock: { rank: 3 },
+    biomes: [{s:0,region:'deccan',blend:1000},{s:7900,region:'ghats',blend:3100}],
+    desc: 'Monsoon green plateau, then the steep ghat descent: tunnels, a high viaduct and waterfalls.', difficulty: 'Hard', weather: 'monsoon', time: 11,
+    segs: [[2000, 0], [700, C(1500, 1)], [2200, 0], [600, C(1400, -1)], [2600, 0], [500, C(1200, 1)], [1400, 0], [600, C(900, -1)], [900, 0], [700, C(800, 1)], [800, 0], [600, C(850, -1)], [1100, 0], [700, C(900, 1)], [4600, 0]],
+    grades: [[6000, 1.5], [5600, 2], [800, 0], [5900, -18], [1700, 0]],
+    stations: [
+      { id: 'PUNE', name: 'Pune Jn', hi: 'पुणे जं.', reg: 'पुणे जंक्शन', script: 'dev', s: 950, size: 'major', style: 'stone' },
+      { id: 'TGN', name: 'Talegaon', hi: 'तलेगांव', reg: 'तळेगाव', script: 'dev', s: 6400, size: 'small', style: 'konkan' },
+      { id: 'LNL', name: 'Lonavala', hi: 'लोनावाला', reg: 'लोणावळा', script: 'dev', s: 11900, size: 'medium', style: 'konkan' },
+      { id: 'KJT', name: 'Karjat', hi: 'कर्जत', reg: 'कर्जत', script: 'dev', s: 19400, size: 'medium', style: 'konkan' },
+    ],
+    crossings: [3700, 8800], bridges: [{ s: 15400, len: 220, type: 'viaduct', depth: 26, name: 'Ghat viaduct' }, { s: 4600, len: 60, type: 'canal', depth: 5 }],
+    tunnels: [{ s0: 13200, s1: 13560 }, { s0: 14500, s1: 14760 }, { s0: 16300, s1: 16620 }, { s0: 17300, s1: 17480 }],
+    limits: [{ s0: 12600, s1: 18700, v: 60 }],
+    roads: [[1680, 5600, 80], [7200, 11200, -85]], villages: [[2600, 250], [4100, -260], [7600, 240], [9800, -230], [18600, 220]],
+    landmarks: [{ type: 'waterfall', s: 15250, d: -190 }, { type: 'waterfall', s: 16900, d: 210 }, { type: 'temple', s: 9300, d: 260 }, { type: 'dam', s: 10600, d: -500 }],
+  },
+  konkan: {
+    id: 'konkan', name: 'Konkan Railway', region: 'konkan', double: false, branch: { at: 'SWV', name: 'Madgaon link' }, from: 'Ratnagiri', to: 'Sawantwadi Rd', electrified: true, lineSpeed: 110, unlock: { rank: 2 },
+    desc: 'Red laterite cuttings, coconut palm groves, deep estuary viaducts and long tunnels along the Arabian Sea coast.', difficulty: 'Medium', weather: 'monsoon', time: 9.5,
+    segs:  [[1700, 0], [800, C(1600, 1)], [2200, 0], [900, C(1300, -1)], [2600, 0], [800, C(1400, 1)], [2400, 0], [900, C(1200, -1)], [2800, 0], [800, C(1500, 1)], [2600, 0], [700, C(1800, -1)], [1200, 0]],
+    grades: [[3000, 1.5], [4500, -2.5], [3500, 3], [4000, -2], [5400, 0.5]],
+    stations: [
+      { id: 'RN', name: 'Ratnagiri', hi: 'रत्नागिरी', reg: 'रत्नागिरी', script: 'dev', s: 950, size: 'major', style: 'konkan' },
+      { id: 'VID', name: 'Vilavade', hi: 'विलवडे', reg: 'विलवडे', script: 'dev', s: 6900, size: 'small', style: 'konkan' },
+      { id: 'KKW', name: 'Kankavli', hi: 'कणकवली', reg: 'कणकवली', script: 'dev', s: 13200, size: 'medium', style: 'konkan' },
+      { id: 'SWV', name: 'Sawantwadi Rd', hi: 'सावंतवाडी रोड', reg: 'सावंतवाडी रोड', script: 'dev', s: 19200, size: 'medium', style: 'konkan' },
+    ],
+    crossings: [1950, 12150, 17500],
+    bridges: [{ s: 4100, len: 120, type: 'truss', depth: 14, name: 'Kajali river bridge' }, { s: 10300, len: 260, type: 'viaduct', depth: 32, name: 'Panval estuary viaduct' }, { s: 16200, len: 90, type: 'truss', depth: 12 }],
+    tunnels: [{ s0: 2550, s1: 2950 }, { s0: 5150, s1: 5520 }, { s0: 8400, s1: 8950 }, { s0: 11200, s1: 11680 }, { s0: 15050, s1: 15460 }],
+    limits: [{ s0: 9900, s1: 10700, v: 75 }],
+    roads: [[1600, 6200, 82], [13900, 18400, -88]], villages: [[2100, 220], [5900, -240], [7900, 260], [14200, -210], [17800, 240]],
+    landmarks: [{ type: 'lighthouse', s: 3400, d: -260 }, { type: 'coastfort', s: 9600, d: -380 }, { type: 'temple', s: 14100, d: 240 }, { type: 'waterfall', s: 10900, d: 210 }],
+  },
+  himalaya: {
+    id: 'himalaya', name: 'Himalayan Hill Line', region: 'himalaya', double: false, from: 'Kalka Foothills', to: 'Shimla Ridge', electrified: false, lineSpeed: 65, unlock: { rank: 3 },
+    desc: 'Relentless mountain climb through deodar pine forests, stone arch galleries, tight horseshoe bends and snow-capped horizons.', difficulty: 'Hard', weather: 'clear', time: 8.5,
+    segs: [[1600, 0], [700, C(800, 1)], [1400, 0], [800, C(700, -1)], [1300, 0], [900, C(650, 1)], [1500, 0], [800, C(680, -1)], [1400, 0], [900, C(620, 1)], [1300, 0], [900, C(700, -1)], [1500, 0], [800, C(750, 1)], [3000, 0]],
+    grades: [[1400, 5], [5200, 24], [3000, 20], [5800, 26], [2000, 14], [1400, 0]],
+    stations: [
+      { id: 'KLK', name: 'Kalka Foothills', hi: 'कालका', reg: 'कालका', script: 'dev', s: 900, size: 'medium', style: 'stone' },
+      { id: 'KOTI', name: 'Koti', hi: 'कोटी', reg: 'कोटी', script: 'dev', s: 6200, size: 'small', style: 'stone' },
+      { id: 'DMP', name: 'Dharampur', hi: 'धरमपुर', reg: 'धरमपुर', script: 'dev', s: 12100, size: 'small', style: 'stone' },
+      { id: 'SML', name: 'Shimla Ridge', hi: 'शिमला', reg: 'शिमला', script: 'dev', s: 17900, size: 'major', style: 'stone' },
+    ],
+    crossings: [1900, 13100],
+    bridges: [{ s: 3600, len: 120, type: 'girder', depth: 18, name: 'Koti valley girder' }, { s: 9400, len: 210, type: 'archviaduct', depth: 30, name: 'Barog gallery viaduct' }, { s: 15200, len: 145, type: 'viaduct', depth: 24, name: 'Tara Devi viaduct' }],
+    tunnels: [{ s0: 4550, s1: 4860 }, { s0: 8100, s1: 8650 }, { s0: 10400, s1: 10720 }, { s0: 14100, s1: 14450 }],
+    limits: [{ s0: 2100, s1: 17100, v: 55 }],
+    roads: [[1500, 5200, -72], [11600, 16800, 74]], villages: [[2500, 200], [7200, -210], [11300, 210], [16600, 200]],
+    landmarks: [{ type: 'monastery', s: 7400, d: 230 }, { type: 'monastery', s: 16300, d: -260 }, { type: 'waterfall', s: 9100, d: -180 }],
+  },
+  gangetic: {
+    id: 'gangetic', name: 'Gangetic Trunk', region: 'gangetic', double: true, branch: { at: 'DDU', name: 'Patna main line' }, from: 'Prayagraj Jn', to: 'Pt. DDU Jn', electrified: true, lineSpeed: 160, unlock: { rank: 1 },
+    desc: 'High-speed 160 km/h electrified double-track mainline across the fertile Ganga plains, featuring the grand Ganga truss bridge and riverside ghats.', difficulty: 'Easy', weather: 'clear', time: 16.5,
+    segs: [[3400, 0], [800, C(2800, 1)], [4200, 0], [800, C(2400, -1)], [4400, 0], [800, C(2600, 1)], [4000, 0]],
+    grades: [[4000, 1.5], [1400, -1.5], [13000, 0]],
+    stations: [
+      { id: 'PRYJ', name: 'Prayagraj Jn', hi: 'प्रयागराज जं.', reg: 'प्रयागराज जंक्शन', script: 'dev', s: 950, size: 'major', style: 'brick' },
+      { id: 'MZP', name: 'Mirzapur', hi: 'मिर्ज़ापुर', reg: 'मिर्ज़ापुर', script: 'dev', s: 9600, size: 'medium', style: 'brick' },
+      { id: 'DDU', name: 'Pt. DDU Jn', hi: 'पं. दीनदयाल उपाध्याय जं.', reg: 'पं. दीनदयाल उपाध्याय जं.', script: 'dev', s: 17400, size: 'major', style: 'brick' },
+    ],
+    crossings: [2800, 6800, 14400],
+    bridges: [{ s: 4600, len: 520, type: 'truss', depth: 15, name: 'Ganga river bridge' }, { s: 12900, len: 70, type: 'canal', depth: 5 }],
+    tunnels: [],
+    limits: [{ s0: 4250, s1: 4950, v: 110 }],
+    roads: [[1700, 3900, -82], [10500, 16200, 86]], villages: [[2200, 260], [6400, -280], [8300, 250], [11600, -260], [15400, 240]],
+    landmarks: [{ type: 'ghatsteps', s: 4520, d: -165 }, { type: 'temple', s: 4100, d: -210 }, { type: 'kiln', s: 7400, d: 340 }, { type: 'watertower', s: 15100, d: -130 }, { type: 'pylons', s: 0, d: 180 }],
+  },
+  grand: { ...synthesizeCorridorRoute({ fromCode: 'NDLS', toCode: 'SDAH' }),
+    id: 'grand', name: 'Delhi – Sealdah via Kanpur' },
+};
+
+const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+export function biomeWeightsAt(route, s) {
+  if (!route || !route.biomes || !route.biomes.length) return { [route ? route.region : 'punjab']: 1 };
+  const bands = route.biomes, w = {};
+  let total = 0;
+  for (let i = 0; i < bands.length; i++) {
+    const b = bands[i], bw = b.blend ?? 1200;
+    const inW = i === 0 ? 1 : smooth01((s - (b.s - bw)) / (2 * bw));
+    const next=bands[i+1], width=next?.blend??1200;
+    const outW = !next ? 1 : 1 - smooth01((s - (next.s - width)) / (2 * width));
+    const v = Math.min(inW, outW);
+    if (v > 1e-4) { w[b.region] = (w[b.region] || 0) + v; total += v; }
+  }
+  if (total > 0) for (const k in w) w[k] /= total;
+  else w[bands[0].region] = 1;
+  return w;
+}
+export function dominantRegionAt(route, s) {
+  const w = biomeWeightsAt(route, s);
+  let best = route ? route.region : 'punjab', max = -1;
+  for (const k in w) if (w[k] > max) { max = w[k]; best = k; }
+  return best;
+}
+
+export class Path {
+  constructor(route) {
+    this.route = route;
+    const total = route.segs.reduce((a, s) => a + s[0], 0);
+    this.length = Math.floor(total);
+    const N = this.length + 1;
+    this.X = new Float32Array(N); this.Z = new Float32Array(N); this.Y = new Float32Array(N); this.H = new Float32Array(N); this.K = new Float32Array(N);
+    // curvature per metre with 90 m transitions between successive values
+    const target = new Float32Array(N);
+    let s = 0; for (const [len, k] of route.segs) { for (let i = 0; i < len && s < N; i++) target[s++] = k; }
+    while (s < N) target[s++] = 0;
+    const T = 90; let acc = 0; const win = [];
+    for (let i = 0; i < N; i++) { win.push(target[i]); acc += target[i]; if (win.length > T) acc -= win.shift(); this.K[i] = acc / win.length; }
+    let x = 0, z = 0, h = 0;
+    for (let i = 0; i < N; i++) { this.X[i] = x; this.Z[i] = z; this.H[i] = h; h += this.K[i]; x += Math.cos(h); z += Math.sin(h); }
+    // vertical profile (grades in per-mille), smoothed for vertical curves
+    const g = new Float32Array(N); s = 0;
+    for (const [len, pm] of route.grades) for (let i = 0; i < len && s < N; i++) g[s++] = pm / 1000;
+    while (s < N) g[s++] = 0;
+    const gs = new Float32Array(N), W = 120; let a2 = 0; const w2 = [];
+    for (let i = 0; i < N; i++) { w2.push(g[i]); a2 += g[i]; if (w2.length > W) a2 -= w2.shift(); gs[i] = a2 / w2.length; }
+    this.G = gs; let y = 0;
+    for (let i = 0; i < N; i++) { this.Y[i] = y; y += gs[i]; }
+    this.out = { x: 0, y: 0, z: 0, h: 0, g: 0, k: 0 };
+  }
+  at(s, o = this.out) {
+    s = clamp(s, 0, this.length - 1.0001);
+    const i = Math.floor(s), f = s - i, j = i + 1;
+    o.x = lerp(this.X[i], this.X[j], f); o.z = lerp(this.Z[i], this.Z[j], f); o.y = lerp(this.Y[i], this.Y[j], f);
+    o.h = lerp(this.H[i], this.H[j], f); o.g = this.G[i]; o.k = this.K[i];
+    return o;
+  }
+  // world position of a point at (s, lateral d [right positive], height above rail)
+  world(s, d = 0, up = 0, v) {
+    const p = this.at(s, {}); const rx = -Math.sin(p.h), rz = Math.cos(p.h);
+    if (v) return v.set(p.x + rx * d, p.y + up, p.z + rz * d);
+    return { x: p.x + rx * d, y: p.y + up, z: p.z + rz * d, h: p.h };
+  }
+}
+
+// Station track layout shared by the network, the station builder and the town planner.
+// Lines L1..Ln sit at fixed offsets; pairs of lines 5.3 m apart are separated by island platforms:
+//   PF1 | L1 L2 | island PF2·3 | L3 L4 | island PF4·5 (or side PF4) | L5 L6 | side PF6
+export const LINE_DS = [0, 5.3, 17.3, 22.6, 34.6, 39.9, 51.9, 57.2, 69.2, 74.5];
+export const STATION_LINES = { halt: 2, small: 4, medium: 5, suburban: 6, major: 6, junction: 8, terminal: 10 };
+export const LADDER = [60, 90, 60, 90, 60, 90, 60, 90, 60]; // turnout lengths between neighbouring lines (5.3 m and 12 m shifts)
+export const ladderLen = (n) => LADDER.slice(0, Math.max(0, n - 1)).reduce((a, b) => a + b, 0) + 6 * Math.max(0, n - 2);
+// platforms: [a, b] lateral extent; lo / hi = number of the line along the low-d / high-d edge (= platform number)
+export function platSpecs(n) {
+  const D = LINE_DS;
+  const P = [{ a: -9.5, b: -1.64, lo: null, hi: 1 }];
+  if (n <= 2) {
+    if (n === 2) P.push({ a: D[1] + 1.64, b: D[1] + 8.5, lo: 2, hi: null });
+    return P;
+  }
+  for (let k = 1; k < n; k += 2) {
+    if (k + 1 < n) P.push({ a: D[k] + 1.64, b: D[k + 1] - 1.64, lo: k + 1, hi: k + 2 });
+    else P.push({ a: D[k] + 1.64, b: D[k] + 9.5, lo: k + 1, hi: null });
+  }
+  return P;
+}
+
+export function stationHasYard(st, n) {
+  const lad = ladderLen(n);
+  return (st.size === 'medium' || st.category === 'major_junction') && n <= 8 && (n % 2 === 1 || st.s0 - 25 - lad - 85 >= 14);
+}
+
+// Operational layout derived from the route: platforms, stop markers, signals, speed limits, boards.
+export function buildLayout(route, path) {
+  const plat = { halt: 400, small: 520, medium: 560, suburban: 560, major: 600, junction: 620, terminal: 640 }; // 24-coach platforms at mainline hubs
+  const stations = route.stations.map((st, i) => {
+    const L = st.platLen || plat[st.category] || plat[st.size] || 560;
+    const n = clamp(st.nLines || STATION_LINES[st.category] || STATION_LINES[st.size] || 4, 2, 10);
+    const plats = platSpecs(n), ladder = ladderLen(n), s0 = st.s - L / 2;
+    const yard = stationHasYard({ ...st, s0 }, n), yardLead = yard && n % 2 === 0 ? 85 : 0;
+    const outerEnd = plats[plats.length - 1].b;
+    const gD = yard ? (n % 2 === 0 ? outerEnd + 4.2 : LINE_DS[n - 1] + 5.3) : null;
+    const rightMax = Math.max(outerEnd, gD !== null ? gD + 2.8 : 0);
+    return { ...st, index: i, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
+  });
+  const signals = [];
+  for (const st of stations) {
+    if (st.index > 0) signals.push({ s: st.homeS, type: 'home', station: st.index, name: 'H' });
+    signals.push({ s: st.s1 + 40, type: 'starter', station: st.index, name: 'S' });
+  }
+  for (let i = 0; i < stations.length - 1; i++) {
+    const a = stations[i].s1 + 40, b = stations[i + 1].homeS, n = Math.floor((b - a) / 1600);
+    for (let k = 1; k <= n; k++) signals.push({ s: a + (b - a) * k / (n + 1), type: 'auto', name: 'A' });
+  }
+  for (const sg of signals) { const m = ((sg.s % 45) + 45) % 45; if (m < 3) sg.s += 3 - m; else if (m > 42) sg.s += 48 - m; } // clear of the OHE masts
+  signals.sort((p, q) => p.s - q.s);
+  signals.forEach((sg, i) => { sg.id = i; sg.number = (sg.type === 'auto' ? 'A' : sg.type === 'home' ? 'H' : 'S') + (100 + i); });
+  const limits = route.limits.map((l) => ({ ...l }));
+  for (const t of route.tunnels || []) limits.push({ s0: t.s0 - 50, s1: t.s1 + 50, v: Math.min(route.lineSpeed, 60) });
+  const boards = [];
+  for (const l of limits) { boards.push({ s: l.s0 - 800, type: 'warn', v: l.v }); boards.push({ s: l.s0, type: 'limit', v: l.v }); boards.push({ s: l.s1, type: 'term' }); }
+  for (const c of route.crossings) boards.push({ s: c - 600, type: 'whistle' });
+  for (let km = 1; km * 1000 < path.length; km++) boards.push({ s: km * 1000, type: 'km', km });
+  return { stations, signals, limits, boards, crossings: route.crossings.map((s, i) => ({ s, id: i })) };
+}
+export function speedLimitAt(route, layout, s) {
+  let v = route.lineSpeed;
+  for (const l of layout.limits) if (s >= l.s0 && s <= l.s1) v = Math.min(v, l.v);
+  return v;
+}
+
+export const DYNAMIC_ROUTES = new Map();
+export function registerRoute(route) {
+  if (route && route.id) DYNAMIC_ROUTES.set(route.id, route);
+  return route;
+}
+export function resolveRoute(routeOrId) {
+  if (!routeOrId) return ROUTES.grand;
+  if (typeof routeOrId === 'object') return routeOrId;
+  return DYNAMIC_ROUTES.get(routeOrId) || ROUTES[routeOrId] || ROUTES.grand;
+}

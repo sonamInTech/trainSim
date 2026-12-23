@@ -1,0 +1,31 @@
+# Indian Railways: The Ultimate Journey — guide for Claude Code
+
+A browser 3D train simulator of Indian Railways (Three.js r160, plain ES modules, no bundler).
+Owner: Sonam Kumari (Sona). Everything the game needs is in `www/` and runs offline.
+
+## Run, test, ship
+- Play: `Play Indian Railways.bat` (Windows) or `npm run serve` → http://localhost:8080 (any static server on `www/` works).
+- Desktop app on the NVIDIA GPU: `Play Indian Railways (NVIDIA app).bat` or `npm start` (Electron, forces the high-performance GPU).
+- Tests: `npm test` (= `node scripts/test-network.mjs`: 150-station graph, journey planner, dispatcher safety, PA, station builds). Must print `ALL TESTS PASSED!`.
+- Dev build flag: `www/js/build.js` (`DEV = true` unlocks everything, separate save slot). `npm run dev-build` / `npm run public-build`.
+- Windows EXE: `npm run exe` → `release/`. Android APK: see README (Capacitor 8, `npm run apk`).
+- No build step: edit files in `www/` and refresh the page. The local server sends no-cache headers.
+
+## Map of the code (www/js)
+- `main.js` — app shell: menus, settings (Graphics: preset, battery saver, frame-rate limit, FPS counter F3), HUD, session start/end, render loop, adaptive quality.
+- `game/` — `session.js` (one drive: physics, stops, guidance, sound inputs), `train.js` (TrainOnTrack, physics), `stopping.js` (precision stop plans → `session.stations[i].plan`), `trackGuide.js`, `audio.js` (procedural train sound engine), `AnnouncementManager.js` + `paServices.js` (station PA, clips in `www/audio/pa`), `gfx.js` (quality presets, GPU detection, `batteryCap`), `adaptive.js`, `perf.js` (F2 overlay), `missions.js`, `RoutePlanner.js`, `save.js`.
+- `rail/` — `network.js` (track graph, signals, interlocking, tokens), `traffic.js` (TrainTrafficManager: AI trains, dispatcher, platform halts ≤ 60 s, red-signal watchdog, coach guidance boards `updateCoachBoards`).
+- `world/` — `world.js` (chunk streaming, near-only LOD), `route.js` (routes, stations, bridges, rivers), `station.js` + `stationkit.js` (station buildings, platforms, CGS coach boards `api.cgs`, boarding `api.board/endBoarding`), `track.js`, `terrain.js`, `nature.js`, `city.js`, `features.js`, `sky.js`, `vehicles.js`, `life.js`, `creatures.js`, `env/`.
+- `trains/` — `database.js` (TRAINS, FORMATIONS, buildConsist), loco models (`wap7.js`, `wap5.js`, `wag9.js`, `wag12b.js`, `wdm3a.js`, `wdg4.js`, …), `coaches.js`, `lhb.js`, `vandebharat.js`, `memu.js`, `demu.js`, `coachBoards.js`.
+- `data/` — `stations.json`, `trains.json`, `corridors.json` and their loaders.
+
+## Rules that matter
+- Check the change in a running game (browser console clean) and run `npm test` before committing.
+- Don't lower graphics quality to gain speed unless Sona asks; battery-only and low/mobile-only savings are fine. She asked for full detail back on 17 Dec 2026.
+- Station halts and red-signal waits must stay under 60 s (`STOP_MAX`, `RED_MAX` in `rail/traffic.js`).
+- Sound is fully procedural (`game/audio.js`); avoid hissy white noise and steady pure tones (they read as a fan or a horn).
+- Never replace a whole file from an older copy: several tools have worked on this project. Edit the current file.
+- Performance: the target laptop has an RTX 5070 Laptop GPU, but browsers default to the Intel UHD iGPU. Use the NVIDIA launcher when measuring.
+
+## History / design notes
+Longer notes live in the claude.ai project "Gameeeeeeeeee" (indian-railways/*.md): battery-saver, coach-boards-and-halts, train-sound, performance-audit, station-layout, railway-network, world-clash-fixes, real-trains-and-big-stations.
