@@ -4,6 +4,8 @@
 import { THREE, V3, PI, rng, lerp, clamp, smooth, noise2 } from '../lib/util.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shared } from './props.js';
+import { NATURAL_GREEN } from './look.js';
+import { photo, ready } from './photo.js';
 import { dominantRegionAt } from './route.js';
 import { leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, TREE_LOD, COVER_K, DITHER } from './foliage.js';
 
@@ -28,22 +30,23 @@ export const cloudShade = { value: 0.3 };
 export const strawTone={value:0};
 export function upgradeGround(mat, region) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uTime = shared.time; sh.uniforms.uCloud = cloudShade; sh.uniforms.uWet = WET; sh.uniforms.uStraw=strawTone;
+    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uTime = shared.time; sh.uniforms.uCloud = cloudShade; sh.uniforms.uWet = WET; sh.uniforms.uStraw=strawTone; sh.uniforms.uTurf = ready(photo('turf', { srgb: false })); sh.uniforms.uSoil = ready(photo('soil', { srgb: false }));
     sh.vertexShader = 'attribute float aBeach; varying float vBeach; varying vec3 vWPos;\nvarying vec2 vGUv;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGUv = uv; vBeach=aBeach;');
-    sh.fragmentShader = 'varying float vBeach; uniform sampler2D uNoise; uniform float uTime, uCloud, uWet, uStraw;\nvarying vec3 vWPos;\nvarying vec2 vGUv;\nfloat gPuddle = 0.0;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    sh.fragmentShader = 'varying float vBeach; uniform sampler2D uNoise, uTurf, uSoil; uniform float uTime, uCloud, uWet, uStraw;\nvec3 rel(vec3 c) { return dot(c, c) < 1e-4 ? vec3(1.0) : c * 2.0; } // a photo divided by its own average\n\nvarying vec3 vWPos;\nvarying vec2 vGUv;\nfloat gPuddle = 0.0;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, mix(0.55, 0.04, gPuddle), uWet);`).replace('#include <map_fragment>', `#include <map_fragment>
-  vec2 wp = vWPos.xz;
+  vec2 wp = vWPos.xz; float gTurf = 0.0, gEarth = 0.0; vec3 gSoil;
   vec4 n0 = texture2D(uNoise, wp * 1.9), n1 = texture2D(uNoise, wp * 0.29), n2 = texture2D(uNoise, wp * 0.041), n3 = texture2D(uNoise, wp * 0.0057);
   float det = n1.r * 0.42 + n2.g * 0.36 + n3.b * 0.22;
   diffuseColor.rgb *= (0.74 + 0.52 * det) * (0.86 + 0.28 * n0.r);
   // living turf is never one green: olive and straw patches, darker damp hollows, less saturated overall
-  { float isTurf = smoothstep(0.0, 0.1, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)), lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  { float isTurf = smoothstep(0.0, 0.028, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)), lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     float big = smoothstep(0.38, 0.66, n3.b * 0.6 + n3.g * 0.4), mid = smoothstep(0.42, 0.66, n2.g * 0.6 + n1.b * 0.4);
     vec3 turfC = mix(vec3(lum), diffuseColor.rgb, 0.74) * vec3(1.1, 1.0, 0.92);
     turfC = mix(turfC, lum * vec3(1.38, 1.12, 0.56), 0.55 * mid + 0.2 * big); turfC = mix(turfC, turfC * vec3(0.66, 0.78, 0.62), (1.0 - mid) * (0.35 + 0.4 * big));
     turfC *= 1.32; float tl = dot(turfC, vec3(0.3, 0.59, 0.11)); // real grass reflects little light: hold bright maps to that, and keep them green, not mint
     turfC = mix(turfC, tl * vec3(1.0, 1.16, 0.44), smoothstep(0.12, 0.3, tl) * 0.7); turfC *= (0.13 + 0.3 * max(0.0, tl - 0.13)) / max(0.13, tl);
-    diffuseColor.rgb = mix(diffuseColor.rgb, turfC, isTurf); }
+    turfC *= max(1.0, 0.105 / max(0.02, dot(turfC, vec3(0.3, 0.59, 0.11)))); // as light as the grass that stands on it
+    diffuseColor.rgb = mix(diffuseColor.rgb, turfC, isTurf); gTurf = isTurf; }
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.02, 0.9), smoothstep(0.55, 0.8, n3.b));
   // Break up the broad turf with fine gravel, straw and irregular exposed soil.
   float nearDetail = 1.0 - smoothstep(22.0, 105.0, length(cameraPosition - vWPos));
@@ -54,9 +57,13 @@ export function upgradeGround(mat, region) {
   float dd = (1.0 - vGUv.y) * 1240.0 - 620.0, ad = abs(dd);
   // the cess: ballast dust, trodden earth and stray stones fading unevenly into the turf
   { float edge = smoothstep(9.5, 5.0, ad + (n1.g - 0.5) * 7.0 + (n2.r - 0.5) * 5.0), stone = smoothstep(0.62, 0.74, n0.r) * nearDetail; vec3 earth = vec3(0.235, 0.185, 0.125) * (0.7 + 0.6 * n1.r) * (0.85 + 0.3 * n0.g);
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(earth, vec3(0.33, 0.3, 0.26), stone * 0.6), edge * 0.8); }
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(earth, vec3(0.33, 0.3, 0.26), stone * 0.6), edge * 0.8); gEarth = edge; }
   // small bare scrapes of soil through the grass
-  { float bare = smoothstep(0.66, 0.78, n1.a * 0.55 + n2.a * 0.45); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + vec3(0.12, 0.092, 0.058) * (0.7 + 0.6 * n0.r), bare * 0.7); }
+  { float bare = smoothstep(0.66, 0.78, n1.a * 0.55 + n2.a * 0.45); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + vec3(0.12, 0.092, 0.058) * (0.7 + 0.6 * n0.r), bare * 0.7); gEarth = max(gEarth, bare); }
+  // real turf and soil: two sizes of each photo, turned against each other so the repeat never shows
+  { vec2 wr = vec2(wp.x * 0.8 - wp.y * 0.6, wp.x * 0.6 + wp.y * 0.8); vec3 tA = rel(texture2D(uTurf, wp * 0.42).rgb), tB = rel(texture2D(uTurf, wr * 0.093).rgb), fn = normalize(cross(dFdx(vWPos), dFdy(vWPos))), an = abs(fn);
+    float steep = smoothstep(0.86, 0.66, an.y); vec2 su = an.y > 0.76 ? wr : an.x > an.z ? vWPos.zy : vWPos.xy; vec3 sA = rel(texture2D(uSoil, su * 0.47).rgb); gSoil = sA; // cuttings: the photo lies on the face, not stretched down it
+    float soil = clamp(max(gEarth, 1.0 - gTurf), 0.0, 1.0); diffuseColor.rgb *= mix(tA * tA * mix(vec3(1.0), tB, 0.8), sA * mix(vec3(0.7 + 0.6 * n1.b), sA * vec3(0.66, 0.53, 0.44), steep), soil); }
   #if ${region === 'punjab' || region === 'gangetic' ? 1 : 0}
     // the painted map's alpha tells each field's row direction (1.0 along the line, ~0.84 across, ~0.69 none)
     float code = diffuseColor.a; diffuseColor.a = 1.0;
@@ -92,7 +99,7 @@ export function upgradeGround(mat, region) {
     float rk = smoothstep(${region === 'ghats' || region === 'himalaya' ? '0.012, 0.035' : region === 'grand' || region === 'foothill' ? '0.03, 0.075' : '0.01, 0.03'}, slope + (n2.g - 0.5) * 0.015) * smoothstep(0.38, 0.6, n3.b * 0.6 + n2.r * 0.4);
     float strata = 0.92 + 0.08 * sin(vWPos.y * ${region === 'ghats' || region === 'himalaya' ? '1.1' : '0.9'} + n2.g * 6.0) + 0.16 * (n1.r - 0.5);
     vec3 rockC = ${region === 'ghats' ? 'vec3(0.2, 0.19, 0.17)' : region === 'konkan' ? 'vec3(0.48, 0.22, 0.14)' : region === 'himalaya' ? 'vec3(0.30, 0.33, 0.38)' : region === 'grand' ? 'vec3(0.36, 0.37, 0.38)' : region === 'foothill' ? 'vec3(0.36, 0.36, 0.32)' : 'vec3(0.6, 0.42, 0.29)'} * (0.8 + 0.4 * n0.r) * strata;
-    diffuseColor.rgb = mix(diffuseColor.rgb, rockC * mix(1.0, 0.6, uWet), rk * 0.85);
+    diffuseColor.rgb = mix(diffuseColor.rgb, rockC * gSoil * mix(gSoil, vec3(1.0), 0.35) * mix(0.72, 0.5, uWet), rk * 0.85);
     #if ${region === 'himalaya' || region === 'grand' ? 1 : 0}
       // Alpine snow blankets upward-facing high cold ridges & cold gullies, while vertical granite cliffs shed snow
       float snowSlope = smoothstep(0.60, 0.84, wn.y + (n1.r - 0.5) * 0.14);
@@ -148,10 +155,11 @@ function mats() {
   const cover = coverMaterial(NIGHT_U);
   const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   rock.onBeforeCompile = (sh) => { // weathered stone: grain, cracks and lichen from the shared noise, projected in world space
-    sh.uniforms.uNoise = { value: noiseTex() };
+    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uRock = ready(photo('rock', { srgb: false }));
     sh.vertexShader = 'varying vec3 vRk;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n #ifdef USE_INSTANCING\n vRk = (instanceMatrix * vec4(transformed, 1.0)).xyz;\n #else\n vRk = transformed;\n #endif');
-    sh.fragmentShader = 'uniform sampler2D uNoise; varying vec3 vRk;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'uniform sampler2D uNoise, uRock; varying vec3 vRk;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   vec2 ra = vRk.xz * 0.55 + vRk.y * 0.31, rb = vec2(vRk.x + vRk.z, vRk.y * 1.6) * 0.42; vec4 k0 = texture2D(uNoise, ra * 2.7), k1 = texture2D(uNoise, rb), k2 = texture2D(uNoise, ra * 0.33);
+  { vec3 ph = texture2D(uRock, ra * 0.9).rgb * texture2D(uRock, rb * 0.5).rgb * 4.0; if (ph.g > 0.01) diffuseColor.rgb *= ph * ph; }
   diffuseColor.rgb *= (0.5 + 0.55 * k0.r + 0.45 * k1.g); diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.44, 0.38, k1.r) ; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.32, 0.2), 0.45 * smoothstep(0.52, 0.66, k2.g * 0.5 + k1.b * 0.5));`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float hb = texture2D(uNoise, vRk.xz * 1.1 + vRk.y * 0.6).r * 0.05 + texture2D(uNoise, vec2(vRk.x + vRk.z, vRk.y) * 0.4).g * 0.12; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(hb) * r1 + dFdy(hb) * r2)); }');
   }; rock.customProgramCacheKey = () => 'rock2';
@@ -234,7 +242,7 @@ function leafCluster(out, c, rad, n, size, tile, tint, crownC, crownR, r) {
   for (let i = 0; i < n; i++) {
     const u = r() * 2 - 1, th = r() * PI * 2, rr = Math.cbrt(r()) * rad, sq = Math.sqrt(1 - u * u);
     const px = c.x + Math.cos(th) * sq * rr, py = c.y + u * rr * 0.75, pz = c.z + Math.sin(th) * sq * rr, sz = size * (0.7 + r() * 0.6);
-    const g = new THREE.PlaneGeometry(sz, sz); g.rotateX(-PI / 2 + (r() - 0.5) * 1.7); g.rotateY(r() * PI * 2); g.rotateZ((r() - 0.5) * 0.9); g.translate(px, py, pz);
+    const g = new THREE.PlaneGeometry(sz, sz); g.rotateX(-PI / 2 + (r() - 0.5) * 2.7); g.rotateY(r() * PI * 2); g.rotateZ((r() - 0.5) * 0.9); g.translate(px, py, pz);
     const p = g.attributes.position, nm = g.attributes.normal, uvA = g.attributes.uv, col = new Float32Array(p.count * 3);
     const dx = px - crownC.x, dy = py - crownC.y, dz = pz - crownC.z, ext = Math.min(1, Math.hypot(dx / crownR.x, dy / crownR.y, dz / crownR.z));
     const ao = 0.48 + 0.52 * (0.6 * ext + 0.4 * clamp(0.5 + dy / (crownR.y * 2), 0, 1)), jit = 0.86 + r() * 0.28, hue = (r() - 0.5) * 0.06;
@@ -389,14 +397,14 @@ function impostorAtlas() {
     const geo = mergeGeometries(parts); geo.userData.shared = true; geo.computeBoundingSphere(); (IMP.geo[k] ||= [])[v] = geo; (IMP.cell[k] ||= [])[v] = [u0, v0, u1 - u0, v1 - v0, w, h];
   });
   rt.scissorTest = false; rt.viewport.set(0, 0, W, H); RENDERER.setScissorTest(prevSc); RENDERER.setRenderTarget(prevRT); RENDERER.setClearColor(prevCol, prevA); RENDERER.setViewport(0, 0, RENDERER.domElement.width / RENDERER.getPixelRatio(), RENDERER.domElement.height / RENDERER.getPixelRatio());
-  IMP.mat.color.setScalar(1.1); mat.dispose();
+  IMP.mat.color.setScalar(1.1); IMP.mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN); }; IMP.mat.customProgramCacheKey = () => 'imp'; mat.dispose();
   // one shared unit cross for mixed woods: each instance picks its own atlas cell, so a whole chunk of forest is one draw
   { const parts = []; for (const ry of [0, PI / 2, PI, PI * 1.5]) { const q = new THREE.PlaneGeometry(1, 1); q.translate(0, 0.5, 0); const nm = q.attributes.normal; for (let j = 0; j < nm.count; j++) nm.setXYZ(j, 0, 0.88, 0.47); q.rotateY(ry); parts.push(q); } IMP.unit = mergeGeometries(parts);
     IMP.woods = IMP.mat.clone(); IMP.woods.onBeforeCompile = (sh) => { // aNear 1: stands in for a real tree and dissolves out as that tree dissolves in
       sh.uniforms.uTreeLod = TREE_LOD;
       sh.vertexShader = 'attribute vec4 aCell; attribute float aNear; uniform vec3 uTreeLod; varying float vLod, vEdge;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = aCell.xy + uv * aCell.zw;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n float td = distance(instanceMatrix[3].xz, cameraPosition.xz); vLod = aNear * (1.0 - smoothstep(uTreeLod.x, uTreeLod.y, td)); vEdge = 1.0 - smoothstep(uTreeLod.z * 0.86, uTreeLod.z, td); if (vLod >= 1.0 || vEdge <= 0.0) transformed *= 0.0;');
-      sh.fragmentShader = 'varying float vLod, vEdge;\n' + DITHER + sh.fragmentShader.replace('#include <map_fragment>', 'float dz = ign(gl_FragCoord.xy); if (dz < vLod || dz >= vEdge) discard;\n#include <map_fragment>'); }; IMP.woods.customProgramCacheKey = () => 'woods2'; }
+      sh.fragmentShader = 'varying float vLod, vEdge;\n' + DITHER + sh.fragmentShader.replace('#include <map_fragment>', 'float dz = ign(gl_FragCoord.xy); if (dz < vLod || dz >= vEdge) discard;\n#include <map_fragment>').replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN); }; IMP.woods.customProgramCacheKey = () => 'woods2'; }
   return IMP;
 }
 // items: [kind, variant, Matrix4, near] (near: a real tree takes over close to the camera)

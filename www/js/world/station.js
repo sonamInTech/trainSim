@@ -7,28 +7,28 @@ import { crowd, dressPerson, MODE, personKind, bodyFor } from './life.js';
 import { setMode } from './creatures.js';
 import { platformKit, trainShed, grandBuilding } from './stationkit.js';
 import { DISTINCT_MAJOR_STYLES, buildDistinctStation, addSubwaysAndEscalators } from './StationGenerator.js';
+import { photo, weather } from './photo.js';
 import { architecture } from './StationArchitecture.js';
 import { getStationIdentity } from './StationIdentityManager.js';
 
-const tileTex = () => { const t = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#b9b3a8'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(80,70,60,.35)'; g.lineWidth = 2; for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32, h); g.stroke(); g.beginPath(); g.moveTo(0, i * 32); g.lineTo(w, i * 32); g.stroke(); } for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`; g.fillRect(Math.random() * w, Math.random() * h, 4, 4); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
-const brickTex = () => { const t = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#8f3f2c'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) for (let x = (y / 16) % 2 ? -16 : 0; x < w; x += 32) { g.fillStyle = `rgb(${140 + Math.random() * 40},${60 + Math.random() * 20},${40 + Math.random() * 15})`; g.fillRect(x + 1, y + 1, 30, 14); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 let SM = null;
 export function stationMaterials() {
   if (SM) return SM;
   SM = {
-    plat: new THREE.MeshStandardMaterial({ map: tileTex(), roughness: 0.8 }),
-    edge: new THREE.MeshStandardMaterial({ color: 0x9a968e, roughness: 0.85 }),
-    yellow: new THREE.MeshStandardMaterial({ color: 0xf2c21b, roughness: 0.6 }),
-    roofTop: new THREE.MeshStandardMaterial({ color: 0x3d6f5a, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide }),
-    steel: new THREE.MeshStandardMaterial({ color: 0x5d6670, roughness: 0.5, metalness: 0.6 }),
-    wall: new THREE.MeshStandardMaterial({ vertexColors: true, map: wallTexture(), roughness: 0.85 }),
-    brick: new THREE.MeshStandardMaterial({ map: brickTex(), roughness: 0.9 }),
-    plain: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
-    tile: new THREE.MeshStandardMaterial({ color: 0x9c3b25, roughness: 0.75, side: THREE.DoubleSide }),
-    glass: new THREE.MeshStandardMaterial({ color: 0x446277, roughness: 0.23, metalness: 0.19, emissive: 0xffd9a0, emissiveIntensity: 0 }),
+    plat: new THREE.MeshStandardMaterial({ map: photo('paver'), normalMap: photo('paver-n', { srgb: false }), roughness: 0.82 }),
+    edge: weather(new THREE.MeshStandardMaterial({ color: 0x9a968e, roughness: 0.85 })),
+    yellow: weather(new THREE.MeshStandardMaterial({ color: 0xd9a514, roughness: 0.7 }), { scale: 0.8 }),
+    roofTop: weather(new THREE.MeshStandardMaterial({ color: 0x3d6f5a, roughness: 0.6, metalness: 0.15, side: THREE.DoubleSide }), { bump: 0 }),
+    steel: weather(new THREE.MeshStandardMaterial({ color: 0x7f868a, roughness: 0.6, metalness: 0.12 }), { k: 0.9 }),
+    wall: weather(new THREE.MeshStandardMaterial({ vertexColors: true, map: wallTexture(), roughness: 0.88 })),
+    brick: new THREE.MeshStandardMaterial({ map: photo('brick', { repeat: 4 }), normalMap: photo('brick-n', { srgb: false, repeat: 4 }), roughness: 0.92 }),
+    plain: weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })),
+    tile: weather(new THREE.MeshStandardMaterial({ color: 0x8a4030, roughness: 0.85, side: THREE.DoubleSide })),
+    glass: weather(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0, emissive: 0xffd9a0, emissiveIntensity: 0 }), { k: 0, bump: 0, frame: true }),
+    clear: new THREE.MeshStandardMaterial({ color: 0x9fb0b0, roughness: 0.06, transparent: true, opacity: 0.28, depthWrite: false }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xffe6b0, emissiveIntensity: 0.1 }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.8 }),
-    shed: new THREE.MeshStandardMaterial({ color: 0xb4bcc1, roughness: 0.7, metalness: 0.16, emissive: 0x171920, side: THREE.DoubleSide }),
+    wood: weather(new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.8 })),
+    shed: weather(new THREE.MeshStandardMaterial({ color: 0xa9aeb0, roughness: 0.7, metalness: 0.1, emissive: 0x171920, side: THREE.DoubleSide }), { bump: 0 }),
     skylight: new THREE.MeshStandardMaterial({ color: 0xf2f5f6, roughness: 0.4, emissive: 0xfff6e4, emissiveIntensity: 0.22, transparent:true, opacity:.47, depthWrite:false, side: THREE.DoubleSide }),
   };
   return SM;

@@ -391,9 +391,11 @@ export function addSubwaysAndEscalators(path, st, specs, S) {
       const fe = frameAt(path, st.s + st.platLen * 0.11, c, PH);
       const eb = new Batch();
       eb.add(box(8.8, 0.9, 1.8), S.steel, 0, 2.3, 0, 0, 0, 0.48); // inclined truss
-      eb.add(box(9.0, 0.14, 1.85), S.plain, 0, 2.82, 0, 0, 0, 0.48, 1, 1, 1, C('#16191d')); // rubber step belt
-      eb.add(box(8.8, 0.85, 0.1), S.glass, 0, 2.95, 0.88, 0, 0, 0.48); // glass balustrade
-      eb.add(box(8.8, 0.85, 0.1), S.glass, 0, 2.95, -0.88, 0, 0, 0.48);
+      // ribbed metal steps with worn yellow noses, climbing with the truss
+      for (let k = -10; k <= 10; k++) { const x = k * 0.41 * Math.cos(0.48) - 0.24, y = 2.84 + k * 0.41 * Math.sin(0.48); eb.add(box(0.4, 0.2, 1.16), S.plain, x, y, 0, 0, 0, 0, 1, 1, 1, C('#6d7174')); eb.add(box(0.03, 0.012, 1.16), S.plain, x - 0.18, y + 0.104, 0, 0, 0, 0, 1, 1, 1, C('#c79a1e')); }
+      for (const z of [-0.88, 0.88]) eb.add(box(8.9, 0.07, 0.16), S.plain, -0.2, 3.4, z, 0, 0, 0.48, 1, 1, 1, C('#1d1f21')); // rubber handrails
+      eb.add(box(8.8, 0.85, 0.03), S.clear, 0, 2.95, 0.88, 0, 0, 0.48); // glass balustrade
+      eb.add(box(8.8, 0.85, 0.03), S.clear, 0, 2.95, -0.88, 0, 0, 0.48);
       eb.build(fe, { cast: false });
       const escSign = boardMesh('ESCALATOR → FOB', 3.4, 0.48, '#0f7a44', '#fff');
       escSign.position.set(-2.5, 2.9, 1.0); fe.add(escSign);

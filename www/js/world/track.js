@@ -3,60 +3,29 @@
 import { THREE, PI, canvasTex, rng } from '../lib/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PREFAB } from './props.js';
+import { photo, weather } from './photo.js';
 
 const RAIL = [[-0.075, -0.172], [0.075, -0.172], [0.075, -0.160], [0.012, -0.140], [0.008, -0.06], [0.036, -0.045], [0.036, -0.006], [0.03, 0], [-0.03, 0], [-0.036, -0.006], [-0.036, -0.045], [-0.008, -0.06], [-0.012, -0.140], [-0.075, -0.160]];
 const GAUGE_C = 0.874;
-let ballastTex;
 export const TRACK_MAT = {};
-// height field -> tangent-space normal map (for ballast stones and concrete)
-function normalFrom(hf, W, H, k = 2.5) {
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), img = g.createImageData(W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const hl = hf[y * W + ((x - 1 + W) % W)], hr = hf[y * W + ((x + 1) % W)], hu = hf[((y - 1 + H) % H) * W + x], hd = hf[((y + 1) % H) * W + x];
-    let nx = (hl - hr) * k, ny = (hu - hd) * k, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-    const i = (y * W + x) * 4; img.data[i] = (nx * 0.5 + 0.5) * 255; img.data[i + 1] = (ny * 0.5 + 0.5) * 255; img.data[i + 2] = nz * 255; img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
-}
 export function initTrackMaterials(lite = false) {
   TRACK_MAT._off = {}; // polygon-offset clones for network tracks are rebuilt with the materials
   TRACK_MAT.lite = lite; // phones / Low: plain box sleepers (12 triangles) and no rail clips (sub-pixel at those resolutions)
-  if (TRACK_MAT.rail) return TRACK_MAT;
-  // ballast: packed angular granite chips with baked mipmapped sleepers (anti-Moire far bed)
-  const BW = 512, hf = new Float32Array(BW * BW), r = rng(5);
-  ballastTex = canvasTex(BW, BW, (g, w, h) => {
-    g.fillStyle = '#6f6b66'; g.fillRect(0, 0, w, h);
-    // Mipmapped sleeper bands along u (8 sleepers per 4.8 m repeat) within sleeper width (|d| <= 1.35 / 2.55)
-    const y0 = Math.round((0.5 - 1.35 / 5.1) * h), yH = Math.round((2.70 / 5.1) * h);
-    for (let k = 0; k < 8; k++) {
-      const cx = (k / 8) * w, sw = Math.round((0.24 / 4.8) * w);
-      for (const ox of [cx - sw / 2, cx - sw / 2 + w, cx - sw / 2 - w]) {
-        if (ox + sw <= 0 || ox >= w) continue;
-        g.fillStyle = '#979289';
-        g.fillRect(ox, y0, sw, yH);
-        g.fillStyle = 'rgba(42, 38, 34, 0.35)';
-        g.fillRect(ox, y0, 2, yH); g.fillRect(ox + sw - 2, y0, 2, yH);
-      }
-    }
-    for (let i = 0; i < 5200; i++) {
-      const cx = r() * w, cy = r() * h, rad = 3 + r() * 7, sq = 0.55 + r() * 0.4, ang = r() * PI, c = 95 + r() * 120, warm = (r() - 0.5) * 16;
-      g.save(); g.translate(cx, cy); g.rotate(ang); const gr = g.createRadialGradient(-rad * 0.3, -rad * 0.3, 0, 0, 0, rad);
-      gr.addColorStop(0, `rgba(${c + 25 + warm | 0},${c + 22 | 0},${c + 18 - warm | 0},0.82)`); gr.addColorStop(1, `rgba(${c * 0.62 + warm | 0},${c * 0.6 | 0},${c * 0.58 - warm | 0},0.72)`);
-      g.fillStyle = gr; g.beginPath(); const sides = 5 + Math.floor(r() * 3); for (let k = 0; k < sides; k++) { const a = (k / sides) * PI * 2, rr = rad * (0.75 + r() * 0.3); g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * sq); } g.closePath(); g.fill(); g.restore();
-      for (let yy = -rad; yy <= rad; yy++) for (let xx = -rad; xx <= rad; xx++) { const d = Math.hypot(xx, yy / sq) / rad; if (d < 1) { const X = ((cx + xx) | 0 + BW) % BW, Y = ((cy + yy) | 0 + BW) % BW; hf[((Y % BW) + BW) % BW * BW + ((X % BW) + BW) % BW] = Math.max(hf[((Y % BW) + BW) % BW * BW + ((X % BW) + BW) % BW], (1 - d * d) * rad * 0.12); } }
-    }
-  });
-  ballastTex.wrapS = ballastTex.wrapT = THREE.RepeatWrapping;
-  const ballastN = normalFrom(hf, BW, BW, 2.2);
-  TRACK_MAT.ballast = new THREE.MeshStandardMaterial({ map: ballastTex, normalMap: ballastN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.96, vertexColors: true });
+  if (TRACK_MAT.rail) { TRACK_MAT.sleeperGeo = TRACK_MAT.sleepers[lite ? 1 : 0]; return TRACK_MAT; }
+  // ballast: crushed granite (assets/tex, 2.4 x 2.55 m). Sleepers sink out of the bed with distance, so the shader lays
+  // their bands into the stone from there on (8 per 4.8 m along u, 2.7 m wide across v)
+  TRACK_MAT.ballast = new THREE.MeshStandardMaterial({ map: photo('ballast', { repeat: 2 }), normalMap: photo('ballast-n', { srgb: false, repeat: 2 }), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.96, vertexColors: true });
+  TRACK_MAT.ballast.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { vec2 bu = vMapUv * 0.5; float fw = fwidth(bu.x * 8.0), band = 1.0 - smoothstep(0.2 - fw, 0.2 + fw, abs(fract(bu.x * 8.0 + 0.5) - 0.5)); band = mix(band, 0.4, smoothstep(0.35, 0.9, fw));
+    band *= step(abs(bu.y - 0.5), 0.2647) * smoothstep(26.0, 50.0, length(vViewPosition)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.285, 0.26), band * 0.85); }`);
+  };
+  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast';
   // rails: bright worn running band, steel head, rusty web and foot (colours per profile vertex)
-  TRACK_MAT.rail = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.65, side: THREE.DoubleSide });
+  TRACK_MAT.rail = weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.25, side: THREE.DoubleSide }), { scale: 1.3, bump: 0 });
   TRACK_MAT.railTop = new THREE.MeshStandardMaterial({ color: 0xdfe2e4, roughness: 0.14, metalness: 1 });
   // PSC sleepers: weathered concrete with aggregate speckle, normal map & smooth distance sink to prevent Moire aliasing
-  const SW = 256, shf = new Float32Array(SW * SW), r2 = rng(9);
-  const sTex = canvasTex(SW, SW, (g, w, h) => { g.fillStyle = '#b3afa6'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4000; i++) { const x = r2() * w, y = r2() * h, c = 120 + r2() * 90, s2 = 0.6 + r2() * 1.8; g.fillStyle = `rgba(${c},${c - 3},${c - 8},0.6)`; g.fillRect(x, y, s2, s2); shf[(y | 0) * SW + (x | 0)] = r2() * 0.6; } for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(90,70,50,${0.05 + r2() * 0.1})`; g.beginPath(); g.ellipse(r2() * w, r2() * h, 10 + r2() * 30, 4 + r2() * 10, 0, 0, PI * 2); g.fill(); } });
-  sTex.wrapS = sTex.wrapT = THREE.RepeatWrapping;
-  TRACK_MAT.sleeper = new THREE.MeshStandardMaterial({ map: sTex, normalMap: normalFrom(shf, SW, SW, 2), roughness: 0.93, vertexColors: true });
+  TRACK_MAT.sleeper = new THREE.MeshStandardMaterial({ map: photo('grain'), normalMap: photo('grain-n', { srgb: false }), roughness: 0.93, vertexColors: true }); TRACK_MAT.sleeper.color.setRGB(1.75, 1.68, 1.55);
   TRACK_MAT.sleeper.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace(
       '#include <project_vertex>',
@@ -84,7 +53,10 @@ export function initTrackMaterials(lite = false) {
   TRACK_MAT.clip = new THREE.MeshStandardMaterial({ color: 0x2b2e32, roughness: 0.55, metalness: 0.6 });
   TRACK_MAT.wire = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.4, metalness: 0.85 });
   TRACK_MAT.mast = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.5 });
-  TRACK_MAT.sleeperGeo = sleeperGeometry(); if (lite) { const bb = new THREE.Box3().setFromBufferAttribute(TRACK_MAT.sleeperGeo.attributes.position), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()); TRACK_MAT.sleeperGeo.dispose(); TRACK_MAT.sleeperGeo = new THREE.BoxGeometry(sz.x, sz.y, sz.z).translate(c.x, c.y, c.z); } TRACK_MAT.sleeperGeo.userData.shared = true;
+  // two sleepers: the moulded one, and a plain box for phones / Low (white vertex colours: the material multiplies by them)
+  const full = sleeperGeometry(), bb = new THREE.Box3().setFromBufferAttribute(full.attributes.position), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+  const plain = new THREE.BoxGeometry(sz.x * 0.86, sz.y, sz.z).translate(c.x, c.y, c.z); plain.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(plain.attributes.position.count * 3).fill(1), 3));
+  full.userData.shared = plain.userData.shared = true; TRACK_MAT.sleepers = [full, plain]; TRACK_MAT.sleeperGeo = TRACK_MAT.sleepers[lite ? 1 : 0];
   TRACK_MAT.clipGeo = clipGeometry(); TRACK_MAT.clipGeo.userData.shared = true;
   return TRACK_MAT;
 }
@@ -94,8 +66,8 @@ function sleeperGeometry() {
   const L = 2.75, segs = [-1.375, -1.2, -0.95, -0.55, 0, 0.55, 0.95, 1.2, 1.375], pos = [], uv = [], col = [], idx = [];
   const sec = (z) => { const az = Math.abs(z), deep = az > 0.6 && az < 1.15 ? 1 : 0.93; const bw = 0.25, tw = 0.17 + (az > 0.6 ? 0.03 : 0), h = 0.2 * deep; return [[-bw / 2, -0.1], [bw / 2, -0.1], [tw / 2 + 0.01, -0.1 + h - 0.015], [tw / 2 - 0.01, -0.1 + h], [-tw / 2 + 0.01, -0.1 + h], [-tw / 2 - 0.01, -0.1 + h - 0.015]]; };
   segs.forEach((z, i) => { sec(z).forEach(([x, y], j) => { pos.push(x, y, z); uv.push(z / L * 2 + 0.5, j / 6); const seat = Math.abs(Math.abs(z) - 0.874) < 0.13 && y > 0.05 ? 0.25 : 1; col.push(seat, seat, seat); }); });
-  const n = 6; for (let i = 0; i < segs.length - 1; i++) for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + ((j + 1) % n); idx.push(a, a + n, b, b, a + n, b + n); }
-  for (const [i0, flip] of [[0, true], [(segs.length - 1) * n, false]]) for (let j = 1; j < n - 1; j++) idx.push(...(flip ? [i0, i0 + j + 1, i0 + j] : [i0, i0 + j, i0 + j + 1]));
+  const n = 6; for (let i = 0; i < segs.length - 1; i++) for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + ((j + 1) % n); idx.push(a, b, a + n, b, b + n, a + n); }
+  for (const [i0, flip] of [[0, true], [(segs.length - 1) * n, false]]) for (let j = 1; j < n - 1; j++) idx.push(...(flip ? [i0, i0 + j, i0 + j + 1] : [i0, i0 + j + 1, i0 + j]));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   const ng = g.toNonIndexed(); ng.computeVertexNormals(); return ng;
 }
@@ -140,7 +112,7 @@ const BALLAST_OPTS = { step: 4, uScale: 1 / 4.8, vScale: 1 / 5.1, vOff: 0.5, fla
 // toe of the shoulder fouled with soil, clean stone on the shoulders, rusty brake dust under the rails and in the four-foot
 const BALLAST_C = [[0.62, 0.52, 0.42], [0.82, 0.76, 0.68], [0.98, 0.96, 0.93], [1, 0.98, 0.95], [0.86, 0.76, 0.66], [0.8, 0.7, 0.6], [0.8, 0.7, 0.6], [0.86, 0.76, 0.66], [1, 0.98, 0.95], [0.98, 0.96, 0.93], [0.82, 0.76, 0.68], [0.62, 0.52, 0.42]];
 BALLAST_OPTS.colors = BALLAST_C;
-const RAIL_C = RAIL.map(([x, y]) => (y > -0.012 ? [0.78, 0.78, 0.78] : y > -0.05 ? [0.5, 0.48, 0.46] : [0.45, 0.3, 0.2]));
+const RAIL_C = RAIL.map(([x, y]) => (y > -0.004 ? [0.6, 0.59, 0.58] : y > -0.05 ? [0.24, 0.16, 0.115] : [0.2, 0.115, 0.075]));
 export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tunnels = [], mastAt = null } = {}) {
   const g = new THREE.Group(), M = TRACK_MAT;
   // ballast, skipped over bridge decks

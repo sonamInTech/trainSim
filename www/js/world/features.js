@@ -1,3 +1,4 @@
+import { weather } from './photo.js';
 import { bridgeLayout } from './bridgeLayout.js';
 import { waterStrip } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
@@ -17,13 +18,13 @@ const FM = {};
 export function featureMats() { return fm(); }
 function fm() {
   if (FM.steel) return FM;
-  FM.steel = new THREE.MeshStandardMaterial({ color: 0x5d6670, roughness: 0.5, metalness: 0.6 });
+  FM.steel = weather(new THREE.MeshStandardMaterial({ color: 0x7b8286, roughness: 0.6, metalness: 0.15 }));
   FM.black = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.6 });
   FM.white = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.6 });
-  FM.concrete = new THREE.MeshStandardMaterial({ color: 0xb0aca3, roughness: 0.95 });
-  FM.stone = new THREE.MeshStandardMaterial({ color: 0x8b8378, roughness: 0.95, side: THREE.DoubleSide });
+  FM.concrete = weather(new THREE.MeshStandardMaterial({ color: 0xa39e94, roughness: 0.95 }));
+  FM.stone = weather(new THREE.MeshStandardMaterial({ color: 0x8b8378, roughness: 0.95, side: THREE.DoubleSide }));
   FM.rock = new THREE.MeshStandardMaterial({ color: 0x5f5a50, roughness: 1, side: THREE.DoubleSide, flatShading: true });
-  FM.girder = new THREE.MeshStandardMaterial({ color: 0x4f5b66, roughness: 0.55, metalness: 0.6 });
+  FM.girder = weather(new THREE.MeshStandardMaterial({ color: 0x5c6468, roughness: 0.65, metalness: 0.15 }));
   FM.water = waterMaterial(0x2d5658);
   FM.river = waterMaterial(0x33747c,{opacity:1,scale:.12,flow:[.047,.018]});
   FM.road = new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (g, w, h) => {

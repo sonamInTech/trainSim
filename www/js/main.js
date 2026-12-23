@@ -31,12 +31,13 @@ import { grimeMaps } from './world/nature.js';
 import { parseOSM, matchStation, osmSave, osmKeys, osmDelete } from './world/city.js';
 import { STATION_GEO, GEO_SOURCES } from './data/geo.js';
 import { loadBlenderCharacters } from './world/creatures.js';
+import { preloadPhotos } from './world/photo.js';
 {
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const loadEl = $('#load'), loadMsg = $('#loadMsg');
 window.addEventListener('error', (e) => { console.error(e.error || e); loadMsg.textContent = 'Error: ' + e.message; loadEl.classList.remove('done'); });
-try { await Promise.all([loadBlenderCharacters(), Promise.race([Promise.all(['800 60px "Noto Sans Devanagari"', '800 60px "Noto Sans Gurmukhi"', '700 60px "Barlow Condensed"'].map((f) => document.fonts.load(f, 'अਅA'))), new Promise((r) => setTimeout(r, 2500))])]); } catch (e) {}
+try { await Promise.all([loadBlenderCharacters(), Promise.race([preloadPhotos(), new Promise((r) => setTimeout(r, 12000))]), Promise.race([Promise.all(['800 60px "Noto Sans Devanagari"', '800 60px "Noto Sans Gurmukhi"', '700 60px "Barlow Condensed"'].map((f) => document.fonts.load(f, 'अਅA'))), new Promise((r) => setTimeout(r, 2500))])]); } catch (e) {}
 
 const save = Save.load();
 // Dev build: everything unlocked on every launch (new trains, routes and missions included), max rank, unlimited coins.

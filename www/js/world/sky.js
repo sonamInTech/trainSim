@@ -1,5 +1,6 @@
 // Sky dome (gradient, sun, drifting fbm clouds, stars), day/night lighting, weather (fog, rain,
 // thunderstorm lightning) and the adhesion/visibility factors that weather feeds into physics.
+import './look.js';
 import { solarPosition } from '../data/geo.js';
 import { THREE, V3, lerp, clamp, smooth, rng } from '../lib/util.js';
 
@@ -214,10 +215,10 @@ export class SkySystem {
     hor.lerp(new THREE.Color(0.02, 0.03, 0.055), this.night); top.lerp(new THREE.Color(0.012, 0.018, 0.04), this.night);
     this.horizon = hor; this.zenith = top;
     // sun: physically tinted by day, cool blue moonlight at night
-    this.sun.intensity = 2.93 * day * w.light + this.night * 0.38 * (1 - w.dark * 0.6);
+    this.sun.intensity = 5.2 * day * w.light + this.night * 0.38 * (1 - w.dark * 0.6);
     this.sun.color.copy(sunCol).lerp(new THREE.Color(0.55, 0.68, 1.0), this.night);
     this.sun.castShadow = day * w.light > 0.15 || this.night > 0.5;
-    this.hemi.intensity = lerp(0.16, 0.72, day) * lerp(1, 1.12, w.dark);
+    this.hemi.intensity = lerp(0.16, 0.6, day) * lerp(1, 1.12, w.dark);
     const groundC = new THREE.Color(
       this.region === 'rajasthan' ? 0xa88d66
         : this.region === 'deccan' ? 0x8a6443
@@ -237,7 +238,7 @@ export class SkySystem {
     this.baseFogDensity = base * (w.fog * (1 + morning * 0.5)) * (1 + this.night * 0.4);
     this.scene.fog.density = this.baseFogDensity;
     this.scene.environmentIntensity = lerp(0.35, 1.0, day) * lerp(1, 0.8, w.dark);
-    this.renderer.toneMappingExposure = lerp(1.05, 0.95, day) * (this.exposure || 1);
+    this.renderer.toneMappingExposure = lerp(1.6, 1.42, day) * (this.exposure || 1);
     this.refreshEnv();
     this.rain.visible = w.rain > 0;
     this.snow.visible = (w.snow || 0) > 0;
