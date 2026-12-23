@@ -60,7 +60,7 @@ export function buildTeaEstateChunk(path, ground, region, s0, s1, seed, avoid) {
         const sy = 0.85 + r() * 0.3;
         m4.compose(v.set(x, y - 0.08, z), q, sc.set(1.0 + r() * 0.15, sy, 0.95 + r() * 0.18));
         mats.push(m4.clone());
-        const c = new THREE.Color(r() < 0.45 ? 0x3b8f30 : r() < 0.8 ? 0x4ca838 : 0x2f7828);
+        const c = new THREE.Color(r() < 0.45 ? 0x3f5f2c : r() < 0.8 ? 0x4d6e33 : 0x344f26);
         cols.push(c);
       }
     }

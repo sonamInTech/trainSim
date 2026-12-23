@@ -154,7 +154,7 @@ export class TrainOnTrack {
     if (this.ai) { this.lights = true; return; } // AI trains: lit lenses only, no per-train spotlight (it would add a light to every shader)
     // phones / Low: no headlight spotlight (a spot light adds per-pixel lighting work to every surface); the lit lenses and beam cone stay
     if (!['mobile', 'low'].includes((window.__gfx || {}).preset)) {
-      this.beam = new THREE.SpotLight(0xfff2d6, 0, 260, 0.3, 0.6, 1.5);
+      this.beam = new THREE.SpotLight(0xfff2d6, 0, 260, 0.46, 1, 0.8);
       this.beam.position.set(lead.headlight?.x ?? lead.length / 2, lead.headlight?.y ?? 2.6, 0); this.beam.target.position.set(lead.length / 2 + 60, 0.3, 0);
       lead.body.add(this.beam, this.beam.target);
     }
@@ -168,7 +168,7 @@ export class TrainOnTrack {
   }
   setLights(on, night) { this.lights = on; setHeadlights(M.lens, on); this.night = night; this.updateBeam(this.haze || 0); }
   // haze: 0 clear daylight .. 1 dense fog / heavy rain / night
-  updateBeam(haze) { if (!this.beam && !this.coneMat) return; this.haze = haze; const on = this.lights, k = on ? Math.max(this.night ? 1 : 0, haze) : 0; if (this.beam) this.beam.intensity = k * 1600; if (this.coneMat) this.coneMat.uniforms.uI.value = on ? (this.night ? 0.05 : 0) + haze * 0.07 : 0; }
+  updateBeam(haze) { if (!this.beam && !this.coneMat) return; this.haze = haze; const on = this.lights, k = on ? Math.max(this.night ? 1 : 0, haze) : 0; if (this.beam) this.beam.intensity = k * 62; if (this.coneMat) this.coneMat.uniforms.uI.value = on ? (this.night ? 0.05 : 0) + haze * 0.07 : 0; }
   place(sHead, v) {
     const P = this.path, a = {}, b = {}, c = {}, e = {}, dir = this.dir || 1, lat = this.lat, L = P.length;
     const W = (s, o) => { P.at(s, o); if (lat) { const d = lat(s); o.x -= Math.sin(o.h) * d; o.z += Math.cos(o.h) * d; } return o; };

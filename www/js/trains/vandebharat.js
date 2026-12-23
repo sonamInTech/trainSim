@@ -547,33 +547,34 @@ export function buildVBCar(kind, liveryId = 'blue', label = 'C2', reversed = fal
     const fairing=[[-1.875,-.081],[-1.83,.091],[-1.72,.201],[-1.54,.26],[1.54,.26],[1.72,.201],[1.83,.091],[1.875,-.081]];
     b.add(extrude(fairing,2.06,0),M.roofGrey,x,YT,-1.03);
     b.add(box(3.77,.067,2.14),M.grey,x,YT-.041,0);
-    b.add(box(2.87,.024,1.94),M.midGrey,x,YT+.248,0);
+    // every layer stands well clear of the one below: faces at (nearly) the same height flicker
+    b.add(box(2.87,.05,1.94),M.midGrey,x,YT+.262,0);
     for (const dx of [-0.92, 0, 0.92]) {
-      b.add(cyl(.397,.02,24),M.roofGrey,x+dx,YT+.264,0);
-      b.add(cyl(.365,.012,24),M.black,x+dx,YT+.275,0);
-      b.add(cyl(.078,.025,12),M.midGrey,x+dx,YT+.284,0);
-      for (let k=0;k<8;k++) b.add(box(.706,.012,.014),M.midGrey,x+dx,YT+.289,0,0,k*PI/8);
+      b.add(cyl(.397,.03,24),M.roofGrey,x+dx,YT+.297,0);
+      b.add(cyl(.365,.03,24),M.black,x+dx,YT+.312,0);
+      b.add(cyl(.078,.05,12),M.midGrey,x+dx,YT+.337,0);
+      for (let k=0;k<8;k++) b.add(box(.706,.014,.02),M.midGrey,x+dx,YT+.343+k*.0004,0,0,k*PI/8);
       for (const z of [-.66,.66]) {
-        b.add(box(.78,.015,.38),M.black,x+dx,YT+.266,z);
-        for (let i=-3;i<=3;i++) b.add(box(.024,.023,.38),M.midGrey,x+dx+i*.10,YT+.268,z);
+        b.add(box(.78,.04,.38),M.black,x+dx,YT+.291,z);
+        for (let i=-3;i<=3;i++) b.add(box(.03,.03,.37),M.midGrey,x+dx+i*.10,YT+.314,z);
       }
     }
     for(const s of [-1,1]){
       const dir=x>0?1:-1;
       const vent=x+dir*.69;
-      b.add(box(1.59,.179,.018),M.dark,vent,YT+.108,s*1.036);
-      for(let i=0;i<18;i++) b.add(box(.021,.18,.022),M.midGrey,vent-.73+i*.086,YT+.109,s*1.052);
-      b.add(box(1.58,.015,.025),M.midGrey,vent,YT+.113,s*1.051);
+      b.add(box(1.59,.179,.04),M.dark,vent,YT+.108,s*1.034);
+      for(let i=0;i<18;i++) b.add(box(.024,.18,.04),M.midGrey,vent-.73+i*.086,YT+.109,s*1.054);
+      b.add(box(1.58,.02,.05),M.midGrey,vent,YT+.113,s*1.061);
       for(const d of [.19,.95,1.53]) {
-        b.add(box(.021,.235,.017),M.grey,x-dir*d,YT+.096,s*1.031);
-        b.add(box(.062,.037,.032),M.steel,x-dir*d,YT+.066,s*1.046);
+        b.add(box(.024,.235,.04),M.grey,x-dir*d,YT+.096,s*1.028);
+        b.add(box(.062,.037,.05),M.steel,x-dir*d,YT+.066,s*1.046);
       }
     }
   };
   for(const x of driving?[-9.22,2.11]:[-9.073,9.073]) acUnit(x);
   for(let k=-6;k<=6;k++){
     const z=k*.152;
-    b.add(box(driving?19.5:23,.032,.05),M.midGrey,driving?-1.56:0,YT-.0615*z*z,z);
+    b.add(box(driving?19.5:23,.05,.05),M.midGrey,driving?-1.56:0,YT-.003-.0615*z*z,z);
   }
   for(const x of driving?[-5.6,-1.4]:kind==='TC'?[-4.26,4.92]:[-4.29,0,4.29]){
     b.add(box(.862,.069,.926),M.grey,x,YT+.025,0);

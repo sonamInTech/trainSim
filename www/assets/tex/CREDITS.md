@@ -1,6 +1,7 @@
 # Photo textures
 All scans are CC0 (public domain) from Poly Haven, repackaged for the game.
 - brick: "Large Red Bricks", Rob Tuytel, https://polyhaven.com/a/large_red_bricks (toned down)
+- masonry (tunnel linings and portals): "Medieval Blocks 03", Rob Tuytel, https://polyhaven.com/a/medieval_blocks_03
 - grain, paver: made from "White Plaster 02", Rob Tuytel, https://polyhaven.com/a/white_plaster_02
   and "Smooth Concrete Floor", Dimitrios Savva, https://polyhaven.com/a/smooth_concrete_floor
 - cover (grass, weeds, flowers, crops; the 3D scans photographed from the side): "Grass Medium 01", "Weed Plant 02",

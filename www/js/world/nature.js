@@ -7,7 +7,7 @@ import { shared } from './props.js';
 import { NATURAL_GREEN } from './look.js';
 import { photo, ready } from './photo.js';
 import { dominantRegionAt } from './route.js';
-import { leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, TREE_LOD, COVER_K, DITHER } from './foliage.js';
+import { leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, TREE_LOD, WOOD_LOD, COVER_K, DITHER } from './foliage.js';
 
 const C = (h) => new THREE.Color(h);
 
@@ -213,7 +213,11 @@ function frond(base, a, len, droop, tint, seed) { // a bent palm frond strip
 function assemble(barks, leaves) {
   // one geometry, one material: legacy parts address the left (leaf) half of the 2:1 atlas, new tubes the bark half
   const strip = (g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); if (!g.userData.atlas2) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5); } return g.index ? g.toNonIndexed() : g; };
-  const geo = mergeGeometries([...barks, ...leaves].map(strip)); geo.userData.shared = true; geo.computeBoundingSphere();
+  // behind the tree itself lies a light copy that only the shadow pass draws: stem and main limbs, and every third
+  // leaf card enlarged to close the gaps. It throws the same soft shade for a third of the work.
+  const B = barks.map(strip), L = leaves.map(strip), full = [...B, ...L].reduce((n, g) => n + g.attributes.position.count, 0), shade = B.filter((g) => barks.length < 12 || g.attributes.position.count >= 120);
+  let q = 0; for (const g of L) { if (g.attributes.position.count !== 6) { shade.push(g); continue; } if (q++ % 3) continue; const c = g.clone(), p = c.attributes.position; let x = 0, y = 0, z = 0; for (let i = 0; i < 6; i++) { x += p.getX(i) / 6; y += p.getY(i) / 6; z += p.getZ(i) / 6; } c.translate(-x, -y, -z).scale(1.6, 1.6, 1.6).translate(x, y, z); shade.push(c); }
+  const geo = mergeGeometries([...B, ...L, ...shade]); geo.userData.shared = true; geo.computeBoundingSphere(); geo.setDrawRange(0, full); geo.userData.shade = [full, geo.attributes.position.count - full, full];
   return geo;
 }
 /* ---------------- procedural branching trees ----------------
@@ -301,6 +305,22 @@ const SPECIES = {
   khejri: { trunk: { h: 2.6, r: 0.2, lean: 0.5, crook: 0.4 }, scaffold: [3, 5], spread: 1.0, up: 0.12, ratio: [0.7, 0.6], taper: 0.5, levels: 2, shell: 12, leaf: { size: 1.35, tile: 1, per: 7, rad: 0.85, tint: C('#a9b26c') }, bark: C('#5a4634'), crown: { y: 3.4, rx: 2.8, ry: 1.0 } },
   babool: { trunk: { h: 2.2, r: 0.18, lean: 0.4, crook: 0.3 }, scaffold: [4, 5], spread: 1.1, up: 0.06, ratio: [0.85, 0.6], taper: 0.5, levels: 2, shell: 16, leaf: { size: 1.35, tile: 1, per: 7, rad: 0.85, tint: C('#8ea05c') }, bark: C('#3e3226'), crown: { y: 3.0, rx: 3.2, ry: 0.8 } },
   forest: { trunk: { h: 8.5, r: 0.4, lean: 0.12, crook: 0.1 }, along: 0.55, belly: 0.55, scaffold: [6, 8], spread: 0.85, up: 0.3, ratio: [0.4, 0.55], taper: 0.45, levels: 2, shell: 40, leaf: { size: 1.75, tile: 0, per: 7, rad: 1.25, tint: C('#83a552') }, bark: C('#6a5a48'), crown: { y: 9.0, rx: 4.4, ry: 3.4 } },
+  // sal: tall clean stem, dense dark oval crown; the forest tree of the foothills and Chota Nagpur
+  sal: { trunk: { h: 11.5, r: 0.3, lean: 0.06, crook: 0.06 }, along: 0.5, belly: 0.4, scaffold: [6, 7], spread: 0.68, up: 0.45, ratio: [0.27, 0.55], taper: 0.4, levels: 2, shell: 26, leaf: { size: 1.7, tile: 0, per: 5, rad: 1.1, tint: C('#7a9a4a') }, bark: C('#5b4a3c'), crown: { y: 10, rx: 3, ry: 3.6 } },
+  // teak: pale straight stem, open crown of very large leaves, yellowing in the dry months
+  teak: { trunk: { h: 10, r: 0.23, lean: 0.12, crook: 0.1 }, along: 0.55, belly: 0.5, scaffold: [5, 6], spread: 0.72, up: 0.35, ratio: [0.3, 0.52], taper: 0.42, levels: 2, shell: 14, leaf: { size: 1.95, tile: 0, per: 4, rad: 1.15, tint: C('#aaa956') }, bark: C('#a39278'), crown: { y: 9, rx: 3, ry: 3 } },
+  // rainforest giant: buttress-thick pale trunk under a broad, layered dark crown
+  jungle: { trunk: { h: 13, r: 0.5, lean: 0.08, crook: 0.08 }, along: 0.6, belly: 0.55, scaffold: [6, 8], spread: 0.98, up: 0.22, ratio: [0.38, 0.55], taper: 0.45, levels: 2, shell: 44, leaf: { size: 2.1, tile: 0, per: 5, rad: 1.5, tint: C('#668f42') }, bark: C('#8d8272'), crown: { y: 13, rx: 5.4, ry: 3.6 } },
+  sheesham: { trunk: { h: 5.8, r: 0.25, lean: 0.25, crook: 0.2 }, along: 0.45, belly: 0.4, scaffold: [6, 7], spread: 0.78, up: 0.35, ratio: [0.48, 0.55], taper: 0.45, levels: 2, shell: 18, leaf: { size: 1.5, tile: 1, per: 6, rad: 0.95, tint: C('#97b257') }, bark: C('#5d4c3b'), crown: { y: 6, rx: 3, ry: 2.6 } },
+  rubber: { trunk: { h: 9.5, r: 0.15, lean: 0.1, crook: 0.07 }, along: 0.6, belly: 0.4, scaffold: [5, 6], spread: 0.6, up: 0.55, ratio: [0.3, 0.5], taper: 0.4, levels: 2, shell: 12, leaf: { size: 1.6, tile: 0, per: 5, rad: 1.0, tint: C('#94b256') }, bark: C('#b9ac96'), crown: { y: 9, rx: 2.4, ry: 2.8 } },
+  // palash, the flame of the forest: crooked, few leaves, orange blossom
+  palash: { trunk: { h: 3.8, r: 0.24, lean: 0.5, crook: 0.42 }, along: 0.55, belly: 0.5, scaffold: [4, 5], spread: 0.88, up: 0.2, ratio: [0.62, 0.55], taper: 0.5, levels: 2, shell: 8, bloom: { frac: 0.6, tint: C('#ff5a1c') }, leaf: { size: 1.4, tile: 0, per: 5, rad: 0.9, tint: C('#a0a35c') }, bark: C('#6f6252'), crown: { y: 4.4, rx: 2.8, ry: 1.8 } },
+  oak: { trunk: { h: 5.2, r: 0.36, lean: 0.3, crook: 0.28 }, along: 0.5, belly: 0.45, scaffold: [6, 7], spread: 0.95, up: 0.2, ratio: [0.6, 0.55], taper: 0.5, levels: 2, shell: 34, leaf: { size: 1.45, tile: 0, per: 6, rad: 1.05, tint: C('#6c8248') }, bark: C('#57493b'), crown: { y: 6, rx: 3.6, ry: 2.6 } },
+  rhodo: { trunk: { h: 3.8, r: 0.24, lean: 0.4, crook: 0.35 }, along: 0.5, belly: 0.4, scaffold: [5, 6], spread: 0.85, up: 0.2, ratio: [0.55, 0.55], taper: 0.5, levels: 2, shell: 18, bloom: { frac: 0.4, tint: C('#e0203c') }, leaf: { size: 1.3, tile: 0, per: 6, rad: 0.9, tint: C('#5f7e44') }, bark: C('#6a4c3c'), crown: { y: 4.2, rx: 2.4, ry: 1.8 } },
+  // casuarina: feathery grey-green spire of the coastal shelter belts
+  casuarina: { trunk: { h: 12, r: 0.16, lean: 0.06, crook: 0.05 }, along: 0.2, belly: 0.2, scaffold: [12, 14], spread: 0.75, up: 0.3, ratio: [0.17, 0.5], taper: 0.25, levels: 2, shell: 14, leaf: { size: 1.35, tile: 3, per: 4, rad: 0.75, tint: C('#8b9f70') }, bark: C('#6b5a4c'), crown: { y: 8, rx: 1.9, ry: 4.4 } },
+  // chir pine: tall reddish stem, bare below, tufts of long needles above
+  chir: { trunk: { h: 14, r: 0.28, lean: 0.08, crook: 0.06 }, along: 0.52, belly: 0.25, scaffold: [11, 13], spread: 1.02, up: 0.28, ratio: [0.18, 0.5], taper: 0.3, levels: 2, shell: 8, leaf: { size: 1.35, tile: 3, per: 6, rad: 0.65, tint: C('#7d9a5c') }, bark: C('#75594a'), crown: { y: 11, rx: 2.6, ry: 3.8 } },
   // flame tree: flat feathery umbrella with orange-red bloom on the upper boughs
   gulmohar: { trunk: { h: 2.9, r: 0.27, lean: 0.35, crook: 0.25 }, scaffold: [5, 6], spread: 1.08, up: 0.12, ratio: [0.95, 0.6], taper: 0.5, levels: 2, shell: 24, bloom: { frac: 0.42, tint: C('#ff6a2c') }, leaf: { size: 1.45, tile: 1, per: 7, rad: 0.95, tint: C('#a4c468') }, bark: C('#8a7a66'), crown: { y: 4.4, rx: 4.0, ry: 1.4 } },
 };
@@ -325,6 +345,12 @@ export function initTrees() {
     for (let k = 0; k < 5; k++) { const a = k * 1.3; const g = paint(new THREE.SphereGeometry(0.16, 6, 4), C('#6b5a22')); g.translate(top.x + Math.cos(a) * 0.3, top.y - 0.3, top.z + Math.sin(a) * 0.3); b.push(trunkUV(g.toNonIndexed())); }
     TREES.palm = assemble(b, l);
   }
+  // areca: a dozen metres of stem no thicker than an arm, with a small tuft on top
+  TREES.areca = [0, 1].map((n) => { const b = [], l = [], lean = 0.25 + n * 0.3, top = v(lean, 10.5 + n * 1.8, 0.1); b.push(limb(v(0, 0, 0), v(lean * 0.4, top.y * 0.5, 0), 0.1, 0.085, C('#a49a7e'), 6), limb(v(lean * 0.4, top.y * 0.5, 0), top, 0.085, 0.075, C('#9aa06c'), 6), limb(top, v(top.x, top.y + 0.8, top.z), 0.1, 0.07, C('#7f9a4a'), 6));
+    for (let k = 0; k < 9; k++) l.push(frond(v(top.x, top.y + 0.7, top.z), (k / 9) * PI * 2 + n, 1.9 + (k % 3) * 0.2, k % 3 === 0 ? 1.7 : 0.6 + (k % 2) * 0.5, C(k % 2 ? '#8fae54' : '#7f9f4a'), 90 + k + n * 20)); return assemble(b, l); });
+  // palmyra (toddy) palm: thick dark column, stiff round head of fan leaves over a skirt of dead ones
+  TREES.palmyra = [0, 1].map((n) => { const b = [], l = [], H = 9 + n * 2.2, top = v(0.2, H, 0); b.push(limb(v(0, 0, 0), v(0.05, 1.2, 0), 0.42, 0.29, C('#4c443a'), 8), limb(v(0.05, 1.2, 0), top, 0.29, 0.25, C('#5d5447'), 8));
+    for (let k = 0; k < 26; k++) { const f = k / 25, dead = k < 6; l.push(frond(v(top.x, H + 0.15 + f * 0.35, 0), k * 2.4, 1.75 + (k % 3) * 0.15, lerp(2.6, -1.5, f), C(dead ? '#a08a5a' : k % 2 ? '#7e9a52' : '#8ca85c'), 140 + k + n * 40)); } return assemble(b, l); });
   // bamboo clump: arching culms with long leaves near the tops
   {
     const b = [], l = [], r = rng(12);
@@ -365,9 +391,12 @@ export function initTrees() {
   for (const k of Object.keys(TREES)) if (!Array.isArray(TREES[k])) TREES[k] = [TREES[k]];
   return TREES;
 }
+const shadeOnly = (r, o, c, sc, g) => { const s = g.userData.shade, u = o.userData; if (s) g.setDrawRange(s[0], s[1]); if (u.shadeN !== undefined) { u.allN = o.count; o.count = Math.min(o.count, u.shadeN); } };
+const treeOnly = (r, o, c, sc, g) => { const s = g.userData.shade, u = o.userData; if (s) g.setDrawRange(0, s[2]); if (u.allN !== undefined) { o.count = u.allN; u.allN = undefined; } };
 export function treeMesh(kind, count, variant = 0, lod = false) {
   const vs = TREES[kind], M = mats(), im = new THREE.InstancedMesh(vs[variant % vs.length], lod ? M.leafLod : M.leaf, count);
   im.customDepthMaterial = M.depth; im.castShadow = true; im.receiveShadow = true;
+  im.onBeforeShadow = shadeOnly; im.onAfterShadow = treeOnly;
   return im;
 }
 export function treeVariants(kind) { return (TREES[kind] || []).length; }
@@ -393,17 +422,17 @@ function impostorAtlas() {
     rt.viewport.set(cx, cy, C0, C0); rt.scissor.set(cx, cy, C0, C0); rt.scissorTest = true; RENDERER.setRenderTarget(rt); RENDERER.render(scene, cam); scene.remove(m);
     // two crossed quads, normals tilted up so the far canopy shades softly
     const u0 = cx / W, u1 = (cx + C0) / W, v0 = cy / H, v1 = (cy + C0) / H, parts = [];
-    for (const ry of [0, PI / 2, PI, PI * 1.5]) { const q = new THREE.PlaneGeometry(w, h); q.translate(0, h / 2, 0); const uv = q.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) ? u1 : u0, uv.getY(j) ? v1 : v0); const nm = q.attributes.normal; for (let j = 0; j < nm.count; j++) nm.setXYZ(j, 0, 0.88, 0.47); q.rotateY(ry); parts.push(q); }
+    for (const ry of [0, PI / 2, PI, PI * 1.5]) { const q = new THREE.PlaneGeometry(w, h); q.translate(0, h / 2, 0); const uv = q.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) ? u1 : u0, uv.getY(j) ? v1 : v0); const nm = q.attributes.normal; for (let j = 0; j < nm.count; j++) nm.setXYZ(j, 0, 0.985, 0.17); q.rotateY(ry); parts.push(q); }
     const geo = mergeGeometries(parts); geo.userData.shared = true; geo.computeBoundingSphere(); (IMP.geo[k] ||= [])[v] = geo; (IMP.cell[k] ||= [])[v] = [u0, v0, u1 - u0, v1 - v0, w, h];
   });
   rt.scissorTest = false; rt.viewport.set(0, 0, W, H); RENDERER.setScissorTest(prevSc); RENDERER.setRenderTarget(prevRT); RENDERER.setClearColor(prevCol, prevA); RENDERER.setViewport(0, 0, RENDERER.domElement.width / RENDERER.getPixelRatio(), RENDERER.domElement.height / RENDERER.getPixelRatio());
   IMP.mat.color.setScalar(1.1); IMP.mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN); }; IMP.mat.customProgramCacheKey = () => 'imp'; mat.dispose();
   // one shared unit cross for mixed woods: each instance picks its own atlas cell, so a whole chunk of forest is one draw
-  { const parts = []; for (const ry of [0, PI / 2, PI, PI * 1.5]) { const q = new THREE.PlaneGeometry(1, 1); q.translate(0, 0.5, 0); const nm = q.attributes.normal; for (let j = 0; j < nm.count; j++) nm.setXYZ(j, 0, 0.88, 0.47); q.rotateY(ry); parts.push(q); } IMP.unit = mergeGeometries(parts);
+  { const parts = []; for (const ry of [0, PI / 2, PI, PI * 1.5]) { const q = new THREE.PlaneGeometry(1, 1); q.translate(0, 0.5, 0); const nm = q.attributes.normal; for (let j = 0; j < nm.count; j++) nm.setXYZ(j, 0, 0.985, 0.17); q.rotateY(ry); parts.push(q); } IMP.unit = mergeGeometries(parts);
     IMP.woods = IMP.mat.clone(); IMP.woods.onBeforeCompile = (sh) => { // aNear 1: stands in for a real tree and dissolves out as that tree dissolves in
       sh.uniforms.uTreeLod = TREE_LOD;
       sh.vertexShader = 'attribute vec4 aCell; attribute float aNear; uniform vec3 uTreeLod; varying float vLod, vEdge;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = aCell.xy + uv * aCell.zw;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n float td = distance(instanceMatrix[3].xz, cameraPosition.xz); vLod = aNear * (1.0 - smoothstep(uTreeLod.x, uTreeLod.y, td)); vEdge = 1.0 - smoothstep(uTreeLod.z * 0.86, uTreeLod.z, td); if (vLod >= 1.0 || vEdge <= 0.0) transformed *= 0.0;');
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n float td = distance(instanceMatrix[3].xz, cameraPosition.xz); float wr = aNear > 1.5 ? ${WOOD_LOD.toFixed(2)} : 1.0; vLod = min(aNear, 1.0) * (1.0 - smoothstep(uTreeLod.x * wr, uTreeLod.y * wr, td)); vEdge = 1.0 - smoothstep(uTreeLod.z * 0.86, uTreeLod.z, td); if (vLod >= 1.0 || vEdge <= 0.0) transformed *= 0.0;`);
       sh.fragmentShader = 'varying float vLod, vEdge;\n' + DITHER + sh.fragmentShader.replace('#include <map_fragment>', 'float dz = ign(gl_FragCoord.xy); if (dz < vLod || dz >= vEdge) discard;\n#include <map_fragment>').replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN); }; IMP.woods.customProgramCacheKey = () => 'woods2'; }
   return IMP;
 }
@@ -411,7 +440,7 @@ function impostorAtlas() {
 export function woodsMesh(items) {
   const A = impostorAtlas(); if (!A || !items.length) return null;
   const g = A.unit.clone(), cells = new Float32Array(items.length * 4), near = new Float32Array(items.length), im = new THREE.InstancedMesh(g, A.woods, items.length), sc = new THREE.Matrix4(), m = new THREE.Matrix4();
-  items.forEach(([k, v, mm, nr], i) => { near[i] = nr ? 1 : 0; const c = A.cell[k][v % A.cell[k].length]; cells.set(c.slice(0, 4), i * 4); im.setMatrixAt(i, m.multiplyMatrices(mm, sc.makeScale(c[4], c[5], c[4]))); });
+  items.forEach(([k, v, mm, nr], i) => { near[i] = +nr; const c = A.cell[k][v % A.cell[k].length]; cells.set(c.slice(0, 4), i * 4); im.setMatrixAt(i, m.multiplyMatrices(mm, sc.makeScale(c[4], c[5], c[4]))); });
   g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 4)); g.setAttribute('aNear', new THREE.InstancedBufferAttribute(near, 1)); im.castShadow = false; im.receiveShadow = false; return im;
 }
 /* ---------------- per-instance level of detail ---------------- */
@@ -419,16 +448,21 @@ export function woodsMesh(items) {
 // so a tree or rock costs its full geometry only while it can be seen at full detail.
 export class NearSet {
   // mats: Matrix4[], cols: Color[], reach(i): metres added to the shared range for item i; inside false = draw those beyond
-  constructor(im, mats, cols, reach = null, inside = true, max = null) {
+  constructor(im, mats, cols, reach = null, inside = true, max = null, scale = null) {
+    this.scale = scale; // share of the range for item i
     const n = mats.length; this.im = im; this.n = n; this.m = new Float32Array(n * 16); this.c = new Float32Array(n * 3); this.reach = reach; this.inside = inside; this.max = max; this.sel = new Int32Array(n); this.k = -1; this.r = im.geometry.boundingSphere ? im.geometry.boundingSphere.radius + im.geometry.boundingSphere.center.length() : 8;
     mats.forEach((mm, i) => { mm.toArray(this.m, i * 16); cols[i].toArray(this.c, i * 3); }); im.setColorAt(0, cols[0]); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; im.boundingSphere = new THREE.Sphere(); im.userData.lodSet = this;
   }
   update(x, z, range) {
     const { m, n, sel, im } = this; let k = 0, changed = false;
-    for (let i = 0; i < n; i++) { const dx = m[i * 16 + 12] - x, dz = m[i * 16 + 14] - z, d2 = dx * dx + dz * dz, R = range + (this.reach ? this.reach[i] : 0); if ((d2 < R * R) !== this.inside || (this.max && d2 > this.max[i] * this.max[i])) continue; if (sel[k] !== i) { sel[k] = i; changed = true; } k++; }
+    for (let i = 0; i < n; i++) { const dx = m[i * 16 + 12] - x, dz = m[i * 16 + 14] - z, d2 = dx * dx + dz * dz, R = (range + (this.reach ? this.reach[i] : 0)) * (this.scale ? this.scale[i] : 1); if ((d2 < R * R) !== this.inside || (this.max && d2 > this.max[i] * this.max[i])) continue; if (sel[k] !== i) { sel[k] = i; changed = true; } k++; }
     if (!changed && k === this.k) return; this.k = k; im.count = k; im.visible = k > 0; if (!k) return;
+    // nearest first: whatever stands behind is then rejected by depth instead of being shaded and painted over
+    const ord = (this.ord ||= []); ord.length = 0; for (let j = 0; j < k; j++) ord.push(sel[j]); const away = (i) => (m[i * 16 + 12] - x) ** 2 + (m[i * 16 + 14] - z) ** 2; ord.sort((p, q) => away(p) - away(q));
     const M = im.instanceMatrix.array, C1 = im.instanceColor.array; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, sm = 0;
-    for (let j = 0; j < k; j++) { const a = sel[j] * 16, c = sel[j] * 3; for (let q = 0; q < 16; q++) M[j * 16 + q] = m[a + q]; C1[j * 3] = this.c[c]; C1[j * 3 + 1] = this.c[c + 1]; C1[j * 3 + 2] = this.c[c + 2]; const X = m[a + 12], Y = m[a + 13], Z = m[a + 14]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; sm = Math.max(sm, Math.hypot(m[a], m[a + 1], m[a + 2]), Math.hypot(m[a + 4], m[a + 5], m[a + 6])); }
+    for (let j = 0; j < k; j++) { const a = ord[j] * 16, c = ord[j] * 3; for (let q = 0; q < 16; q++) M[j * 16 + q] = m[a + q]; C1[j * 3] = this.c[c]; C1[j * 3 + 1] = this.c[c + 1]; C1[j * 3 + 2] = this.c[c + 2]; const X = m[a + 12], Y = m[a + 13], Z = m[a + 14]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; sm = Math.max(sm, Math.hypot(m[a], m[a + 1], m[a + 2]), Math.hypot(m[a + 4], m[a + 5], m[a + 6])); }
+    // trees deep in a wood only shade other trees: they throw a shadow close by, those at its edge always
+    im.userData.shadeN = k; if (this.deep) { let j = k; while (j > 0 && this.deep[ord[j - 1]] && away(ord[j - 1]) > 1764) j--; im.userData.shadeN = j; }
     im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.boundingSphere.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); im.boundingSphere.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + this.r * sm; im.userData.wsph = null; // moved bounds: the shadow pass measures again
   }
 }

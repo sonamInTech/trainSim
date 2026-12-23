@@ -1,3 +1,5 @@
+import { section, cutSlope, CREST } from './tunnel.js';
+import { forestAt } from './forest.js';
 import { crossing, riverSection, waterwayHeight } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
 // Procedural terrain in a track-aligned frame (s along the line, d across it).
@@ -102,7 +104,7 @@ export class Ground {
     this.benches = layout.stations.map(st => hillBench(route,st)).filter(Boolean);
     this.roads = route.roads || [];
     this.crossings = route.crossings || [];
-    this.tunnels = route.tunnels || [];
+    this.tunnels = route.tunnels || []; this.bore = section(!!route.double);
     // where a road beside the line meets a river or canal it rises onto a flat bridge deck: the deck sits at the road's
     // level on the banks (beyond the carved valley) and short ramps lead up to it
     this.decks = [];
@@ -232,11 +234,17 @@ export class Ground {
     // formation cuts a rock cutting through it up to the portal face
     let inTunnel = false;
     for (const t of this.tunnels) {
-      const out = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0; if (out > 95) continue;
-      const ad = Math.abs(d), lat = ad < 70 ? 14 + 16 * Math.cos(ad / 70 * HALF_PI) : 14 * (1 - smooth(70, 170, ad));
-      const hill = p.y + lat * (out > 0 ? 1 - smooth(0, 95, out) : 1);
-      if (out > 0) nat = Math.max(nat, hill);
-      else { nat = Math.max(nat, hill, ad < 12 ? p.y + 10 : -1e9); pin = 0; inTunnel = true; }
+      const out = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0; if (out > 130) continue;
+      const dc = d - this.bore.c, ad = Math.abs(dc), lat = ad < 70 ? 14 + 16 * Math.cos(ad / 70 * HALF_PI) : 14 * (1 - smooth(70, 170, ad));
+      const rough = 1 + 0.16 * noise2(x / 23, z / 23) + 0.1 * noise2(x / 9, z / 9);
+      const hill = Math.max(nat, p.y + lat * rough * (out > 0 ? 1 - smooth(0, 120, out) : 1));
+      // the hill dips to the crest of the portal and climbs again behind it
+      const dip = (out > 0 ? 1 - smooth(40, 130, out) : 1 - smooth(4, 52, Math.min(s - t.s0, t.s1 - s))) * (1 - smooth(this.bore.R + 6, 58, ad));
+      nat = lerp(hill, p.y + CREST * (1 - 0.75 * smooth(4, 90, out)) * (out > 0 ? 0.85 + 0.15 * rough : 1), dip);
+      if (out > 0) { // rock cutting: floor as wide as the formation, sides near vertical at the portal, laid back further out
+        const e = Math.max(this.bore.lo - d, d - this.bore.hi), cut = 1 - smooth(95, 130, out);
+        nat = lerp(nat, Math.min(nat, form + Math.max(0, e) * cutSlope(out) * (1 + (rough - 1) * 1.6 * smooth(18, 40, out))), cut); pin = Math.max(pin * (1 - cut), e <= 0 ? cut : 0);
+      } else { nat = Math.max(nat, ad < this.bore.R + 4 ? p.y + CREST - 0.6 : -1e9); pin = 0; inTunnel = true; }
     }
     if (!inTunnel) {
       for (const br of this.bridges) {
@@ -271,6 +279,12 @@ export class Ground {
     }
     return inTunnel ? h : waterwayHeight(this,s,d,p.y,h);
   }
+  // on the bare rock side of a tunnel's approach cutting?
+  onCut(s, d) {
+    const e = Math.max(this.bore.lo - d, d - this.bore.hi);
+    for (const t of this.tunnels) { const out = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0; if (out > 0 && out < 115 && e < 45) return e < 1 || this.height(s, d) > this.path.at(s, {}).y - 0.64 + e * cutSlope(out) * 0.8; }
+    return false;
+  }
   water(s) { for (const br of this.bridges) if (Math.abs(s - br.s) < br.len) return br; return null; }
 }
 // Close columns resolve the 5 m channel, sloping banks and station benches.
@@ -298,13 +312,14 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
     const climate=localClimate(ground.route,s);
     const reach=ground.rivers.find(r=>s>=r.a && s<=r.b);
     const shore=reach && riverSection(reach,s);
+    const under = ground.tunnels.some((t) => s >= t.s0 && s <= t.s1);
     const bw = ground.route && ground.route.biomes ? biomeWeightsAt(ground.route, s) : null;
     for (let c = 0; c < cols; c++) {
       const d = D_OFFS[c], i = r * cols + c;
       const y = ground.height(s, d);
       const wx = p.x + rx * d, wz = p.z + rz * d;
       pos[i * 3] = wx; pos[i * 3 + 1] = y; pos[i * 3 + 2] = wz;
-      uv[i * 2] = s / 1200; uv[i * 2 + 1] = 1 - (d + 620) / 1240;
+      uv[i * 2] = s / 1200; uv[i * 2 + 1] = 1 - ((under ? d + 45 : d) + 620) / 1240; // the hill over a tunnel shows no trackside earth
       const n = 0.88 + 0.18 * noise2(wx / 35, wz / 35);
       let cr = base[0] * n, cg = base[1] * n, cb = base[2] * n;
       if (bw) {
@@ -388,6 +403,8 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
       // Golden sandy beach, wet tidal swash, and shallow turquoise seabed tint on coastal routes
       const dry=climate[0]*(1-smooth(22,75,y-p.y));
       cr*=1+dry*.25; cg*=1-dry*.12; cb*=1-dry*.23;
+      // forest floor: leaf litter and shade under the trees
+      if (Math.abs(d) < 330 && Math.abs(d) > 9) { const w = forestAt(ground.route, ground.region, s, d) * smooth(9, 18, Math.abs(d)) * 0.8; cr *= 1 - w * 0.34; cg *= 1 - w * 0.48; cb *= 1 - w * 0.44; }
       const sdBeach = coastalShoreDist(ground.route, ground.region, s, d, ground.layout && ground.layout.stations);
       if (sdBeach > -52) {
         beach[i]=smooth(-47,-20,sdBeach);
@@ -408,7 +425,9 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
   }
   yield;
   const idx = [];
-  for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) { const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  // the opening of a portal: no ground between the cutting floor and the crest of the hill (the portal wall stands there)
+  const T = ground.tunnels || [], holed = (s) => T.some((t) => s >= t.s0 && s <= t.s1), [dl, dr] = ground.bore.top;
+  for (let r = 0; r < rows - 1; r++) for (let c = 0, gate = T.length && holed(rowS[r]) !== holed(rowS[r + 1]); c < cols - 1; c++) { if (gate && D_OFFS[c] >= dl && D_OFFS[c + 1] <= dr) continue; const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('aBeach',new THREE.BufferAttribute(beach,1));

@@ -185,6 +185,8 @@ export const WINDK = { value: 1 }; // weather wind strength
 export const NOISE_U = { value: null };
 // distances shared by all vegetation: near/far edge of the band where real trees cross-fade with their light far
 // versions, how far the furthest woods are drawn, and the ground-cover range factor (adaptive quality eases it)
+// trees standing in a forest hide each other: they change to their light stand-ins at this share of the usual distance
+export const WOOD_LOD = 0.44;
 export const TREE_LOD = { value: new THREE.Vector3(150, 180, 1e6) };
 export const COVER_K = { value: 1 };
 // screen-door dissolve: things fade in where they stand at full size, with no sorting and no popping
@@ -226,7 +228,11 @@ export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0
   // slipstream beside the train
   if (uWakeK > 0.01) { ${wake('0.8')} sw = max(sw, wk * max(0.0, position.y - ${hMin.toFixed(2)}) * ${(amp * 0.8).toFixed(4)}); }
   vec3 pl = (push * im3) / is2; transformed.xz += pl.xz * sw * sqrt(is2); transformed.y -= min(position.y * 0.5, dot(pl.xz, pl.xz) * sw * sw * 0.5 / max(0.2, position.y));
-  ${lod ? 'vLod = 1.0 - smoothstep(uTreeLod.x, uTreeLod.y, distance(ip.xz, cameraPosition.xz)); if (vLod <= 0.0) transformed *= 0.0;' : ''}`);
+  ${lod ? `float inWood = 1.0;
+  #ifdef USE_INSTANCING_COLOR
+    if (instanceColor.r > 3.0) { inWood = ${WOOD_LOD.toFixed(2)}; vColor.r -= 4.0 * color.r; } // forest trees carry a mark in their tint
+  #endif
+  vLod = 1.0 - smoothstep(uTreeLod.x * inWood, uTreeLod.y * inWood, distance(ip.xz, cameraPosition.xz)); if (vLod <= 0.0) transformed *= 0.0;` : ''}`);
     let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.mipmaps.length ? 0 : keep)).replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.6)).replace('#include <emissivemap_fragment>', selfGlow(glow));
     sh.fragmentShader = 'uniform float uNightL;\n' + (lod ? 'varying float vLod;\n' + DITHER : '') + fs;
   };

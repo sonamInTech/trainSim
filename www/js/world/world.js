@@ -17,7 +17,7 @@ import { setTreeRenderer, NIGHT_U } from './nature.js';
 import { buildStationGen, stationMaterials } from './station.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
-import { buildSignal, buildBoard, buildCrossing, buildBridge, buildTunnel, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
+import { buildSignal, buildBoard, buildCrossing, buildBridge, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
 import { SkySystem } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
 import { blendedFogDensityFor } from './env/WeatherManager.js';
@@ -25,6 +25,7 @@ import { STATION_GEO, enu, distKm } from '../data/geo.js';
 import { upgradeGround, cloudShade, detailChunk, updateCover, initTrees, fieldAt, WET } from './nature.js';
 import { TREE_LOD, COVER_K } from './foliage.js';
 import { TRACK_MAT } from './track.js';
+import { buildTunnelGen } from './tunnel.js';
 import { horizonMesh } from './horizon.js';
 import { Wild } from './wild.js';
 import { buildTown, buildOSM, osmLoad } from './city.js';
@@ -139,7 +140,8 @@ export class World {
     if (nearWater(this.ground,s,d,7)) return true;
     for (const f of this.ground.falls) if (Math.abs(s-f.s)<17 && d*f.side>0 && d*f.side<105) return true;
     const ad = Math.abs(d);
-    if (ad < 14 || this.net.nearTrack(s, d) < 14) return true;
+    const T = this.route.tunnels || [], over = T.some((t) => s > t.s0 + 7 && s < t.s1 - 7);
+    if (!over && (ad < 14 || this.net.nearTrack(s, d) < 14)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 78 && Math.abs(d - vd) < 62) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 44 && Math.abs(d - hd) < 36) return true;
     if (this.inTown(s, d)) return true;
@@ -148,7 +150,7 @@ export class World {
     for (const [a, b, rd] of this.route.roads) if (s > a && s < b && Math.abs(d - rd) < 9) return true;
     for (const c of this.route.crossings) if (Math.abs(s - c) < 10) return true;
     for (const br of this.route.bridges) if (Math.abs(s - br.s) < (br.type === 'canal' ? 12 : br.len * 0.35)) return true;
-    for (const t of this.route.tunnels || []) if (s > t.s0 - 60 && s < t.s1 + 60 && ad < 16) return true; // the cuttings; the hill over the bore takes trees
+    if (T.length && !over && this.ground.onCut(s, d)) return true; // the cuttings; the hill over the bore takes trees
     for (const lm of this.route.landmarks) if (lm.type !== 'pylons' && Math.abs(s - lm.s) < (lm.type === 'fort' ? 220 : 70) && Math.abs(d - lm.d) < (lm.type === 'fort' ? 220 : 70)) return true;
     if (coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations) > -42) return true;
     return false;
@@ -178,7 +180,7 @@ export class World {
     for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
     yield;
     for (const br of R.bridges) if (inside(br.s)) { g.add(crossingWater(P,br,featureMats().river),buildBridge(P, this.ground, br)); if (this.net.double) g.add(buildBridge(offsetPath(P, LINE_D.L2), this.ground, br)); }
-    (R.tunnels || []).forEach((t, k) => { if (inside(t.s0)) g.add(buildTunnel(P, t, k)); });
+    for (const [k, t] of (R.tunnels || []).entries()) if (t.s1 + 1.2 > s0 && t.s0 - 1.2 < s1) { g.add(yield* buildTunnelGen(P, t, k, s0, s1, { region: R.biomes?.length ? dominantRegionAt(R, t.s0) : R.region, double: !!R.double, electrified: R.electrified })); yield; }
     const towns = [];
     for (let k = 0; k < R.villages.length; k++) { const [s, d] = R.villages[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 31 + 5); g.add(vg); towns.push([vg, s, d, false]); } }
     for (let k = 0; k < this.hamlets.length; k++) { const [s, d, n] = this.hamlets[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 97 + 3, { n, spread: 0.55 }); g.add(vg); towns.push([vg, s, d, true]); } }
@@ -194,12 +196,13 @@ export class World {
   avoidNear(s, d) {
     if (Math.abs(d)>21 && nearWater(this.ground,s,d)) return true;
     const ad = Math.abs(d);
-    if (ad < 4.8 || this.net.nearTrack(s, d) < 4.8) return true;
+    const T = this.route.tunnels || [], over = T.some((t) => s > t.s0 + 2.5 && s < t.s1 - 2.5);
+    if (!over && (ad < 4.8 || this.net.nearTrack(s, d) < 4.8)) return true;
     for (const st of this.layout.stations) if (s > st.s0 - 25 && s < st.s1 + 25 && d > -34 && d < (st.rightMax || 9.5) + 10) return true;
     for (const [a, b, rd] of this.route.roads) if (s > a - 4 && s < b + 4 && Math.abs(d - rd) < 4.6) return true;
     for (const c of this.route.crossings) if (Math.abs(s - c) < 5.5 && ad < 165) return true;
     for (const br of this.route.bridges) if (Math.abs(s - br.s) < br.len / 2 + 8) return true;
-    for (const t of this.route.tunnels || []) if (s > t.s0 - 6 && s < t.s1 + 6 && ad < 80) return true;
+    if (T.length && !over && this.ground.onCut(s, d)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 70 && Math.abs(d - vd) < 56) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 42 && Math.abs(d - hd) < 34) return true;
     for (const c of this.canals) if (s > c.a - 2 && s < c.b + 2 && Math.abs(d - c.d) < 5.5) return true;
@@ -317,6 +320,7 @@ export class World {
   parkFar() { setParkFar(({ mobile: 45, low: 60, medium: 100, high: 120, ultra: 150 }[this.gfx.preset] || 120) * (this.lodScale || 1)); }
   preload(focusS) { this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const z of this.townZones || []) if (Math.abs(focusS - z.st.s) - z.halfS < 600 && !this.towns.has(z.st.index)) { const it = this.buildTownGen(z.st.index); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
   update(dt, focusS, focusPos, camera, train) {
+    if (camera) TRACK_MAT.wirePx.value = 2 * Math.tan(camera.fov * PI / 360) / Math.max(200, this.renderer.domElement.height);
     shared.time.value += dt;
     const [a, b] = this.wanted(focusS);
     this.jobs = this.jobs || [];

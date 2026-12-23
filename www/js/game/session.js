@@ -375,7 +375,7 @@ export class Session {
     // world, camera, audio
     const focus = this.train.headWorld(new V3());
     { const pf = app.perf, t = pf ? pf.t() : 0; W.update(dt, this.s, focus, app.camera, this.train); const t2 = pf ? pf.t() : 0; this.traffic.render(app.camera); if (pf) { pf.add('railvis', pf.t() - t2); pf.add('world', t2 - t); } }
-    { const hz = { fog: 1, monsoon: 0.75, storm: 0.8, rain: 0.45, snow: 0.35, cloudy: 0.08 }[W.sky.weatherId] || 0; this.train.updateBeam(Math.max(hz, W.sky.night > 0.5 ? 0 : W.sky.night * 0.6)); }
+    { const hz = { fog: 1, monsoon: 0.75, storm: 0.8, rain: 0.45, snow: 0.35, cloudy: 0.08 }[W.sky.weatherId] || 0; const dark = (W.route.tunnels || []).some((t) => this.s > t.s0 - 25 && this.s < t.s1 - 5) ? 0.9 : 0; this.tunK = (this.tunK || 0) + (dark - (this.tunK || 0)) * Math.min(1, dt * 1.5); this.train.updateBeam(Math.max(hz, this.tunK, W.sky.night > 0.5 ? 0 : W.sky.night * 0.6)); }
     // diesel exhaust: idles in thin grey wisps, pours thick dark smoke when notched up
     if (this.tr.sound === 'diesel') {
       const thr = ph.notched ? ph.notch / 8 : ph.throttle; this.exhAcc = (this.exhAcc || 0) + dt * (7 + thr * 48);
