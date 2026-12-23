@@ -310,8 +310,8 @@ export class World {
   // vegetation level of detail, eased so an adaptive-quality step never jumps; trees and stones are re-sorted only
   // after the camera has moved a few metres
   vegetationLod(cp, dt) {
-    const G = window.__gfx || this.gfx, k = this.lodScale || 1, far = Math.min({ mobile: 100, low: 110, medium: 170, high: 250, ultra: 380 }[this.gfx.preset] || 240, G.battery ? 170 : 1e9) * k, T = TREE_LOD.value, L = this._lod ||= { x: 1e9, z: 0, far, k: 1 / k, n: -1 };
-    const e = Math.min(1, dt * 0.6); L.far += (far - L.far) * e; L.k += (1 / k - L.k) * e; T.set(L.far * 0.84, L.far, this.drawAhead); COVER_K.value = L.k;
+    const G = window.__gfx || this.gfx, k = this.lodScale || 1, far = Math.min({ mobile: 100, low: 110, medium: 170, high: 250, ultra: 380 }[this.gfx.preset] || 240, G.battery ? 170 : 1e9) * Math.max(k, 0.8), kc = Math.max(k, 0.75), T = TREE_LOD.value, L = this._lod ||= { x: 1e9, z: 0, far, k: 1 / kc, n: -1 }; // a slow device never pulls the plants right up to the train
+    const e = Math.min(1, dt * 0.6); L.far += (far - L.far) * e; L.k += (1 / kc - L.k) * e; T.set(L.far * 0.72, L.far, this.drawAhead); COVER_K.value = L.k;
     for (const g of this.detail.values()) if (g.visible && g.userData.cells) updateCover(g.userData.cells, cp, L.k);
     const n = this.jobs.length + this.chunks.size * 100 + this.detail.size * 10000; if ((cp.x - L.x) ** 2 + (cp.z - L.z) ** 2 < 9 && n === L.n && Math.abs(far - L.far) < 0.5) return; L.x = cp.x; L.z = cp.z; L.n = n;
     if (this.vegLod) for (const veg of this.vegLod.values()) for (const s of veg.userData.lods) s.update(cp.x, cp.z, L.far + 4);

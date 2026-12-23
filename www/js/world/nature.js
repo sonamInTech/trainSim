@@ -7,7 +7,7 @@ import { shared } from './props.js';
 import { NATURAL_GREEN } from './look.js';
 import { photo, ready } from './photo.js';
 import { dominantRegionAt } from './route.js';
-import { leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, TREE_LOD, WOOD_LOD, COVER_K, DITHER } from './foliage.js';
+import { sunThrough, selfGlow, LEAF_SHINE, leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, TREE_LOD, WOOD_LOD, COVER_K, DITHER } from './foliage.js';
 
 const C = (h) => new THREE.Color(h);
 
@@ -430,10 +430,14 @@ function impostorAtlas() {
   // one shared unit cross for mixed woods: each instance picks its own atlas cell, so a whole chunk of forest is one draw
   { const parts = []; for (const ry of [0, PI / 2, PI, PI * 1.5]) { const q = new THREE.PlaneGeometry(1, 1); q.translate(0, 0.5, 0); const nm = q.attributes.normal; for (let j = 0; j < nm.count; j++) nm.setXYZ(j, 0, 0.985, 0.17); q.rotateY(ry); parts.push(q); } IMP.unit = mergeGeometries(parts);
     IMP.woods = IMP.mat.clone(); IMP.woods.onBeforeCompile = (sh) => { // aNear 1: stands in for a real tree and dissolves out as that tree dissolves in
-      sh.uniforms.uTreeLod = TREE_LOD;
+      sh.uniforms.uTreeLod = TREE_LOD; sh.uniforms.uNightL = NIGHT_U;
       sh.vertexShader = 'attribute vec4 aCell; attribute float aNear; uniform vec3 uTreeLod; varying float vLod, vEdge;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = aCell.xy + uv * aCell.zw;')
+        // lit as the round crown it stands for: bright on the sun's side, dark against the light, same as the real tree
+        .replace('#include <defaultnormal_vertex>', `vec3 bc = instanceMatrix[3].xyz; vec2 toCam = normalize(cameraPosition.xz - bc.xz + 1e-4); vec3 across = mat3(instanceMatrix) * vec3(position.x, 0.0, position.z);
+  vec3 crown = vec3(toCam.x, 0.0, toCam.y) * 0.34 + normalize(across) * 0.7 + vec3(0.0, position.y * 1.5 - 0.42, 0.0); vec3 transformedNormal = normalMatrix * crown;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n float td = distance(instanceMatrix[3].xz, cameraPosition.xz); float wr = aNear > 1.5 ? ${WOOD_LOD.toFixed(2)} : 1.0; vLod = min(aNear, 1.0) * (1.0 - smoothstep(uTreeLod.x * wr, uTreeLod.y * wr, td)); vEdge = 1.0 - smoothstep(uTreeLod.z * 0.86, uTreeLod.z, td); if (vLod >= 1.0 || vEdge <= 0.0) transformed *= 0.0;`);
-      sh.fragmentShader = 'varying float vLod, vEdge;\n' + DITHER + sh.fragmentShader.replace('#include <map_fragment>', 'float dz = ign(gl_FragCoord.xy); if (dz < vLod || dz >= vEdge) discard;\n#include <map_fragment>').replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN); }; IMP.woods.customProgramCacheKey = () => 'woods2'; }
+      sh.fragmentShader = 'varying float vLod, vEdge;\n' + DITHER + sh.fragmentShader.replace('#include <map_fragment>', 'float dz = ign(gl_FragCoord.xy); if (dz < vLod || dz >= vEdge) discard;\n#include <map_fragment>').replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN)
+        .replace('#include <lights_fragment_end>', sunThrough(0.22) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(0.03)); sh.fragmentShader = 'uniform float uNightL;\n' + sh.fragmentShader; }; IMP.woods.customProgramCacheKey = () => 'woods3'; }
   return IMP;
 }
 // items: [kind, variant, Matrix4, near] (near: a real tree takes over close to the camera)
@@ -462,7 +466,7 @@ export class NearSet {
     const M = im.instanceMatrix.array, C1 = im.instanceColor.array; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, sm = 0;
     for (let j = 0; j < k; j++) { const a = ord[j] * 16, c = ord[j] * 3; for (let q = 0; q < 16; q++) M[j * 16 + q] = m[a + q]; C1[j * 3] = this.c[c]; C1[j * 3 + 1] = this.c[c + 1]; C1[j * 3 + 2] = this.c[c + 2]; const X = m[a + 12], Y = m[a + 13], Z = m[a + 14]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; sm = Math.max(sm, Math.hypot(m[a], m[a + 1], m[a + 2]), Math.hypot(m[a + 4], m[a + 5], m[a + 6])); }
     // trees deep in a wood only shade other trees: they throw a shadow close by, those at its edge always
-    im.userData.shadeN = k; if (this.deep) { let j = k; while (j > 0 && this.deep[ord[j - 1]] && away(ord[j - 1]) > 1764) j--; im.userData.shadeN = j; }
+    im.userData.shadeN = k; if (this.deep) { let j = k; while (j > 0 && this.deep[ord[j - 1]] && away(ord[j - 1]) > 4900) j--; im.userData.shadeN = j; }
     im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.boundingSphere.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); im.boundingSphere.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + this.r * sm; im.userData.wsph = null; // moved bounds: the shadow pass measures again
   }
 }

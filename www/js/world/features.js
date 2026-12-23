@@ -688,7 +688,7 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
       e.set(0, r() * PI * 2, 0); q.setFromEuler(e); m4.compose(v.set(p.x, y - 0.15, p.z), q, sc.set(k, k, k));
       mats.push(m4.clone()); dists.push([Math.abs(d), p.x, p.z]);
     }
-    const wild = mats.length; if (stand[kind]) for (const m of stand[kind]) mats.push(m);
+    if (stand[kind]) for (const m of stand[kind]) mats.push(m);
     if (!mats.length) continue;
     const isTree = !!initTrees()[kind];
     if (kind === 'buffalo' || kind === 'cow' || kind === 'camel') { // grazing / resting animals use the rigged creature models
@@ -699,8 +699,8 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
     // versions of every species in the chunk share one draw.
     const nv = treeVariants(kind);
     for (let v = 0; v < nv; v++) { const mm = mats.filter((_, i) => i % nv === v); if (!mm.length) continue;
-      const cols = mm.map((_, i) => treeTint(i * nv + v, kind).clone()), wood = mm.map((_, i) => i * nv + v >= wild);
-      lods.push(new NearSet(treeMesh(kind, mm.length, v, true), mm, cols.map((c, i) => (wood[i] ? c.clone().setRGB(c.r + 4, c.g, c.b) : c)), null, true, null, wood.map((w) => (w ? WOOD_LOD : 1)))); lods[lods.length - 1].deep = mm.map((m) => !!m.deep); g.add(lods[lods.length - 1].im);
+      const cols = mm.map((_, i) => treeTint(i * nv + v, kind).clone()), wood = mm.map((m) => !!m.deep); // the first rows, which the traveller sees, stay real trees as far out as any other
+      lods.push(new NearSet(treeMesh(kind, mm.length, v, true), mm, cols.map((c, i) => (wood[i] ? c.clone().setRGB(c.r + 4, c.g, c.b) : c)), null, true, null, wood.map((w) => (w ? WOOD_LOD : 1)))); lods[lods.length - 1].deep = wood; g.add(lods[lods.length - 1].im);
       mm.forEach((m, i) => { far.push([kind, v, m, wood[i] ? 2 : 1]); farCol.push(wood[i] ? cols[i].multiplyScalar(0.86) : cols[i]); }); }
   }
   yield;

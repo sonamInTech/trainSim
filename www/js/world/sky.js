@@ -120,6 +120,8 @@ export const WEATHER = {
   storm: { name: 'Thunderstorm', cloud: 1, fog: 3.6, rain: 1, snow: 0, light: 0.25, adhesion: 0.68, dark: 0.95, lightning: true },
 };
 export const TIMES = { sunrise: 6.3, morning: 9, afternoon: 14, sunset: 18.1, night: 22 };
+// shadows fade out towards the edge of the shadow map, so they grow in softly ahead of the train instead of appearing
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('return shadow;', 'vec2 rim = abs(shadowCoord.xy * 2.0 - 1.0); return mix(shadow, 1.0, smoothstep(0.7, 0.98, max(rim.x, rim.y)));');
 export class SkySystem {
   constructor(scene, renderer, region) {
     this.scene = scene; this.renderer = renderer; this.region = region;

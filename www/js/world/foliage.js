@@ -185,8 +185,8 @@ export const WINDK = { value: 1 }; // weather wind strength
 export const NOISE_U = { value: null };
 // distances shared by all vegetation: near/far edge of the band where real trees cross-fade with their light far
 // versions, how far the furthest woods are drawn, and the ground-cover range factor (adaptive quality eases it)
-// trees standing in a forest hide each other: they change to their light stand-ins at this share of the usual distance
-export const WOOD_LOD = 0.44;
+// trees deep in a forest stand behind others: they change to their light stand-ins at this share of the usual distance
+export const WOOD_LOD = 0.6;
 export const TREE_LOD = { value: new THREE.Vector3(150, 180, 1e6) };
 export const COVER_K = { value: 1 };
 // screen-door dissolve: things fade in where they stand at full size, with no sorting and no popping
@@ -198,13 +198,15 @@ const GUST = `float gustW = 0.5 + 0.5 * sin(dot(ip.xz, vec2(0.043, 0.027)) - uTi
   push += vec3(sin(uTime * 3.4 + position.x * 2.1 + ip.z), 0.0, cos(uTime * 3.0 + position.z * 2.3 + ip.x)) * 0.24 * gust;`;
 const wake = (k) => `vec2 ab = uWakeB.xz - uWakeA.xz; float L2 = max(1.0, dot(ab, ab)), h = clamp(dot(ip.xz - uWakeA.xz, ab) / L2, 0.0, 1.0); vec2 q = ip.xz - uWakeA.xz - ab * h; float wk = uWakeK * smoothstep(17.0, 3.5, length(q)); vec2 dir = -ab / sqrt(L2);
     push += wk * (vec3(dir.x, 0.0, dir.y) * (1.6 + 0.7 * sin(uTime * 13.0 + h * 90.0)) + vec3(q.x, 0.0, q.y) * 0.05 + vec3(sin(uTime * 17.0 + ip.x * 3.0), 0.0, cos(uTime * 15.0 + ip.z * 3.0)) * 0.6) * ${k};`;
-const sunThrough = (trans) => `#include <lights_fragment_end>
+// waxy leaves glint, but a whole crown seen against the sun must stay green, not turn pale
+export const LEAF_SHINE = '\n  reflectedLight.directSpecular *= 0.3; reflectedLight.indirectSpecular *= 0.5;';
+export const sunThrough = (trans) => `#include <lights_fragment_end>
   #if NUM_DIR_LIGHTS > 0
   { // sun shining through the blades: brightest when looking towards the light
     vec3 Ld = directionalLights[0].direction; float thru = pow(clamp(dot(-Ld, normalize(vViewPosition)) , 0.0, 1.0), 3.0), wrap = clamp(0.5 - 0.5 * dot(normal, Ld), 0.0, 1.0);
     reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.08, 1.04, 0.74) * directionalLights[0].color * RECIPROCAL_PI * (${trans.toFixed(2)} * (0.35 * wrap + 0.9 * thru)); }
   #endif`;
-const selfGlow = (g) => `#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * ${g.toFixed(3)} * (1.0 - uNightL);`;
+export const selfGlow = (g) => `#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * ${g.toFixed(3)} * (1.0 - uNightL);`;
 const WIND_PARS = 'uniform float uTime, uWakeK, uWindK; uniform vec3 uWakeA, uWakeB;\n';
 // Two-sided cards keep one normal on both faces. (three.js flips it for back faces, which lit half of all leaves
 // and blades as if they faced the ground.)
@@ -233,10 +235,10 @@ export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0
     if (instanceColor.r > 3.0) { inWood = ${WOOD_LOD.toFixed(2)}; vColor.r -= 4.0 * color.r; } // forest trees carry a mark in their tint
   #endif
   vLod = 1.0 - smoothstep(uTreeLod.x * inWood, uTreeLod.y * inWood, distance(ip.xz, cameraPosition.xz)); if (vLod <= 0.0) transformed *= 0.0;` : ''}`);
-    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.mipmaps.length ? 0 : keep)).replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.6)).replace('#include <emissivemap_fragment>', selfGlow(glow));
+    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.mipmaps.length ? 0 : keep)).replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.6) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(glow));
     sh.fragmentShader = 'uniform float uNightL;\n' + (lod ? 'varying float vLod;\n' + DITHER : '') + fs;
   };
-  m.customProgramCacheKey = () => 'fol-' + [key, amp, hMin, trans, glow, lod, keep].join();
+  m.customProgramCacheKey = () => 'fol2-' + [key, amp, hMin, trans, glow, lod, keep].join();
   return m;
 }
 // aCov per instance: tile, distance (m) at which it has dissolved completely, sway, foot shade
