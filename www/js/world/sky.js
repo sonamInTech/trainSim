@@ -56,6 +56,7 @@ vec3 skyScatter(vec3 dir, vec3 sd, float turb, float ray, float mie, float mieG,
 const frag = `varying vec3 vDir; uniform vec3 sunDir, cSun; uniform float cloud, time, night, dark, flash, envMode, turb, ray, mie, mieG, gain, dust; uniform vec3 cGround, cOver, cNight;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+float fbm3(vec2 p){ return 0.571*noise(p) + 0.286*noise(p*2.03+vec2(1.7,9.2)) + 0.143*noise(p*4.12+vec2(5.1,27.9)); }
 float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return s; }
 ` + SKY_GLSL + `
 void main(){
@@ -72,12 +73,17 @@ void main(){
   if (night > 0.0) { vec2 sp = d.xz / (d.y + 0.35) * 160.0; float st = step(0.9965, hash(floor(sp))) * (0.6 + 0.4 * hash(floor(sp) + 3.0)); nc += st * max(d.y, 0.0) * (1.0 - cloud) * 1.3; }
   col = mix(col, nc, night);
   if (d.y > 0.0) {
-    vec2 cp = d.xz / (d.y + 0.08) * 2.4 + vec2(time * 0.010, time * 0.004);
-    float base = fbm(cp) * 0.7 + fbm(cp * 2.7 + 5.0) * 0.3;
-    float cov = 1.0 - cloud * 0.9, c = smoothstep(cov, cov + 0.28, base + cloud * 0.2);
+    // billowing cumulus: a warped low-frequency mass gives each cloud its body, finer noise frays the edges
+    vec2 cp = d.xz / (d.y + 0.16) * 1.5 + vec2(time * 0.008, time * 0.003);
+    cp += 0.34 * vec2(noise(cp * 1.4 + 3.1), noise(cp * 1.4 + 9.7));
+    float lo = fbm3(cp * 1.55), base = lo + 0.13 * (noise(cp * 13.0) - 0.5) + 0.07 * (noise(cp * 27.0) - 0.5);
+    float cov = 0.68 - 0.5 * cloud, c = smoothstep(cov, cov + mix(0.13, 0.24, cloud), base);
     // light march toward the sun: thicker cloud in that direction means a darker underside
-    vec2 sp = normalize(sunDir.xz + 1e-4) * 0.09;
-    float b2 = fbm(cp + sp) * 0.7 + fbm((cp + sp) * 2.7 + 5.0) * 0.3, shade = clamp(1.0 - (b2 - base) * 3.0 - c * 0.35, 0.25, 1.15);
+    vec2 sp = normalize(sunDir.xz + 1e-4) * 0.13;
+    float b2 = fbm3((cp + sp) * 1.55), body = smoothstep(cov, cov + 0.34, base), shade = clamp(1.12 - (b2 - lo) * 2.6 - body * 0.5, 0.3, 1.2);
+    // high thin cirrus streaks above them
+    float ci = smoothstep(0.42, 0.85, fbm3(vec2(cp.x * 0.7 + cp.y * 0.5, cp.y * 3.2 - cp.x * 0.6) + 17.0)) * 0.4 * (1.0 - dark) * (1.0 - night * 0.8);
+    col = mix(col, col * 0.55 + cSun * 0.42 * (1.0 - night), ci * smoothstep(0.05, 0.3, d.y));
     vec3 lit = cSun * (1.0 - night) * shade * mix(1.0, 0.45, dark), amb = mix(col, cOver, 0.5) * 0.9 + vec3(0.06);
     vec3 cc = amb * 0.55 + lit * 0.75;
     cc += cSun * pow(sd, 8.0) * 0.6 * (1.0 - c) * (1.0 - night); // silver lining

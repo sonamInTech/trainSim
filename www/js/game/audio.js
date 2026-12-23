@@ -371,6 +371,7 @@ export class AudioEngine {
     // ----- environment -----
     this.set(this.rain.g, (st.rain || 0) * 0.12); this.set(this.crowd.g, (st.station || 0) * 0.12 * (cab ? 0.4 : 1));
     this.updateOthers(dt, st);
+    this.updateNature(dt, st, v, cab);
     this.prevBrake = brake; this.prevV = v;
     if (st.bell) { this.bellT -= dt; if (this.bellT <= 0) { this.bellT = 0.5; this.beep(680, 0.25, 0.05); this.beep(1360, 0.18, 0.015); } }
   }
@@ -529,6 +530,25 @@ export class AudioEngine {
   hornBlast(freqs, dur, gain, pitch) { if (!this.ctx || gain < 0.01) return; const h = this.hornVoice(freqs, gain, pitch), t = this.ctx.currentTime; h.g.gain.setTargetAtTime(0, t + dur, 0.08); h.os.forEach((o) => o.stop(t + dur + 0.6)); }
   chime() { if (!this.ctx) return; [784, 659, 523].forEach((f, i) => { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; const t = c.currentTime + i * 0.45; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 1); }); }
   whistle() { if (!this.ctx) return; const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'sine'; o.frequency.value = 2900; const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 28; lg.gain.value = 120; lfo.connect(lg); lg.connect(o.frequency); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.08, t + 0.05); g.gain.setValueAtTime(0.08, t + 0.9); g.gain.linearRampToValueAtTime(0, t + 1.1); o.connect(g); g.connect(this.master); o.start(t); lfo.start(t); o.stop(t + 1.2); lfo.stop(t + 1.2); }
+  // birds by day and crickets after dark, heard when the train is slow or standing: short, irregular calls, never a held tone
+  updateNature(dt, st, v, cab) {
+    const N = st.nature; if (!N) return;
+    const quiet = Math.max(0, 1 - v / 16) * (cab ? 0.35 : 1) * (st.tunnel ? 0 : 1) * (1 - Math.min(1, (st.rain || 0) * 1.6)) * (1 - 0.6 * (st.station || 0));
+    this.birdT = (this.birdT ?? 2) - dt; this.cricketT = (this.cricketT ?? 1) - dt;
+    if (this.birdT <= 0) { this.birdT = 1.2 + Math.random() * 5 / Math.max(0.2, N.birds); if (quiet > 0.08 && N.night < 0.4 && N.birds > 0) this.birdCall(quiet * 0.028 * (0.4 + Math.random() * 0.6)); }
+    if (this.cricketT <= 0) { this.cricketT = 0.55 + Math.random() * 0.9; if (quiet > 0.08 && N.night > 0.6 && N.birds > 0) this.cricket(quiet * 0.009 * (0.4 + Math.random() * 0.6)); }
+  }
+  chirpVoice(gain, pan) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); p.pan.value = pan; g.gain.value = 0; o.type = 'sine'; o.connect(g); g.connect(p); p.connect(this.ambience); o.onended = () => { o.disconnect(); g.disconnect(); p.disconnect(); };
+    return { o, note: (t, d, f0, f1, k = 1) => { o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain * k, t + d * 0.3); g.gain.linearRampToValueAtTime(0, t + d); } }; }
+  birdCall(gain) {
+    const V = this.chirpVoice(gain, Math.random() * 1.6 - 0.8), q = Math.random(), R = (a, b) => a + Math.random() * (b - a); let t = this.ctx.currentTime + 0.02; const t0 = t;
+    if (q < 0.4) { const f = R(2500, 3500), n = 2 + Math.floor(R(0, 5)); for (let i = 0; i < n; i++) { V.note(t, R(0.05, 0.09), f * R(0.94, 1.06), f * R(1.12, 1.4), R(0.6, 1)); t += R(0.1, 0.2); } }            // bulbul / sparrow chatter
+    else if (q < 0.7) { const f = R(1700, 2300), n = 3 + Math.floor(R(0, 3)); for (let i = 0; i < n; i++) { const up = i % 2; V.note(t, R(0.08, 0.15), f * (up ? 1.3 : 1), f * (up ? 1 : 1.22), R(0.6, 1)); t += R(0.14, 0.26); } }      // myna
+    else if (q < 0.88) { const f = R(520, 600); for (let i = 0; i < 3; i++) { V.note(t, i === 1 ? 0.3 : 0.17, f * 1.05, f * 0.93, 1.3); t += i === 1 ? 0.42 : 0.26; } }                                                              // dove
+    else { let f = R(760, 840); const n = 3 + Math.floor(R(0, 3)); for (let i = 0; i < n; i++) { V.note(t, 0.24, f, f * 1.38, 0.5 + 0.14 * i); t += 0.62; f *= 1.045; } }                                                               // koel, rising
+    V.o.start(t0); V.o.stop(t + 0.3);
+  }
+  cricket(gain) { const V = this.chirpVoice(gain, Math.random() * 1.8 - 0.9), f = 4100 + Math.random() * 700, n = 3 + Math.floor(Math.random() * 3); let t = this.ctx.currentTime + 0.02; V.o.start(t); for (let i = 0; i < n; i++) { V.note(t, 0.024, f, f * 0.985); t += 0.042; } V.o.stop(t + 0.05); }
   thunder() { if (!this.ctx) return; const c = this.ctx, s = c.createBufferSource(); s.buffer = this.noiseBuf; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 160; const g = c.createGain(), t = c.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.15); g.gain.exponentialRampToValueAtTime(0.001, t + 3.5); s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + 3.6); }
   setAnnouncementMode(mode) { this.pa.setMode(mode); }
   announce(kind, data = {}, opts = {}) {

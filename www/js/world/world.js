@@ -17,13 +17,15 @@ import { setTreeRenderer, NIGHT_U } from './nature.js';
 import { buildStation, stationMaterials } from './station.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
-import { buildSignal, buildBoard, buildCrossing, buildBridge, buildTunnel, buildVillage, buildVillageGen, buildLandmark, vegetationChunk, roadChunk, roadDAt, crossRoadY, featureMats, tracksideChunk, buildWaterfall, canalChunk, roadBridge } from './features.js';
+import { buildSignal, buildBoard, buildCrossing, buildBridge, buildTunnel, buildVillage, buildVillageGen, buildLandmark, vegetationChunk, roadChunk, roadDAt, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
 import { SkySystem } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
 import { blendedFogDensityFor } from './env/WeatherManager.js';
 import { STATION_GEO, enu, distKm } from '../data/geo.js';
 import { upgradeGround, cloudShade, detailChunk, initTrees, fieldAt, WET } from './nature.js';
 import { TRACK_MAT } from './track.js';
+import { horizonMesh } from './horizon.js';
+import { Wild } from './wild.js';
 import { buildTown, buildOSM, osmLoad } from './city.js';
 import { setInteriorLights } from '../lib/materials.js';
 import { Walkers, Smoke, Birds as LifeBirds, crowd, dressPerson, dressAnimal, personKind, bodyFor, MODE, HUMAN_KINDS, NIGHT, trainSeg } from './life.js';
@@ -89,10 +91,10 @@ export class World {
     this.traffic = new Traffic(this); this.birds = new LifeBirds(this);
     this.walkers = new Walkers(this, this.quality === 'low' ? 12 : this.quality === 'medium' ? 24 : 40);
     this.smoke = new Smoke(scene, this.quality === 'low' ? 600 : 1800);
+    this.wild = new Wild(this);
     this.night = false;
   }
-  // Distant backdrop: three ridge layers with atmospheric perspective (farther = lighter, bluer, hazier),
-  // tree-line silhouettes on the ridges, and a soft fade into the ground haze at the bottom.
+  // Distant backdrop (horizon.js): one layered range per region, blended where regions meet.
   makeHorizon() {
     if (this.route.biomes?.length) {
       this.horizons = {};
@@ -101,47 +103,7 @@ export class World {
     }
     return this.makeHorizonMesh(this.region);
   }
-  makeHorizonMesh(reg) {
-    const L = (reg === 'punjab' || reg === 'gangetic' || reg === 'bengal' || reg === 'kerala') ? [[0.06, 0.88, '#7d8a86', 3, 1, 0.012], [0.05, 0.9, '#5f7066', 5, 1, 0.02]]
-      : (reg === 'coastal_tn' || reg === 'coastal_ap') ? [[0.07, 0.88, '#8fa3a8', 3, 0, 0.01], [0.06, 0.9, '#5d7a5e', 5, 1, 0.022]]
-      : (reg === 'ghats' || reg === 'konkan' || reg === 'foothill' || reg === 'assam') ? [[(reg === 'foothill' || reg === 'assam') ? 0.34 : 0.62, (reg === 'foothill' || reg === 'assam') ? 0.71 : 0.62, '#8ea3a6', 1, 0, 0.006], [(reg === 'foothill' || reg === 'assam') ? 0.26 : 0.48, (reg === 'foothill' || reg === 'assam') ? 0.79 : 0.74, reg === 'assam' ? '#4f7a62' : '#5f7f74', 2, 1, 0.012], [(reg === 'foothill' || reg === 'assam') ? 0.19 : 0.32, (reg === 'foothill' || reg === 'assam') ? 0.86 : 0.84, reg === 'assam' ? '#2f5a3e' : '#3f6150', 4, 1, 0.02]]
-      : reg === 'himalaya' ? [[0.46, 0.58, '#eef5fb', 2, 0, 0.004], [0.38, 0.68, '#9cb0bf', 3, 0, 0.008], [0.28, 0.78, '#425d4c', 5, 1, 0.018]]
-      : reg === 'deccan' ? [[0.24, 0.74, '#9a8c82', 1, 0, 0], [0.18, 0.82, '#7d6e62', 2, 0, 0], [0.12, 0.88, '#665a4e', 4, 1, 0.01]]
-      : reg === 'coalbelt' ? [[0.20, 0.76, '#7b7c7d', 1, 0, 0], [0.14, 0.84, '#595854', 3, 0, 0]]
-      : [[0.5, 0.66, '#b9a58e', 1, 0, 0], [0.36, 0.78, '#a08467', 2, 0, 0], [0.22, 0.86, '#8a6c50', 4, 0, 0]];
-    const tex = canvasTex(4096, 512, (g, w, h) => {
-      g.clearRect(0, 0, w, h);
-      L.forEach(([amp, base, col, seed, trees, tf], li) => {
-        const r = rng(seed * 17), ph = [r() * 6, r() * 6, r() * 6, r() * 6, r() * 6], ys = [];
-        for (let x = 0; x <= w; x += 2) { const u = x / w * Math.PI * 2;
-          let n = reg === 'himalaya' && li < 2
-            ? 0.22 + 0.34 * (1 - Math.abs(Math.sin(u * 3 + ph[0]))) + 0.22 * (1 - Math.abs(Math.sin(u * 7 + ph[1]))) + 0.12 * Math.sin(u * 19 + ph[2]) + 0.06 * Math.sin(u * 43 + ph[3])
-            : 0.5 + 0.22 * Math.sin(u * 3 + ph[0]) + 0.14 * Math.sin(u * 7 + ph[1]) + 0.08 * Math.sin(u * 17 + ph[2]) + 0.05 * Math.sin(u * 41 + ph[3]) + 0.025 * Math.sin(u * 97 + ph[4]);
-          if (trees) n += (Math.sin(x * 0.9 + ph[0]) * 0.5 + 0.5) * Math.abs(Math.sin(x * 0.13 + ph[1])) * tf * (reg === 'punjab' || reg === 'gangetic' ? 4 : 1);
-          ys.push(h * clamp(base - amp * clamp(n, 0, 1.0), 0.02, 1.0)); }
-        const top = Math.max(0, Math.min(...ys)), gr = g.createLinearGradient(0, top, 0, h); const c = new THREE.Color(col);
-        if (reg === 'himalaya' && li === 0) {
-          gr.addColorStop(0, '#f6fafe'); gr.addColorStop(0.42, '#dce8f2'); gr.addColorStop(0.75, '#a8bccb'); gr.addColorStop(1, 'rgba(221,232,242,0)');
-        } else if (reg === 'himalaya' && li === 1) {
-          gr.addColorStop(0, '#edf4fa'); gr.addColorStop(0.36, '#9eb3c3'); gr.addColorStop(0.72, '#697e8c'); gr.addColorStop(1, 'rgba(221,232,242,0)');
-        } else {
-          gr.addColorStop(0, col); gr.addColorStop(0.55, '#' + c.clone().lerp(new THREE.Color(0xdfe5e8), 0.35).getHexString()); gr.addColorStop(1, 'rgba(223,229,232,0)');
-        }
-        g.fillStyle = gr; g.beginPath(); g.moveTo(0, h); ys.forEach((y, k) => g.lineTo(k * 2, y)); g.lineTo(w, h); g.closePath(); g.fill();
-        if (reg !== 'punjab' && reg !== 'gangetic') { g.save(); g.clip(); g.globalAlpha = reg === 'himalaya' && li < 2 ? 0.16 : 0.05; for (let k = 0; k < 400; k++) { g.fillStyle = r() < (reg === 'himalaya' && li === 0 ? 0.65 : 0.5) ? '#fff' : '#2a3d52'; g.fillRect(r() * w, top + r() * (h - top), 20 + r() * 80, 2 + r() * 5); } g.restore(); }
-      });
-    });
-    tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = 2;
-    const flatHor = ['punjab', 'gangetic', 'bengal', 'kerala', 'coastal_tn', 'coastal_ap'].includes(reg);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(1300, 1300, flatHor ? 120 : reg === 'himalaya' ? 440 : 340, 64, 1, true), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false, color: 0xffffff }));
-    if(['konkan','kerala','coastal_tn','coastal_ap'].includes(reg)){
-      const pos=m.geometry.attributes.position,rgba=[],side=['konkan','kerala'].includes(reg)?-1:1;
-      for(let i=0;i<pos.count;i++)rgba.push(1,1,1,1-smooth(.01,.45,side*pos.getZ(i)/1300));
-      m.geometry.setAttribute('color',new THREE.Float32BufferAttribute(rgba,4));
-      m.material.vertexColors=true; m.userData.coastal=true;
-    }
-    m.renderOrder = -5; m.userData.yoff = flatHor ? 40 : reg === 'himalaya' ? 150 : 120; return m;
-  }
+  makeHorizonMesh(reg) { return horizonMesh(reg, this.scene); }
   // Real-world frame: rotation theta maps the world onto true east/north so the line between the first and last
   // stations runs on its real bearing; lat/lon of the route midpoint drives the sun.
   makeGeo() {
@@ -201,6 +163,7 @@ export class World {
     { const net = this.net, tc = trackChunk(P, s0, s1, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [], mastAt: (s) => net.mastSide(s, 0, net.section('L1', s)) }); g.add(tc); const c = P.world((s0 + s1) / 2, 0, 0); for (const o of tc.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [c, o.userData.nearOnly, i]);
       const nc = netTrackChunk(P, s0, s1, net, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [] }); g.add(nc); for (const o of nc.children) if (o.userData.nearOnly) this.nearOnly.set(o, [c, o.userData.nearOnly, i]); } yield;
     { const veg = vegetationChunk(P, this.ground, this.region, s0, s1, i * 7919 + 13, (s, d) => this.avoid(s, d), this.gfx.veg); g.add(veg); (this.vegLod ||= new Map()).set(i, veg); } yield;
+    yield* farWoods(P, this.ground, this.region, s0, s1, i * 6421 + 5, (s, d) => this.avoid(s, d), this.gfx.veg, g); yield;
     for (const [a, b, d] of R.roads) if (b > s0 && a < s1) g.add(roadChunk(P, this.ground, Math.max(a, s0), Math.min(b, s1), d, a, b));
     for (const k of this.ground.decks) { const c = (k.s0 + k.s1) / 2; if (c >= s0 && c < s1) g.add(roadBridge(P, this.ground, k)); } // road bridges over canals and rivers
     g.add(bakeIt(tracksideChunk(P, this.ground, s0, s1, this.layout.stations, i * 313 + 1, (s) => this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 40) || (this.route.tunnels || []).some((t) => s > t.s0 - 40 && s < t.s1 + 40) || this.layout.stations.some((st) => s > st.s0 - 380 && s < st.s1 + 380) || this.layout.crossings.some((c) => Math.abs(s - c.s) < 30), this.net), this, 'trackside'));
@@ -408,6 +371,7 @@ export class World {
     this.birds.update(dt, focusPos, focusS);
     if (train) { train.headWorld(trainSeg.a.value); const lv = train.vehicles[train.vehicles.length - 1]; trainSeg.b.value.setFromMatrixPosition(lv.group.matrixWorld); }
     this.walkers.update(dt, focusS);
+    this.wild.update(dt, focusS, camera, train);
     const dbs = this._db || (this._db = new THREE.Vector2()); this.renderer.getDrawingBufferSize(dbs); this.smoke.setScale(dbs.y);
     this.smoke.update(dt, this.wind, this.sky, this.scene);
   }
@@ -429,7 +393,7 @@ export class World {
     for (const i of [...this.detail.keys()]) this.disposeDetail(i);
     for (const i of [...this.towns.keys()]) this.disposeTown(i); this.disposed = true;
     this.scene.remove(this.root, this.sky.dome, this.sky.hemi, this.sky.sun, this.sky.sun.target, this.sky.rain, this.sky.snow, this.traffic.group); this.traffic.fleet.dispose();
-    this.birds.dispose(); this.walkers.dispose(); this.smoke.dispose();
+    this.birds.dispose(); this.walkers.dispose(); this.wild.dispose(); this.smoke.dispose();
     const hList = this.horizons ? Object.values(this.horizons) : this.horizon ? [this.horizon] : [];
     for (const hm of hList) { this.scene.remove(hm); hm.geometry.dispose(); if (hm.material.map) hm.material.map.dispose(); hm.material.dispose(); }
     // crowds that live outside the world root (riders, walkers) and the sky meshes

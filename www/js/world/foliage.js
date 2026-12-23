@@ -1,0 +1,187 @@
+// Foliage art: painted leaf-spray and ground-cover textures, the grass/crop/flower card geometry that uses them,
+// and the shared foliage shading (wind gusts, the rush of air beside a passing train, light through leaves).
+import { THREE, PI, rng, lerp, clamp } from '../lib/util.js';
+import { shared } from './props.js';
+
+const TAU = PI * 2;
+/* ---------------- texture helpers ---------------- */
+// Canvas -> texture with the average leaf colour bled under the transparent texels, so mipmaps never pick up a
+// black fringe. Falls back to a plain canvas texture where pixel read-back is unavailable (tests).
+function bleedTexture(cv, g) {
+  const W = cv.width, H = cv.height; let img = null;
+  try { img = g.getImageData(0, 0, W, H); } catch (e) { /* no read-back */ }
+  if (!img || !img.data || img.data.length !== W * H * 4) { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }
+  const D = img.data, B = 64, bw = Math.ceil(W / B), bh = Math.ceil(H / B), sum = new Float64Array(bw * bh * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, a = D[i + 3]; if (a > 40) { const k = ((y / B | 0) * bw + (x / B | 0)) * 4; sum[k] += D[i]; sum[k + 1] += D[i + 1]; sum[k + 2] += D[i + 2]; sum[k + 3]++; } }
+  let R = 0, G = 0, Bl = 0, N = 0; for (let k = 0; k < sum.length; k += 4) { R += sum[k]; G += sum[k + 1]; Bl += sum[k + 2]; N += sum[k + 3]; } N ||= 1;
+  const out = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4, o = ((H - 1 - y) * W + x) * 4, a = D[i + 3];
+    if (a > 40) { out[o] = D[i]; out[o + 1] = D[i + 1]; out[o + 2] = D[i + 2]; }
+    else { const k = ((y / B | 0) * bw + (x / B | 0)) * 4, n = sum[k + 3]; out[o] = n > 20 ? sum[k] / n : R / N; out[o + 1] = n > 20 ? sum[k + 1] / n : G / N; out[o + 2] = n > 20 ? sum[k + 2] / n : Bl / N; }
+    out[o + 3] = a;
+  }
+  const t = new THREE.DataTexture(out, W, H, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+/* ---------------- leaf atlas (left half: 2x2 leaf sprays, right half: bark) ---------------- */
+let LEAF = null;
+export function leafAtlas() {
+  if (LEAF) return LEAF;
+  const S = 1024, cv = document.createElement('canvas'); cv.width = S * 2; cv.height = S; const g = cv.getContext('2d'), r = rng(5);
+  const leaf = (x, y, len, wid, a, v, warm = 0) => {
+    g.save(); g.translate(x, y); g.rotate(a);
+    g.fillStyle = `rgb(${v * (0.8 + warm) | 0},${v | 0},${v * (0.6 - warm * 0.5) | 0})`; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(len * 0.25, -wid, len * 0.7, -wid * 0.8, len, 0); g.bezierCurveTo(len * 0.7, wid * 0.8, len * 0.25, wid, 0, 0); g.fill();
+    // one half of the blade catches more light, and a pale midrib
+    g.fillStyle = `rgba(255,255,210,${0.1 + 0.08 * r()})`; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(len * 0.25, -wid, len * 0.7, -wid * 0.8, len, 0); g.fill();
+    if (len > 20) { g.strokeStyle = 'rgba(240,245,200,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(len * 0.92, 0); g.stroke(); }
+    g.restore();
+  };
+  // a leafy spray: curved twigs fanning out from near the centre with alternate leaves, drawn dark (inside) to light
+  const spray = (cx, cy, R, { twigs, len, wid, gap, ang = 0.85, hang = 0, layers = 3 }) => {
+    g.save(); g.beginPath(); g.rect(cx - 254, cy - 254, 508, 508); g.clip();
+    for (let L = 0; L < layers; L++) for (let t = 0; t < twigs; t++) {
+      let a = ((t + r() * 0.9) / twigs) * TAU + L * 0.7, x = cx + (r() - 0.5) * R * 0.5, y = cy + (r() - 0.5) * R * 0.5;
+      const reach = R * (0.45 + 0.5 * r()) * (1 - L * 0.1), bend = (r() - 0.5) * 0.012, n = Math.floor(reach / gap);
+      for (let k = 0; k < n; k++) {
+        const x1 = x + Math.cos(a) * gap, y1 = y + Math.sin(a) * gap; a += bend * gap * 0.35; if (hang) a += Math.cos(a) * hang;
+        g.strokeStyle = 'rgba(98,84,56,.9)'; g.lineWidth = Math.max(1, 3.4 * (1 - k / n)); g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.stroke(); x = x1; y = y1;
+        if (Math.hypot(x - cx, y - cy) > 222) break;
+        const v = clamp(118 + L * 34 + (k / n) * 38 + (r() - 0.5) * 46, 80, 250), l = len * (0.75 + r() * 0.5) * (1 - 0.3 * (k / n));
+        leaf(x, y, l, wid * (0.8 + r() * 0.4), a + ang * (0.7 + r() * 0.6), v, r() * 0.16); leaf(x, y, l, wid * (0.8 + r() * 0.4), a - ang * (0.7 + r() * 0.6), v * 0.94, r() * 0.16);
+        if (k === n - 1) leaf(x, y, l, wid, a, v, 0.1);
+      }
+    }
+    g.restore();
+  };
+  spray(256, 256, 236, { twigs: 9, len: 46, wid: 13, gap: 19, ang: 0.8 });                 // 0 broad leaves (neem, mango, forest)
+  spray(768, 256, 232, { twigs: 12, len: 17, wid: 5, gap: 9, ang: 1.15, layers: 3 });        // 1 fine pinnate leaves (khejri, babool)
+  // 2 palm frond (rib along x, leaflets angled back)
+  g.strokeStyle = 'rgb(176,172,118)'; g.lineWidth = 6; g.beginPath(); g.moveTo(16, 768); g.lineTo(500, 768); g.stroke();
+  for (let x = 24; x < 500; x += 7) for (const sd of [-1, 1]) { const L = 176 * Math.sin(Math.min(1, x / 480) * PI * 0.92) + 20; leaf(x, 768, L * (0.86 + r() * 0.2), 6, sd * (0.9 + 0.25 * (x / 500) + (r() - 0.5) * 0.12), 130 + r() * 105, r() * 0.15); }
+  spray(768, 768, 226, { twigs: 10, len: 66, wid: 7, gap: 21, ang: 0.55, hang: 0.03 });      // 3 long narrow leaves (bamboo, cedar sprays)
+  // opaque corner used by trunks so alpha-tested shadows stay solid
+  g.fillStyle = '#b4a890'; g.fillRect(S - 24, S - 24, 24, 24);
+  // right half: bark (light neutral so vertex colours tint it per species): fissures, plates, lichen
+  { const x0 = S; g.fillStyle = '#c9c1b4'; g.fillRect(x0, 0, S, S);
+    for (let i = 0; i < 900; i++) { const x = x0 + r() * S, y = r() * S, h = 20 + r() * 120; g.fillStyle = `rgba(${r() < 0.5 ? '40,32,24' : '235,228,215'},${0.1 + r() * 0.25})`; g.fillRect(x, y, 1 + r() * 3, h); }
+    for (let i = 0; i < 260; i++) { const x = x0 + r() * S, y = r() * S; g.strokeStyle = `rgba(30,24,18,${0.25 + r() * 0.35})`; g.lineWidth = 1 + r() * 2.5; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo(x + (r() - 0.5) * 8, y + k * (8 + r() * 14)); g.stroke(); }
+    for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${140 + r() * 40},${160 + r() * 30},${112},0.2)`; g.beginPath(); g.ellipse(x0 + r() * S, r() * S, 4 + r() * 16, 3 + r() * 10, 0, 0, TAU); g.fill(); } }
+  LEAF = bleedTexture(cv, g); LEAF.anisotropy = 8; return LEAF;
+}
+
+/* ---------------- ground-cover atlas: 4 x 3 tiles, plants rooted on each tile's lower edge ---------------- */
+const COLS = 4, ROWS = 3;
+export const COVER = { lush: 0, meadow: 1, dry: 2, weeds: 3, wheat: 4, wheatGold: 5, mustard: 6, cane: 7, flowersY: 8, flowersW: 9, flowersP: 10, kans: 11 };
+let COVER_TEX = null;
+export function coverAtlas() {
+  if (COVER_TEX) return COVER_TEX;
+  const lite = ['mobile', 'low'].includes((window.__gfx || {}).preset), S = lite ? 256 : 512, cv = document.createElement('canvas'); cv.width = S * COLS; cv.height = S * ROWS;
+  const g = cv.getContext('2d'), k = S / 512; g.scale(k, k); const T = 512;
+  const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t)), rgb = (c, m = 1) => `rgb(${clamp(c[0] * m, 0, 255) | 0},${clamp(c[1] * m, 0, 255) | 0},${clamp(c[2] * m, 0, 255) | 0})`;
+  const tile = (id, seed, draw) => { const x = (id % COLS) * T, y = Math.floor(id / COLS) * T, r = rng(seed); g.save(); g.beginPath(); g.rect(x + 3, y + 3, T - 6, T - 3); g.clip(); g.translate(x, y + T); draw(r); g.restore(); };
+  // one curved tapered blade from (x,0) up; returns its tip
+  const blade = (x, h, w, lean, c0, c1) => {
+    const tx = x + lean, ty = -h, mx = x + lean * 0.25, my = -h * 0.6, gr = g.createLinearGradient(0, 0, 0, -h); gr.addColorStop(0, rgb(c0)); gr.addColorStop(0.55, rgb(mix(c0, c1, 0.7))); gr.addColorStop(1, rgb(c1));
+    g.fillStyle = gr; g.beginPath(); g.moveTo(x - w / 2, 2); g.quadraticCurveTo(mx - w * 0.45, my, tx, ty); g.quadraticCurveTo(mx + w * 0.45, my, x + w / 2, 2); g.fill(); return [tx, ty];
+  };
+  const X = (r, m = 50) => { const u = r(); return m + (T - 2 * m) * (u < 0.5 ? 0.5 - 0.5 * Math.pow(1 - 2 * u, 0.8) : 0.5 + 0.5 * Math.pow(2 * u - 1, 0.8)); };
+  const grass = (r, n, h0, h1, w, lean, cs) => { for (let i = 0; i < n; i++) { const f = i / n, x = X(r), edge = 1 - 0.55 * Math.pow(Math.abs(x / T - 0.5) * 2, 2), c = cs[1 + Math.floor(r() * (cs.length - 1))]; blade(x, (h0 + r() * (h1 - h0)) * edge, w * (0.7 + r() * 0.6), (r() - 0.5) * lean, mix(cs[0], c, 0.25 + f * 0.25), c.map((v) => v * (0.72 + 0.34 * f + (r() - 0.5) * 0.14))); } };
+  const G0 = [58, 78, 30], G = [[108, 142, 58], [134, 164, 74], [92, 128, 50], [152, 170, 88]], D0 = [120, 102, 62], D = [[196, 172, 112], [214, 194, 136], [176, 152, 96], [160, 152, 92]];
+  const dot = (x, y, s, c) => { g.fillStyle = rgb(c); g.beginPath(); g.ellipse(x, y, s, s * 0.8, 0, 0, TAU); g.fill(); };
+  tile(COVER.lush, 1, (r) => grass(r, 150, 170, 470, 13, 190, [G0, ...G]));
+  tile(COVER.meadow, 2, (r) => { grass(r, 120, 120, 380, 11, 210, [[74, 84, 38], [130, 146, 72], [156, 162, 88], [178, 170, 104]]); for (let i = 0; i < 26; i++) { const [x, y] = blade(X(r, 90), 330 + r() * 140, 4, (r() - 0.5) * 120, [120, 124, 64], [186, 172, 112]); for (let j = 0; j < 7; j++) dot(x + (r() - 0.5) * 9, y + j * 8, 4.5, [176 + r() * 24, 162 + r() * 16, 108]); } });
+  tile(COVER.dry, 3, (r) => grass(r, 110, 130, 440, 9, 260, [D0, ...D]));
+  tile(COVER.weeds, 4, (r) => { grass(r, 40, 100, 260, 10, 150, [G0, ...G]); for (let i = 0; i < 20; i++) { const x0 = X(r, 90), h = 150 + r() * 260, lean = (r() - 0.5) * 130; blade(x0, h, 6, lean, [80, 84, 44], [120, 132, 64]); for (let j = 2; j < 11; j++) for (const sd of [-1, 1]) { const t = j / 11, x = x0 + lean * t * t, y = -h * t, L = (46 + r() * 24) * (1.15 - t * 0.6), a = sd > 0 ? -0.35 - r() * 0.4 : PI + 0.35 + r() * 0.4, c = mix(G[0], G[3], r()); g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = rgb(c, 0.75 + 0.35 * t); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.4, -L * 0.36, L, 0); g.quadraticCurveTo(L * 0.4, L * 0.36, 0, 0); g.fill(); g.strokeStyle = 'rgba(220,230,170,.35)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, 0); g.lineTo(L * 0.9, 0); g.stroke(); g.restore(); } } });
+  const cereal = (r, c0, cs, ear) => { grass(r, 74, 240, 420, 13, 150, [c0, ...cs]); for (let i = 0; i < 40; i++) { const [x, y] = blade(X(r, 36), 400 + r() * 70, 6, (r() - 0.5) * 60, c0, cs[0]); const a = (r() - 0.5) * 0.5; for (let j = 0; j < 9; j++) { const px = x + Math.sin(a) * j * 6, py = y + j * 7 - 26; dot(px - 3.5, py, 4.6, ear.map((v) => v * (0.85 + r() * 0.25))); dot(px + 3.5, py + 3, 4.6, ear.map((v) => v * (0.8 + r() * 0.25))); } g.strokeStyle = rgb(ear, 1.08); g.lineWidth = 1.3; for (let j = 0; j < 7; j++) { g.beginPath(); g.moveTo(x, y - 14); g.lineTo(x + (r() - 0.5) * 34, y - 40 - r() * 26); g.stroke(); } } };
+  tile(COVER.wheat, 5, (r) => cereal(r, [62, 86, 34], [[112, 148, 66], [130, 164, 78]], [158, 172, 98]));
+  tile(COVER.wheatGold, 6, (r) => cereal(r, [140, 112, 58], [[202, 170, 92], [216, 186, 110]], [226, 194, 116]));
+  tile(COVER.mustard, 7, (r) => { for (let i = 0; i < 44; i++) { const x0 = X(r, 44), h = 330 + r() * 130, lean = (r() - 0.5) * 80; blade(x0, h, 7, lean, [62, 88, 36], [124, 150, 70]); for (let j = 1; j < 6; j++) { const t = j / 8, L = 60 * (1.1 - t), a = (r() < 0.5 ? -0.5 : PI + 0.5) + (r() - 0.5) * 0.5; g.save(); g.translate(x0 + lean * t * t, -h * t); g.rotate(a); g.fillStyle = rgb([104 + r() * 30, 138 + r() * 24, 62]); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.5, -13, L, 4); g.quadraticCurveTo(L * 0.5, 13, 0, 0); g.fill(); g.restore(); } for (let j = 0; j < 15; j++) dot(x0 + lean + (r() - 0.5) * 48, -h + (r() - 0.35) * 62, 6 + r() * 4, [238 + r() * 16, 202 + r() * 26, 34 + r() * 30]); } });
+  tile(COVER.cane, 8, (r) => { for (let i = 0; i < 15; i++) { const x = X(r, 70), h = 250 + r() * 90; g.fillStyle = rgb([146 + r() * 24, 140 + r() * 20, 84]); g.fillRect(x - 5, -h, 10, h); g.fillStyle = 'rgba(70,64,36,.5)'; for (let y = 24; y < h; y += 30) g.fillRect(x - 5, -y, 10, 3); }
+    for (let i = 0; i < 120; i++) { const x = X(r, 90), y0 = 60 + r() * 250, L = 130 + r() * 190, dir = r() < 0.5 ? -1 : 1, sp = dir * (30 + r() * 90), c = mix(G[0], G[1], r()), m = 0.68 + 0.4 * (i / 120); g.fillStyle = rgb(c, m); g.beginPath(); g.moveTo(x - 4, -y0); g.quadraticCurveTo(x + sp * 0.25, -y0 - L * 1.02, x + sp, -Math.min(498, y0 + L * 0.72)); g.quadraticCurveTo(x + sp * 0.35 + dir * 11, -y0 - L * 0.86, x + 5, -y0); g.fill(); } });
+  const flowers = (r, cs, n, size) => { grass(r, 70, 110, 300, 9, 170, [G0, ...G]); for (let i = 0; i < n; i++) { const [x, y] = blade(X(r, 70), 210 + r() * 230, 4.5, (r() - 0.5) * 110, [80, 98, 44], [126, 146, 72]), c = cs[Math.floor(r() * cs.length)], s = size * (0.75 + r() * 0.5), a0 = r() * 3; for (let j = 0; j < 7; j++) { const a = a0 + (j / 7) * TAU; g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = rgb(c, 0.88 + r() * 0.16); g.beginPath(); g.ellipse(s * 0.72, 0, s * 0.62, s * 0.34, 0, 0, TAU); g.fill(); g.restore(); } dot(x, y, s * 0.36, [226, 172, 54]); } };
+  tile(COVER.flowersY, 9, (r) => flowers(r, [[246, 206, 48], [250, 222, 92]], 24, 15));
+  tile(COVER.flowersW, 10, (r) => flowers(r, [[248, 246, 236], [238, 234, 246]], 24, 14));
+  tile(COVER.flowersP, 11, (r) => flowers(r, [[214, 112, 176], [240, 128, 84], [186, 112, 206]], 26, 15));
+  // kans / sarkanda: the tall silver-plumed grass that lines Indian railway banks
+  tile(COVER.kans, 12, (r) => { grass(r, 90, 150, 340, 10, 260, [[92, 94, 52], [150, 154, 90], [172, 166, 104], [128, 142, 76]]); for (let i = 0; i < 17; i++) { const x0 = X(r, 110), h = 270 + r() * 200, lean = (r() - 0.5) * 170, [x, y] = blade(x0, h, 5, lean, [140, 128, 80], [206, 194, 154]); const a = Math.atan2(lean, h) * 1.3; for (let j = 0; j < 62; j++) { const t = r() * 128, wd = 11 * Math.sin(clamp((t + 14) / 132, 0, 1) * PI); const px = x - Math.sin(a) * t + (r() - 0.5) * 2 * wd, py = y + Math.cos(a) * t; g.fillStyle = `rgba(${188 + r() * 34 | 0},${176 + r() * 32 | 0},${150 + r() * 28 | 0},.8)`; g.beginPath(); g.ellipse(px, py, 5.5, 2.4, PI / 2 + (r() - 0.5) * 1.2, 0, TAU); g.fill(); } } });
+  COVER_TEX = bleedTexture(cv, g); COVER_TEX.anisotropy = 4; return COVER_TEX;
+}
+// a tuft: n upright cards fanned round the root, darker at the soil; normals point up so it shades like the turf
+function tuft(id, w, h, n = 3, { spread = 0.12, lean = 0.12, base = 0.5, tint = [1, 1, 1], split = 1 } = {}) {
+  const pos = [], uv = [], col = [], nor = [], idx = [], r = rng(id * 37 + n * 5 + 1), u0 = (id % COLS) / COLS, v0 = 1 - (Math.floor(id / COLS) + 1) / ROWS, pad = 0.004;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * PI + r() * 0.35, c = Math.cos(a), s = Math.sin(a), ox = (r() - 0.5) * spread * w, oz = (r() - 0.5) * spread * w, ln = (r() - 0.5) * 2 * lean * h, flip = r() < 0.5, b = pos.length / 3;
+    for (let q = 0; q <= split; q++) for (const e of [-0.5, 0.5]) {
+      const t = q / split, px = e * w; pos.push(ox + c * px - s * ln * t * t, h * t, oz + s * px + c * ln * t * t);
+      uv.push(u0 + pad + (1 / COLS - 2 * pad) * (flip ? 0.5 - e : e + 0.5), v0 + (1 / ROWS - pad) * t); const k = lerp(base, 1.05, Math.min(1, t * 1.3)); col.push(tint[0] * k, tint[1] * k, tint[2] * k); nor.push(0, 1, 0);
+      if (q < split && e < 0) { const o = b + q * 2; idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  g.computeBoundingSphere(); g.userData.shared = true; return g;
+}
+let CG = null;
+export function coverGeos() {
+  if (CG) return CG;
+  const C = COVER;
+  CG = {
+    lush: tuft(C.lush, 1.05, 0.62), meadow: tuft(C.meadow, 1.0, 0.56), dry: tuft(C.dry, 0.95, 0.52), tall: tuft(C.meadow, 1.2, 1.05),
+    carpet: tuft(C.lush, 1.35, 0.27, 3, { base: 0.62 }), carpetDry: tuft(C.dry, 1.3, 0.24, 3, { base: 0.7 }), weeds: tuft(C.weeds, 1.0, 0.72), kans: tuft(C.kans, 1.9, 2.3, 3, { split: 2 }),
+    wheat: tuft(C.wheat, 1.5, 0.86, 3, { spread: 0.5 }), wheatGold: tuft(C.wheatGold, 1.5, 0.92, 3, { spread: 0.5 }), young: tuft(C.lush, 1.15, 0.42, 3, { spread: 0.7, base: 0.75, tint: [0.92, 1.06, 0.8] }),
+    mustard: tuft(C.mustard, 1.5, 1.12, 3, { spread: 0.5 }), cane: tuft(C.cane, 2.1, 3.0, 3, { spread: 0.6, split: 2 }),
+    flowersY: tuft(C.flowersY, 0.85, 0.5), flowersW: tuft(C.flowersW, 0.85, 0.48), flowersP: tuft(C.flowersP, 0.95, 0.6), flowersR: tuft(C.flowersP, 0.95, 0.62, 3, { tint: [1.12, 0.86, 0.72] }),
+  };
+  return CG;
+}
+
+/* ---------------- shared foliage shading ---------------- */
+// air pushed aside by the player's train: a = head, b = tail (world), k = strength from the train's speed
+export const WAKE = { a: { value: new THREE.Vector3(1e6, 0, 0) }, b: { value: new THREE.Vector3(1e6, 0, 1) }, k: { value: 0 } };
+export const WINDK = { value: 1 }; // weather wind strength
+export const NOISE_U = { value: null };
+const WIND_PARS = 'uniform float uTime, uWakeK, uWindK; uniform vec3 uWakeA, uWakeB;\n';
+// Two-sided cards keep one normal on both faces. (three.js flips it for back faces, which lit half of all leaves
+// and blades as if they faced the ground.)
+export function foliageFragment(src) { return src.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = [^;]+;/, 'float faceDirection = 1.0;')); }
+// mip levels average thin leaves away; scale alpha back up with the level so crowns and turf keep their density
+const alphaKeep = (w, h, k) => `#include <map_fragment>
+  { vec2 tx = vMapUv * vec2(${w.toFixed(1)}, ${h.toFixed(1)}); vec2 dx = dFdx(tx), dy = dFdy(tx); float lv = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); diffuseColor.a *= 1.0 + lv * ${k.toFixed(2)}; }`;
+// opts: amp sway per metre above hMin; trans light passing through; fade distance at which cover sinks into the turf
+export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0.05, fade = 0, patch = false, keep = 0.22, night }) {
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.85, metalness: 0, ...params }), img = params.map.image, tw = img.width, th = img.height;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uTime: shared.time, uWakeA: WAKE.a, uWakeB: WAKE.b, uWakeK: WAKE.k, uWindK: WINDK, uNightL: night }); if (patch) sh.uniforms.uNoiseV = NOISE_U;
+    sh.vertexShader = WIND_PARS + (patch ? 'uniform sampler2D uNoiseV; varying vec3 vPatch;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  #ifdef USE_INSTANCING
+    vec3 ip = instanceMatrix[3].xyz; mat3 im3 = mat3(instanceMatrix); float is2 = max(1e-4, dot(im3[0], im3[0]));
+  #else
+    vec3 ip = vec3(0.0); mat3 im3 = mat3(1.0); float is2 = 1.0;
+  #endif
+  float sw = max(0.0, position.y - ${hMin.toFixed(2)}) * ${amp.toFixed(4)} * uWindK;
+  // gusts roll across the land as slow travelling waves; each plant flutters on top of them
+  float gustW = 0.5 + 0.5 * sin(dot(ip.xz, vec2(0.043, 0.027)) - uTime * 1.15) * sin(dot(ip.xz, vec2(-0.017, 0.038)) - uTime * 0.43);
+  float gust = 0.35 + 1.1 * gustW * gustW;
+  vec3 push = vec3(0.92, 0.0, 0.38) * (0.55 * gust + 0.45 * sin(uTime * 1.7 + ip.x * 0.31 + ip.z * 0.23)) * gust;
+  push += vec3(sin(uTime * 3.4 + position.x * 2.1 + ip.z), 0.0, cos(uTime * 3.0 + position.z * 2.3 + ip.x)) * 0.24 * gust;
+  // slipstream beside the train
+  if (uWakeK > 0.01) { vec2 ab = uWakeB.xz - uWakeA.xz; float L2 = max(1.0, dot(ab, ab)), h = clamp(dot(ip.xz - uWakeA.xz, ab) / L2, 0.0, 1.0); vec2 q = ip.xz - uWakeA.xz - ab * h; float wk = uWakeK * smoothstep(17.0, 3.5, length(q)); vec2 dir = -ab / sqrt(L2);
+    push += wk * (vec3(dir.x, 0.0, dir.y) * (1.6 + 0.7 * sin(uTime * 13.0 + h * 90.0)) + vec3(q.x, 0.0, q.y) * 0.05 + vec3(sin(uTime * 17.0 + ip.x * 3.0), 0.0, cos(uTime * 15.0 + ip.z * 3.0)) * 0.6) * ${key === 'leaf' ? '0.8' : '1.6'}; sw = max(sw, wk * max(0.0, position.y - ${hMin.toFixed(2)}) * ${(amp * 0.8).toFixed(4)}); }
+  vec3 pl = (push * im3) / is2; transformed.xz += pl.xz * sw * sqrt(is2); transformed.y -= min(position.y * 0.5, dot(pl.xz, pl.xz) * sw * sw * 0.5 / max(0.2, position.y));
+  ${fade ? `transformed *= 1.0 - smoothstep(${(fade * 0.72).toFixed(1)}, ${fade.toFixed(1)}, distance(ip.xz, cameraPosition.xz));` : ''}
+  ${patch ? `vec4 pn = textureLod(uNoiseV, ip.xz * 0.0057, 0.0), pm = textureLod(uNoiseV, ip.xz * 0.041, 2.0); float thinP = smoothstep(0.42, 0.7, pm.r * 0.55 + pn.g * 0.45);
+  vPatch = mix(vec3(0.93, 1.0, 0.86), vec3(1.16, 1.0, 0.78), thinP) * (0.82 + 0.36 * pm.g);` : ''}`);
+    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', alphaKeep(tw, th, keep) + (patch ? '\n  diffuseColor.rgb *= vPatch;' : ''))
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+  { // sun shining through the blades: brightest when looking towards the light
+    vec3 Ld = directionalLights[0].direction; float thru = pow(clamp(dot(-Ld, normalize(vViewPosition)) , 0.0, 1.0), 3.0), wrap = clamp(0.5 - 0.5 * dot(normal, Ld), 0.0, 1.0);
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.08, 1.04, 0.74) * directionalLights[0].color * RECIPROCAL_PI * (${trans.toFixed(2)} * (0.35 * wrap + 0.9 * thru)); }
+  #endif`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(3)} * (1.0 - uNightL);`);
+    sh.fragmentShader = 'uniform float uNightL;\n' + (patch ? 'varying vec3 vPatch;\n' : '') + fs;
+  };
+  m.customProgramCacheKey = () => 'fol-' + [key, amp, hMin, trans, glow, fade, patch, keep].join();
+  return m;
+}

@@ -394,7 +394,7 @@ export class Session {
     }
     this.train.lod(app.camera.position);
     const nearSt = this.stations.some((st) => app.camera.position.distanceTo(W.path.world(st.s, 0, 0, new V3())) < 200) ? 1 : 0;
-    app.audio.update(dt, this.audioState({ v: ph.v, throttle: ph.notched ? ph.notch / 8 : ph.throttle, notch: ph.notch, profile: this.tr.sound, brake: ph.brakeApplied, rain: (WEATHER[this.weather] || {}).rain || 0, station: nearSt, bell: bell && [...W.crossings.values()].some((a) => a.down), cab: this.rig.mode === 'cab' }));
+    app.audio.update(dt, this.audioState({ v: ph.v, throttle: ph.notched ? ph.notch / 8 : ph.throttle, notch: ph.notch, profile: this.tr.sound, brake: ph.brakeApplied, rain: (WEATHER[this.weather] || {}).rain || 0, station: nearSt, nature: W.wild && W.wild.nature, bell: bell && [...W.crossings.values()].some((a) => a.down), cab: this.rig.mode === 'cab' }));
     if (c.horn) app.audio.hornOn(this.tr.horn); else app.audio.hornOff();
   }
   updateCamera(dt) {
