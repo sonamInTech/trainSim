@@ -220,7 +220,7 @@ export class World {
   }
   onFlyover(s, d) { const ad = Math.abs(d); if (ad > 460 || !this.townZones) return false; for (const z of this.townZones) if (s > z.s0 - 20 && s < z.s1 + 20) for (const f of z.flyovers) if (Math.abs(s - f) < 11) return true; return false; }
   dryAt(s, d, z) { return coastalShoreDist(this.route, this.region, clamp(s, z.s0, z.s1), d, this.layout.stations) < -46; }
-  inTown(s, d, dMin = 26) { if (!this.townZones) return false; const ad = Math.abs(d); for (const z of this.townZones) if (s > z.s0 && s < z.s1 && ad > (s < z.c0 || s > z.c1 ? Math.min(dMin, 13.5) : dMin) && ad < cityDepth(z, s) + 15) return true; return false; }
+  inTown(s, d, dMin = 26) { if (!this.townZones) return false; const ad = Math.abs(d); for (const z of this.townZones) if (s > z.s0 && s < z.s1 && ad > Math.min(dMin, 13.5) && ad < cityDepth(z, s) + 15) return true; return false; }
   *buildTownGen(i) {
     const part = this.townParts.find((p) => p.id === i), st = part.zone.st, g0 = new THREE.Group(); this.towns.set(i, g0); this.root.add(g0);
     const data = part.core && this.osm[st.id], roadMat = featureMats().road;

@@ -7,7 +7,7 @@ import { PREFAB, VC, wallTexture } from './props.js';
 import { crowd, dressPerson, MODE, personKind, bodyFor } from './life.js';
 import { setMode } from './creatures.js';
 import { platformKit, trainShed, grandBuilding } from './stationkit.js';
-import { DISTINCT_MAJOR_STYLES, buildDistinctStation, addSubwaysAndEscalators } from './StationGenerator.js';
+import { DISTINCT_MAJOR_STYLES, distinctLength, buildDistinctStation, addSubwaysAndEscalators } from './StationGenerator.js';
 import { photo, weather } from './photo.js';
 import { architecture } from './StationArchitecture.js';
 import { getStationIdentity } from './StationIdentityManager.js';
@@ -56,6 +56,18 @@ export function frameAt(path, s, d = 0, up = 0) {
   g.position.set(p.x - Math.sin(p.h) * d, p.y + up, p.z + Math.cos(p.h) * d); g.rotation.y = -p.h; return g;
 }
 const PLAT_H = 0.8;
+const bigOf = (st) => (st.category === 'rural_halt' ? 0.28 : st.size === 'major' ? 1 : st.size === 'medium' ? 0.7 : 0.45);
+const canopyHalf = (st, big, plan) => (st.category === 'rural_halt' ? 36 : st.platLen * (.19 + .21 * big + .015 * (plan.seed % 4)));
+const shedAt = (st, big, plan) => { const span = Math.min(canopyHalf(st, big, plan) - 12, 64 + 10 * (plan.seed % 6)); return big >= 1 ? [st.s - span, st.s + span] : null; };
+// where the footbridges of a station stand, and half the length of ground its building takes: the station yard keeps clear
+export function stationBridges(st, region) {
+  if (st.category === 'rural_halt') return []; const big = bigOf(st), shed = shedAt(st, big, architecture(st, region));
+  return [st.platLen * 0.22, ...(big >= 0.7 ? [-st.platLen * 0.25] : [])].map((ds) => { let s = bridgeAt(st.s + ds); while (shed && s > shed[0] - 21 && s < shed[1] + 21) s += Math.sign(ds) * SPAN; return s; }).filter((s) => s > st.s0 + 22 && s < st.s1 - 22);
+}
+export function stationHalf(st, region) {
+  const big = bigOf(st), id = getStationIdentity(st).id; if (st.code || DISTINCT_MAJOR_STYLES.has(id) || architecture(st).named || !['stone', 'brick', 'rajput', 'konkan'].includes(st.style) || big < 0.7) return (distinctLength(st, region, big) + 12) / 2 + 1;
+  return region !== 'himalaya' && ['stone', 'brick', 'rajput'].includes(st.style) ? ((big >= 1 ? 160 : 110) + 26) / 2 : (30 + 60 * big + 20) / 2 + 1;
+}
 export function buildStation(...a) { const it = buildStationGen(...a); let r; while (!(r = it.next()).done); return r.value; }
 // built in slices: the streaming scheduler spreads a big station over many frames instead of stopping the game for it
 export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
@@ -82,16 +94,15 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   yield;
   // canopies, columns, lamps, benches, number and name boards on every platform
   const plan=architecture(st,region);
-  const cL = halt ? 36 : st.platLen * (.19 + .21 * big + .015*(plan.seed%4));
+  const cL = canopyHalf(st, big, plan);
   const stIdent = getStationIdentity(st);
   const canopyMat = stIdent && stIdent.id !== 'generic' ? (() => { const m = S.roofTop.clone(); m.color = new THREE.Color(stIdent.shelterColor); m.userData.own = true; return m; })() : S.roofTop;
   const trim=S.roofTop.clone(); trim.userData.own=true; trim.color.set(stIdent.fasciaColor); trim.metalness=.12;
   // major stations: a multi-bay arched shed covers the 220 m beside the station building; platform canopies run on beyond it
-  const span = Math.min(cL-12, 64 + 10*(plan.seed%6));
-  const shed = big >= 1 ? [st.s - span, st.s + span] : null;
+  const shed = shedAt(st, big, plan);
   const rlOf = (p) => Math.min(cL, p === specs[0] ? cL : cL * (0.75 + 0.25 * big));
   // foot overbridges: between two masts, clear of the arched shed; the platform roofs stop short of their stairs
-  const bridgeS = halt ? [] : [st.platLen * 0.22, ...(big >= 0.7 ? [-st.platLen * 0.25] : [])].map((ds) => { let s = bridgeAt(st.s + ds); while (shed && s > shed[0] - 21 && s < shed[1] + 21) s += Math.sign(ds) * SPAN; return s; }).filter((s) => s > st.s0 + 22 && s < st.s1 - 22), gapH = bridgeGap(stIdent, PLAT_H);
+  const bridgeS = stationBridges(st, region), gapH = bridgeGap(stIdent, PLAT_H);
   const underBridge = (s, m = 0) => bridgeS.some((q) => Math.abs(s - q) < gapH + m);
   const covered = (s, p) => !underBridge(s) && ((shed && s > shed[0] && s < shed[1]) || Math.abs(s - st.s) < rlOf(p) - 1);
   const lines = [[st.hi, FONT.dev]];

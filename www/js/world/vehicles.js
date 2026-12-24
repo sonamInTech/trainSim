@@ -408,6 +408,36 @@ export class Fleet {
   end() { for (const s of Object.values(this.sets)) for (const im of [s.hi, s.lo, ...Object.values(s.wheels)]) { im.visible = im.count > 0; if (!im.visible) continue; im.instanceMatrix.needsUpdate = true; im.geometry.attributes.iPaint.needsUpdate = true; im.geometry.attributes.iState.needsUpdate = true; } }
   dispose() { this.g.parent && this.g.parent.remove(this.g); for (const s of Object.values(this.sets)) for (const im of [s.hi, s.lo, ...Object.values(s.wheels)]) { im.geometry.dispose(); im.dispose(); } }
 }
+// Hundreds of parked vehicles round a station: full models only right beside the camera, the light build a little further,
+// and one simple shape for all types beyond that (a single draw per cell). World.update moves them between the three
+// through g.userData.lods, the same way as the trees. Yields between cells.
+let TINY = null;
+function tinyCar() { // unit size, standing on y = 0: body and roof take the paint, the windows between them stay dark
+  if (TINY) return TINY; const pos = [], nor = [], col = [], idx = [], bx = (x0, x1, y0, y1, w, c, top = true) => { for (const [n, q] of [[[0, 0, 1], [[x0, y0, w], [x1, y0, w], [x1, y1, w], [x0, y1, w]]], [[0, 0, -1], [[x1, y0, -w], [x0, y0, -w], [x0, y1, -w], [x1, y1, -w]]], [[1, 0, 0], [[x1, y0, w], [x1, y0, -w], [x1, y1, -w], [x1, y1, w]]], [[-1, 0, 0], [[x0, y0, -w], [x0, y0, w], [x0, y1, w], [x0, y1, -w]]], ...(top ? [[[0, 1, 0], [[x0, y1, w], [x1, y1, w], [x1, y1, -w], [x0, y1, -w]]]] : [])]) { const a = pos.length / 3; for (const p of q) { pos.push(...p); nor.push(...n); col.push(c, c, c); } idx.push(a, a + 1, a + 2, a, a + 2, a + 3); } };
+  bx(-0.5, 0.5, 0.16, 0.56, 0.5, 1); bx(-0.42, 0.24, 0.56, 0.9, 0.45, 0.06, false); bx(-0.42, 0.24, 0.9, 1, 0.45, 1); bx(-0.4, 0.4, 0, 0.16, 0.44, 0.04, false);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.userData.shared = true;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 }); return (TINY = { g, mat, size: {} });
+}
+class ParkedCell {
+  constructor(group, list, region, shadows, lite) {
+    this.list = list; this.n = list.length; this.near = lite ? 14 : 26; this.mid = lite ? 45 : 85; const T = tinyCar(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new V3(), by = {};
+    for (const v of list) { c.add(new V3(v.x, v.y, v.z)); by[v.type] = (by[v.type] || 0) + 1; } c.divideScalar(this.n); let rad = 0; for (const v of list) rad = Math.max(rad, Math.hypot(v.x - c.x, v.z - c.z)); this.c = c; this.rad = rad; this.key = ''; this.far = 0;
+    const g = this.g = new THREE.Group(); group.add(g); this.fleet = new Fleet(g, { max: Math.max(...Object.values(by)), shadows, region, types: Object.keys(by) }); const ball = new THREE.Sphere(c, rad + 8); for (const s of Object.values(this.fleet.sets)) for (const im of [s.hi, s.lo, ...Object.values(s.wheels)]) im.boundingSphere = ball;
+    const im = this.tiny = new THREE.InstancedMesh(T.g, T.mat, this.n); im.boundingSphere = ball; im.receiveShadow = true; g.add(im); this.mats = []; this.small = []; this.tier = new Int8Array(this.n).fill(-1);
+    for (const v of list) { const z = (T.size[v.type] ||= (() => { const b = model(v.type, true, region).geo; if (!b.boundingBox) b.computeBoundingBox(); return b.boundingBox.getSize(new V3()); })()); q.setFromEuler(e.set(0, v.yaw, 0)); this.mats.push(m.compose(new V3(v.x, v.y, v.z), q, new V3(1, 1, 1)).clone()); this.small.push(m.compose(new V3(v.x, v.y, v.z), q, new V3(z.x, z.y, z.z)).clone()); }
+    this.tint = list.map((v) => (v.type === 'auto' ? C('#a9a13a') : INFO[v.type].two ? C('#3a3c40') : v.paint)); im.setColorAt(0, this.tint[0]); this.update(1e7, 1e7);
+  }
+  update(x, z) {
+    const d0 = Math.hypot(x - this.c.x, z - this.c.z); if (d0 - this.rad > this.mid + 6 && this.far === 2) return; this.g.visible = d0 - this.rad < 900; let changed = false, any = false;
+    for (let i = 0; i < this.n; i++) { const v = this.list[i], d = Math.hypot(v.x - x, v.z - z), t = this.tier[i], k = d < this.near + (t === 0 ? 3 : 0) ? 0 : d < this.mid + (t === 1 ? 5 : 0) ? 1 : 2; if (k !== t) { this.tier[i] = k; changed = true; } if (k < 2) any = true; }
+    this.far = any ? 1 : 2; if (!changed) return; const f = this.fleet; let n = 0; f.begin(); for (let i = 0; i < this.n; i++) { const v = this.list[i]; if (this.tier[i] === 2) { this.tiny.setMatrixAt(n, this.small[i]); this.tiny.setColorAt(n++, this.tint[i]); } else f.add(v.type, this.mats[i], v.paint, [0, 0, 0, 0], v.spin || 0, this.tier[i] === 0); }
+    f.end(); this.tiny.count = n; this.tiny.visible = n > 0; this.tiny.instanceMatrix.needsUpdate = true; this.tiny.instanceColor.needsUpdate = true;
+  }
+}
+export function* parkMany(g, list, region, shadows, lite, cell = 90) {
+  const cells = new Map(); for (const v of list) { const k = Math.floor(v.x / cell) + ',' + Math.floor(v.z / cell); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(v); }
+  for (const vs of cells.values()) { (g.userData.lods ||= []).push(new ParkedCell(g, vs, region, shadows, lite)); yield; }
+}
 // a static group of parked vehicles (forecourts, streets): list [{type, x, y, z, yaw, paint}]
 export function parked(list, region, shadows = true, cell = 140) {
   // Parked vehicles sit still, so each ~140 m cell gets a LOD: full models with wheels and shadows near,

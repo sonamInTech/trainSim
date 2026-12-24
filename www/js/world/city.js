@@ -6,7 +6,7 @@ import { hillBench } from './terrain.js';
 // Real OpenStreetMap footprints imported by the player use the same walls.
 import { THREE, V3, PI, rng, lerp, clamp, noise2, Batch, box } from '../lib/util.js';
 import { crowd, dressPerson, MODE, personKind, bodyFor } from './life.js';
-import { parked as parkedFleet, paintFor } from './vehicles.js';
+import { parkMany, paintFor } from './vehicles.js';
 import { STATION_GEO, enu } from '../data/geo.js';
 import { PREFAB } from './props.js';
 import { waterMaterial, treeMesh, initTrees, plantTrees } from './nature.js';
@@ -18,6 +18,8 @@ import { Builder, buildHouse, KINDS, wl, L, pick } from './buildings.js';
 import { cityLook, townExtent, rollHouse, shrineOf } from './cityStyles.js';
 import { SHRINES, ICONS, CIVIC } from './landmarks.js';
 import { signLayer, prepareFacades } from './facades.js';
+import { buildStationYard } from './stationYard.js';
+import { stationHalf } from './station.js';
 
 const C = (h) => new THREE.Color(h);
 const FLOOR = 3.2;
@@ -113,11 +115,11 @@ export function* buildTown(world, st, roadMat) {
     const dEnd = dsSide.length ? dsSide[dsSide.length - 1] : d0 + 60;
     zones.push({ s0: sMinR, s1: sMaxR, d0: side < 0 ? -dEnd - 12 : d0 - 8, d1: side < 0 ? -d0 + 8 : dEnd + 12 });
   }
-  if (!bench) g.add(urbanGround(F, st, halfS, maxD, region, 14, S.ground, sA, sB));
+  if (!bench) g.add(urbanGround(F, st, halfS, maxD, region, 10.5, S.ground, sA, sB));
   yield;
   // Paved station forecourt parking apron between station facade (-27) and main station road (-46)
   {
-    const fS0 = st.s - 34, fS1 = st.s + 34, fY = Math.max(F.y(fS0, -35), F.y(st.s, -35), F.y(fS1, -35), F.y(st.s, -42)) + 0.16;
+    const hB = stationHalf(st, region) + 1, fS0 = st.s - hB, fS1 = st.s + hB, fY = Math.max(F.y(fS0, -35), F.y(st.s, -35), F.y(fS1, -35), F.y(st.s, -42)) + 0.16;
     const pMat = new THREE.MeshStandardMaterial({ color: 0x5c5d60, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); pMat.userData.own = true;
     const c00 = F.xz(fS0, -27.5), c10 = F.xz(fS1, -27.5), c11 = F.xz(fS1, -43.5), c01 = F.xz(fS0, -43.5);
     const pg = new THREE.BufferGeometry();
@@ -218,7 +220,7 @@ export function* buildTown(world, st, roadMat) {
   // forecourt parking with autos and cars on paved station plaza (track side -1)
   const PT = ['auto', 'auto', 'hatch', 'compact', 'bike', 'bike', 'scooter', 'scooter', 'sedan', 'suv', 'erick', 'cycle'];
   const fyP = g.userData.plazaY ?? F.y(st.s, -35);
-  for (const side of [-1,1]) for(let k=0;k<Math.round(4+5*size);k++) {
+  for (const side of [-1,1]) for(let k=0;k<Math.floor((stationHalf(st, region) - 9) / 2.75);k++) {
     const s=st.s+side*(7.5+2.75*k);
     parked.push([s,-38.8,r(),fyP+.03]);
     slab(s-side*1.37,-38.8,fyP+.02,.09,.03,4.6,'#e2dacc');
@@ -226,7 +228,10 @@ export function* buildTown(world, st, roadMat) {
   street.build(g,{cast:false});
   const pl = [];
   for (const [s, d, q, py] of parked) { const type = PT[Math.floor(q * PT.length)], [x, z] = F.xz(s, d), two = type === 'bike' || type === 'scooter' || type === 'cycle'; pl.push({ type, x, y: py ?? (F.y(s, d) + 0.12), z, yaw: -F.head(s) + (r() < 0.5 ? 0 : PI) + (!two && d < -28 && d > -43 ? PI / 2 : two ? PI / 2 + (r() - 0.5) * 0.3 : 0), paint: paintFor(type, r) }); }
-  if (pl.length) g.add(parkedFleet(pl, region));
+  yield;
+  // railway land on both sides of the building: stands, offices, quarters, yards
+  const yardP = yield* buildStationYard({ B, F, g, st, S, r, region, size, bench, ok, lite: world.lite, s0: sA, s1: sB, track: (s, d) => world.net.nearTrack(s, d) }); pl.push(...yardP.cars); yield;
+  yield* parkMany(g, pl, region, world.gfx.shadows !== 'off', world.lite);
   // traffic lights at the busiest junctions near the station, and the street lanes the traffic follows
   g.userData.roads = parallel.map(([side, d]) => [sMinR, sMaxR, side * d, d === parallel[0][1] || d < 50 ? 9 : 6.5]);
   g.userData.junctions = cross.filter((s) => (!bench || g.userData.turns.has(s)) && ok(s, 0) && Math.abs(s - st.s) < 300);
@@ -242,7 +247,7 @@ export function* buildTown(world, st, roadMat) {
       f.traverse((o) => { if (o.isMesh) o.castShadow = true; }); g.add(f); }
   }
   // street trees
-  initTrees(); const trees = []; for (const [side, d] of parallel.filter(([side,d])=>d===(side<0?46:R0))) for (let s = sMinR + 10; s < sMaxR - 10; s += 18 + r() * 20) if (ok(s, side * d) && !cross.some(j=>Math.abs(j-s)<6) && (side>0 || Math.abs(s-st.s)>40) && r() < .73) trees.push([s, side * (d - 6.35)]);
+  initTrees(); const trees = []; for (const [side, d] of parallel.filter(([side,d])=>d===(side<0?46:R0))) for (let s = sMinR + 10; s < sMaxR - 10; s += 18 + r() * 20) if (ok(s, side * d) && !cross.some(j=>Math.abs(j-s)<6) && (side>0 || Math.abs(s-st.s)>yardP.half + 2) && r() < .6) trees.push([s, side * (d - 6.35)]);
   if(st.code==='GHY'||st.id==='GHY'){
     const palms=treeMesh('palm',2),matrix=new THREE.Matrix4();
     for(const [i,ds] of [-17,17].entries()){
@@ -261,8 +266,9 @@ export function* buildTown(world, st, roadMat) {
   { const max = { mobile: 60, low: 120, medium: 700, high: 900, ultra: 1100 }[world.gfx && world.gfx.preset] || 700, list = trees.map(([s, d]) => { const [x, z] = F.xz(s, d); return [x, F.y(s, d), z, S.tree, 0.6 + r() * 0.3, r() * 6]; }), rest = B.trees, step = Math.max(1, rest.length / max); for (let k = 0; k < rest.length; k += step) list.push(rest[Math.floor(k)]); if (list.length) plantTrees(g, list, treeTint); g.userData.trees = list.length; }
   yield;
   // people on the station road
-  const people = [], put = (kind, s, d, mode, yaw) => { const [x, z] = F.xz(s, d), onPlaza = d < -27.5 && d > -43.5 && Math.abs(s - st.s) < 34; people.push({ kind, x, y: onPlaza ? fyP : F.y(s, d), z, yaw, mode, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); };
+  const people = [], put = (kind, s, d, mode, yaw) => { const [x, z] = F.xz(s, d), onPlaza = d < -27.5 && d > -43.5 && Math.abs(s - st.s) < yardP.half; people.push({ kind, x, y: onPlaza ? fyP : F.y(s, d), z, yaw, mode, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); };
   for (const [s, d] of peds) { if (Math.abs(d) < 22) continue; const m = r(); if (m < 0.35) { const a = r() * PI * 2; put(personKind(r, region, 'street'), s + Math.cos(a) * 0.55, d + Math.sin(a) * 0.55, MODE.talk, -F.head(s) - a + PI); put(personKind(r, region, 'street'), s - Math.cos(a) * 0.55, d - Math.sin(a) * 0.55, MODE.talk, -F.head(s) - a); } else put(personKind(r, region, 'street'), s, d, m < 0.8 ? MODE.idle : MODE.sit, r() * 6); }
+  for (const [x, z, y] of yardP.peds) { const kind = personKind(r, region, 'street'); people.push({ kind, x, y, z, yaw: r() * 6, mode: r() < 0.75 ? MODE.idle : MODE.talk, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); }
   for (const k of new Set(people.map((p) => p.kind))) g.add(crowd(k, people.filter((p) => p.kind === k), { lod: true, far: 70 }));
   yield* B.buildGen(g);
   g.userData.stats = { buildings: built };

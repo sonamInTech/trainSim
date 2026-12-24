@@ -671,7 +671,7 @@ export function tracksideChunk(path, ground, s0, s1, stations, rng0, blocked = n
     const a = Math.max(s0, st.s0 - 160), c = Math.min(s1, st.s1 + 160); if (a >= c) continue;
     const rr = srec(st), dR = rr ? 0 : 4.9; // with network tracks the right side is platforms and lines out to the boundary wall
     for (let s = a; s < c; s += 4) { put(s + 2, -4.9, box(4, 0.12, 0.6), T.drain, 0.02); if (dR) put(s + 2, dR, box(4, 0.12, 0.6), T.drain, 0.02); }
-    for (let s = a; s < c; s += 3) { const WD = rr ? (st.rightMax || 20) + 6 : 26; put(s + 1.5, WD, box(3, 2.0, 0.24), T.wall, 1.0); if (Math.round(s) % 6 === 0) put(s, WD, box(0.36, 2.3, 0.36), T.wall, 1.15); put(s + 1.5, WD, box(3, 0.02, 0.02), T.wire, 2.35); put(s + 1.5, WD, box(3, 0.02, 0.02), T.wire, 2.55); }
+    for (let s = a; s < c; s += 3) { const WD = rr ? (st.rightMax || 20) + 2.6 : 26; /* the station yard starts behind it, see stationYard.js */ put(s + 1.5, WD, box(3, 2.0, 0.24), T.wall, 1.0); if (Math.round(s) % 6 === 0) put(s, WD, box(0.36, 2.3, 0.36), T.wall, 1.15); put(s + 1.5, WD, box(3, 0.02, 0.02), T.wire, 2.35); put(s + 1.5, WD, box(3, 0.02, 0.02), T.wire, 2.55); }
   }
   // pipe culverts under the embankment: concrete headwalls with a dark barrel opening and a stone apron
   for (let s = Math.ceil(s0 / 640) * 640 + 210; s < s1; s += 640) {

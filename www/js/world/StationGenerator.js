@@ -63,6 +63,11 @@ export const DISTINCT_MAJOR_STYLES = new Set([
 ]);
 
 // Build architectural station building customized per station identity and tier
+const styleOf = (st) => { const id = getStationIdentity(st); return (id && id.id !== 'generic' ? id.id : st.style) || 'brick'; };
+export function distinctLength(st, region, big) { // length of the building along the platform
+  const style = styleOf(st), plan = architecture(st, region); if (style === 'csmt_gothic') return 184;
+  return style === 'hwh_red' ? 185 : big >= 1 || st.category === 'major_terminal' || st.category === 'major_junction' ? (DISTINCT_MAJOR_STYLES.has(style) ? 155 : 93 + plan.seed % 42) : 37 + 68 * big + plan.seed % 12;
+}
 export function buildDistinctStation(path, st, region, big, r) {
   const S = stationMaterials();
   const identity = getStationIdentity(st);
@@ -82,8 +87,7 @@ export function buildDistinctStation(path, st, region, big, r) {
 
   const isTerm = big>=1 || st.category === 'major_terminal' || st.category === 'major_junction';
   const blueprint=architecture(st,region);
-  const L = stStyle === 'hwh_red' ? 185 : isTerm ?
-    (DISTINCT_MAJOR_STYLES.has(stStyle) ? 155 : 93+blueprint.seed%42) : 37+68*big+blueprint.seed%12;
+  const L = distinctLength(st, region, big);
   const D = isTerm ? 17 : 10 + 6 * big;
   const y0 = 1.4;
 
