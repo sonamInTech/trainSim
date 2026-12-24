@@ -9,7 +9,7 @@ import { makeVehicle, collectDecals } from './vehicle.js';
 import { buildADCab } from './adCab.js';
 
 export const WAP7AD_LIVERIES = {
-  tkd: { name: 'Tughlakabad · 37873', number: '37873', base: '#f3f2ef', stripe: '#f5510b', low: '#9c9581', roof: '#b3b8bf',
+  tkd: { name: 'Tughlakabad · 37873', number: '37873', base: '#f3f2ef', stripe: '#f5510b', low: '#3f4246', roof: '#b3b8bf',
     note: 'Matches the supplied drawings of 37873 (side, front, roof and three-quarter view).' },
 };
 const W = 1.576, NOSE = 9.85, BEAM = 9.45, y0 = 1.30, yTop = 4.08, rc = 0.55, SOLE = 1.667, S0 = 2.224, S1 = 2.524, sides = [-1, 1];
@@ -40,8 +40,8 @@ function mats() {
   const slats = canvasTex(32, 128, (g, w, h) => { for (let i = 0; i < 8; i++) { const v = g.createLinearGradient(0, i * 16, 0, i * 16 + 16); v.addColorStop(0, '#d6d9da'); v.addColorStop(0.55, '#a5a9ab'); v.addColorStop(0.62, '#4a4d50'); v.addColorStop(1, '#2c2e31'); g.fillStyle = v; g.fillRect(0, i * 16, w, 16); } }); slats.wrapS = slats.wrapT = THREE.RepeatWrapping;
   AD = {
     louvre: std({ map: slats, roughness: 0.5, metalness: 0.3 }),
-    // frame colour of the drawings: warm khaki, and a lighter shade for tanks, boxes and covers. Vertex colours carry shadow and dust (soil)
-    paint: std({ color: 0x9e9782, roughness: 0.62, metalness: 0.06, vertexColors: true }), pale: std({ color: 0xc3beac, roughness: 0.5, metalness: 0.06, vertexColors: true }), wheel: std({ color: 0x6f695d, roughness: 0.6, metalness: 0.25 }), rim: std({ color: 0xd2d3d2, roughness: 0.28, metalness: 0.55 }), silver: std({ color: 0xb4b9c0, roughness: 0.42, metalness: 0.4 }), tin: std({ color: 0xc6cacf, roughness: 0.45, metalness: 0.3 }), amber: std({ color: 0xf2a00f, roughness: 0.42 }), socket: std({ color: 0x1b36a6, roughness: 0.38 }), cream: std({ color: 0xdedbd2, roughness: 0.5 }), orange: std({ color: 0xe8562a, roughness: 0.5 }), brown: std({ color: 0xa4683c, roughness: 0.7 }), rust: std({ color: 0x7a4128, roughness: 0.85 }),
+    // running gear in dark grey (Sona's choice, not the khaki of the drawings), and a lighter shade for tanks, boxes and covers. Vertex colours carry shadow and dust (soil)
+    paint: std({ color: 0x404347, roughness: 0.62, metalness: 0.06, vertexColors: true }), pale: std({ color: 0x5b5f63, roughness: 0.5, metalness: 0.06, vertexColors: true }), wheel: std({ color: 0x44474a, roughness: 0.6, metalness: 0.25 }), rim: std({ color: 0xd2d3d2, roughness: 0.28, metalness: 0.55 }), silver: std({ color: 0xb4b9c0, roughness: 0.42, metalness: 0.4 }), tin: std({ color: 0xc6cacf, roughness: 0.45, metalness: 0.3 }), amber: std({ color: 0xf2a00f, roughness: 0.42 }), socket: std({ color: 0x1b36a6, roughness: 0.38 }), cream: std({ color: 0xdedbd2, roughness: 0.5 }), orange: std({ color: 0xe8562a, roughness: 0.5 }), brown: std({ color: 0xa4683c, roughness: 0.7 }), rust: std({ color: 0x7a4128, roughness: 0.85 }),
     led: std({ map: led, roughness: 0.25, metalness: 0.25 }), lamp: std({ map: lamp, roughness: 0.16, metalness: 0.1 }), glass: new THREE.MeshPhysicalMaterial({ map: glass, transparent: true, roughness: 0.12, metalness: 0.05, clearcoat: 0.6, envMapIntensity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
   return AD;
@@ -49,12 +49,12 @@ function mats() {
 
 // Depth for the painted running gear: parts high under the body and far in lie in shadow, low ones carry brown brake dust.
 function soil(root, A) {
-  root.updateMatrixWorld(true); const p = new V3(), low = new THREE.Color(0.8, 0.66, 0.52);
+  root.updateMatrixWorld(true); const p = new V3(), low = new THREE.Color(0.94, 0.86, 0.78);
   root.traverse((o) => {
     if (!o.isMesh || (o.material !== A.paint && o.material !== A.pale) || !o.geometry.attributes.color) return; const g = o.geometry, a = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
     for (let i = 0; i < a.count; i++) {
       p.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const under = Math.abs(p.x) < 8.6 && p.y < 1.29, ny = n.getY(i);
-      let k = 1; if (under) { k = 1 - 0.42 * smooth(0.95, 1.24, p.y); k *= lerp(0.4, 1, smooth(0.75, 1.24, Math.abs(p.z))); if (ny < -0.5) k *= 0.55; else if (ny > 0.5) k *= 1.08; }
+      let k = 1; if (under) { k = 1 - 0.3 * smooth(0.95, 1.24, p.y); k *= lerp(0.5, 1, smooth(0.75, 1.24, Math.abs(p.z))); if (ny < -0.5) k *= 0.55; else if (ny > 0.5) k *= 1.08; }
       const d = clamp(0.75 * (1 - smooth(0.25, 0.95, p.y)) + 0.12 * Math.sin(p.x * 5.1 + p.z * 3.7) * Math.sin(p.x * 11.3), 0, 0.8); c.setXYZ(i, k * lerp(1, low.r, d), k * lerp(1, low.g, d), k * lerp(1, low.b, d));
     } c.needsUpdate = true;
   });
@@ -71,7 +71,7 @@ export function buildWAP7AD(liveryId = 'tkd') {
 
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
   const DOOR = 7.1, sidePaint = liveryMaterial(y0, yTop, (g, w, h, Y) => {
-    bands(g, w, Y, lv.base, [[y0, SOLE, lv.low], [SOLE, SOLE + 0.012, '#6b6557'], [S0, S1, lv.stripe]]);
+    bands(g, w, Y, lv.base, [[y0, SOLE, lv.low], [SOLE, SOLE + 0.012, '#2b2d30'], [S0, S1, lv.stripe]]);
     const px = (x, y) => w * (0.5 + x / (2 * (fx(y) - rc))), ys = (S0 + S1) / 2;
     g.fillStyle = lv.base; for (const s of sides) { const a = px(s * 6.6, ys), c = px(s * 7.62, ys); g.fillRect(Math.min(a, c), Y(S1) - 1, Math.abs(c - a), Y(S0) - Y(S1) + 2); }
     { const a = px(-6.35, 3.9), c = px(6.35, 3.9); g.fillStyle = lv.roof; g.fillRect(a, 0, c - a, Y(3.835)); g.fillStyle = '#7d828a'; g.fillRect(a, Y(3.845), c - a, 4); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(a, Y(3.93), c - a, 5); }
