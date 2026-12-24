@@ -25,8 +25,8 @@ export class Builder {
   fine(on = true) { this.b = on ? this.t.fine : this.t.main; this.mute = on && this.lod > 1; return this; } // small parts of far-off buildings are never made
   // a flat quad a-b-c-d (counter-clockwise from outside); uvs per corner; col {r,g,b}
   quad(a, b, c, d, layer, num, ua, ub, uc, ud, col, col2 = col) {
-    if (this.mute) return; const B = this.b, ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], fx = d[0] - a[0], fy = d[1] - a[1], fz = d[2] - a[2]; let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
-    if (nx * nx + ny * ny + nz * nz < 1e-9) { const gx = c[0] - b[0], gy = c[1] - b[1], gz = c[2] - b[2]; nx = ey * gz - ez * gy; ny = ez * gx - ex * gz; nz = ex * gy - ey * gx; }
+    if (this.mute) return; const B = this.b, ex = c[0] - a[0], ey = c[1] - a[1], ez = c[2] - a[2], fx = d[0] - b[0], fy = d[1] - b[1], fz = d[2] - b[2], nx = ey * fz - ez * fy, ny0 = ez * fx - ex * fz, nz = ex * fy - ey * fx; // from the diagonals: right for triangles too, whichever two corners coincide
+    if (nx * nx + ny0 * ny0 + nz * nz < 1e-14) return; let ny = ny0; // no area: nothing to draw, and a zero normal turns into black (invalid) pixels
     const l = Math.hypot(nx, ny, nz) || 1, q = l * this.sc, wx = (nx * this.ca + nz * this.sa) / q, wz = (-nx * this.sa + nz * this.ca) / q; ny /= l;
     let i = B.grow(); const ox = this.ox, oy = this.oy, oz = this.oz, ca = this.ca, sa = this.sa, sc = this.sc; for (let q = 0; q < 4; q++, i++) { const P = q === 0 ? a : q === 1 ? b : q === 2 ? c : d, U = q === 0 ? ua : q === 1 ? ub : q === 2 ? uc : ud, K = q < 2 ? col : col2; B.p[i * 3] = ox + P[0] * ca + P[2] * sa; B.p[i * 3 + 1] = oy + P[1] * sc; B.p[i * 3 + 2] = oz - P[0] * sa + P[2] * ca; B.n[i * 4] = wx * 127; B.n[i * 4 + 1] = ny * 127; B.n[i * 4 + 2] = wz * 127; B.u[i * 2] = U[0]; B.u[i * 2 + 1] = U[1]; B.c[i * 4] = K.r * 255 + 0.5; B.c[i * 4 + 1] = K.g * 255 + 0.5; B.c[i * 4 + 2] = K.b * 255 + 0.5; B.f[i * 2] = layer; B.f[i * 2 + 1] = num; }
   }

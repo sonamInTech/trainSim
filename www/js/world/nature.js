@@ -444,7 +444,7 @@ function impostorAtlas() {
 export function woodsMesh(items) {
   const A = impostorAtlas(); if (!A || !items.length) return null;
   const g = A.unit.clone(), cells = new Float32Array(items.length * 4), near = new Float32Array(items.length), im = new THREE.InstancedMesh(g, A.woods, items.length), sc = new THREE.Matrix4(), m = new THREE.Matrix4();
-  items.forEach(([k, v, mm, nr], i) => { near[i] = +nr; const c = A.cell[k][v % A.cell[k].length]; cells.set(c.slice(0, 4), i * 4); im.setMatrixAt(i, m.multiplyMatrices(mm, sc.makeScale(c[4], c[5], c[4]))); });
+  items.forEach(([k, v, mm, nr], i) => { near[i] = +nr || 0; const c = A.cell[k][v % A.cell[k].length]; cells.set(c.slice(0, 4), i * 4); im.setMatrixAt(i, m.multiplyMatrices(mm, sc.makeScale(c[4], c[5], c[4]))); });
   g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 4)); g.setAttribute('aNear', new THREE.InstancedBufferAttribute(near, 1)); im.castShadow = false; im.receiveShadow = false; return im;
 }
 // Trees standing singly in towns, yards and villages: real ones near the camera, stand-ins that dissolve over farther out,

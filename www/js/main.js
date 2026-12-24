@@ -100,6 +100,10 @@ function batteryActive() { const m = save.settings.batterySaver || 'auto'; retur
 // Frame-rate limit: 'auto' = 60 fps on battery, unlimited when plugged in. A 120-165 Hz laptop panel otherwise
 // makes the GPU draw two to three times more frames than a train simulator needs, which is what drains a battery.
 function fpsCap() { const c = save.settings.fpsCap ?? 'auto'; return c === 'auto' ? (batteryActive() ? 60 : 0) : +c || 0; }
+// One invalid pixel (NaN or infinity from any shader) is spread by the blur of the bloom into a big black square. The
+// bloom therefore reads the picture through this guard; it looks at the bits, because GPUs may optimise isnan() away.
+const SAFE = 'vec4 safeTexel(sampler2D t, vec2 uv) { vec4 c = texture2D(t, uv); uvec4 e = floatBitsToUint(c) & uvec4(0x7f800000u); return any(equal(e, uvec4(0x7f800000u))) ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 200.0); }\n';
+function guard(mat) { if (!mat || mat.userData.safe) return; mat.userData.safe = true; const src = mat.fragmentShader; mat.fragmentShader = src.replace('void main()', SAFE + 'void main()').replace(/texture2D\(\s*tDiffuse,\s*vUv\s*\)/, 'safeTexel(tDiffuse, vUv)'); mat.needsUpdate = true; }
 function setupComposer() {
   if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); composer = null; bloom = grade = gtao = null; }
   const useBloom = gfx.post && (!gfx.adapt || adaptStep.post), useAO = gfx.ao && (!gfx.adapt || adaptStep.post);
@@ -111,7 +115,7 @@ function setupComposer() {
   if (useAO) { scenePass = new DepthScenePass(scene, camera, 0); composer.addPass(scenePass); }
   else { scenePass = null; composer.addPass(new RenderPass(scene, camera)); }
   if (useAO) { gtao = new GTAOPass(scene, camera, 256, 256); gtao.setGBuffer(scenePass.rt.depthTexture); gtao.normalRenderTarget.setSize(1, 1); gtao.normalRenderTarget.setSize = () => {}; const ss = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => ss(Math.max(1, w >> 1), Math.max(1, h >> 1)); gtao.output = GTAOPass.OUTPUT.Default; gtao.blendIntensity = 0.85; gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 1.5, scale: 1, samples: 12 }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); composer.addPass(gtao); }
-  if (useBloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 0.94); composer.addPass(bloom); }
+  if (useBloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 0.94); guard(bloom.materialHighPassFilter); composer.addPass(bloom); }
   composer.addPass(new OutputPass());
   if (gfx.post) { grade = new ShaderPass(GradeShader); composer.addPass(grade); }
   if (gfx.aa === 'smaa') composer.addPass(new SMAAPass(1, 1));
