@@ -214,7 +214,8 @@ export class TrainOnTrack {
     const nb = bogieLOD.near;
     for (const v of this.vehicles) {
       const d2 = v.group.position.distanceToSquared(camPos), far = d2 > 170 * 170;
-      if (v._far !== far) { v._far = far; for (const d of v.decals) d.visible = !far; }
+      if (v._far !== far && !(this.cabOn && v === this.vehicles[0])) { v._far = far; // from inside, the outer lettering stays hidden
+        for (const d of v.decals) d.visible = !far; }
       // detailed bogies near the camera, stand-ins beyond (10 m of hysteresis so they don't flicker at the edge)
       const bf = v._bFar ? d2 > (nb - 10) * (nb - 10) : d2 > nb * nb;
       if (v._bFar !== bf) { v._bFar = bf; for (const bg of v.bogies) { const lo = bg.lo || bg.group.children.find((o) => o.userData.bogieLo); if (!lo) continue; bg.lo = lo; for (const o of bg.group.children) o.visible = o === lo ? bf : !bf; } }

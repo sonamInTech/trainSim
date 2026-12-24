@@ -3,6 +3,7 @@ import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, rng, decal, sideDecal,
 import { M } from '../lib/materials.js';
 import { makeWheelset, addBuffers, addCBC, addHoses } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
+import { buildALCOCab } from './alcoCab.js';
 
 export const WDM3A_LIVERIES = {
   classic: { name: 'Blue and cream · 16556', number: '16556', body: '#194476', band: '#ffe8bb', cabRoof: '#dfd7c9', beam: '#a52420', frame: '#333439', bogie: '#595552', text: '#ffcc18', note: 'Weathered blue ALCO with a cream chevron, white cab canopy and red buffer beams.' },
@@ -621,7 +622,8 @@ export function buildWDM3A(liveryId='classic') {
   const updateInstruments=cab(b,body,lv,paint);
   b.build(body);
   const v=makeVehicle({group,body,bogies:[trimount(4.517,cast),trimount(-4.517,cast)],
-    length:15.862,mass:112.8,kind:'loco',name:'WDM-3A',cab:{x:4.041,y:2.906,hood:short},height:4.15});
+    length:15.862,mass:112.8,kind:'loco',name:'WDM-3A',cab:{x:4.2,y:2.94,z:-1.07,pitch:-.27,yaw:-.29,fov:66,hood:short},height:4.15});
+  v.cabKit=()=>buildALCOCab({number:lv.number}); // interior, built for the train the player drives
   v.decals=collectDecals(body);
   v.headlight=new V3(7.165,3.544,0);
   v.exhaust=new V3(-5.412,4.015,0);

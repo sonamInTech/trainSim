@@ -2,7 +2,7 @@
 // sheet for all labels, buttons, lamps, switches, dials with live needles, live screens, levers, rain on the glass, wipers, and
 // the update / pick / dispose of the finished cab. A cab is shown only in the cab camera (see TrainOnTrack.showCab).
 // Axes are those of the car body: x forward, y up, z right.
-import { THREE, V3, PI, Batch, box, cyl, FONT, clamp } from '../lib/util.js';
+import { THREE, V3, PI, Batch, box, cyl, FONT, canvasTex, clamp, rng } from '../lib/util.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const C = (h) => new THREE.Color(h), INK = C('#15171b');
@@ -21,6 +21,9 @@ export function drawLoco(g, w, h, s, name) {
   g.fillStyle = '#14202f'; g.fillRect(14, 366, w - 28, 52); say(g, s.next ? `${s.next.stop ? 'Next stop' : 'Passing'}: ${s.next.name}` : 'No stop ahead', 26, 393, 26, '#fff', 'left'); if (s.next) say(g, s.next.txt, w - 26, 393, 28, '#ffe98a', 'right', 800);
   const m = s.eb ? ['EMERGENCY BRAKE APPLIED', '#b3261e'] : s.overspeed ? ['OVERSPEED  REDUCE SPEED', '#b3261e'] : s.doors ? ['PLATFORM STOP  DOORS RELEASED', '#8a5a00'] : ['ALL SYSTEMS NORMAL', '#1f6f43']; g.fillStyle = m[1]; g.fillRect(14, 430, w - 28, h - 442); say(g, m[0], w / 2, 430 + (h - 442) / 2, 25, '#fff', 'center', 800);
 }
+
+// painted steel, stained and chipped: n flakes, edge(r, r) 0..1 down the sheet says where they fall, tones: primer and bare metal
+export const chipped = (w, h, base, n, edge, seed, tones = ['#6b4038', '#4f504c'], size = 11, stains = ['rgba(160,172,167,.10)', 'rgba(70,78,76,.10)']) => canvasTex(w, h, (g) => { const r = rng(seed); g.fillStyle = base; g.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { g.fillStyle = stains[i % 2 ? 0 : 1]; g.beginPath(); g.ellipse(r() * w, r() * h, 10 + r() * 90, 4 + r() * 18, r() * 0.5, 0, 7); g.fill(); } for (let i = 0; i < n; i++) { const x = r() * w, y = edge(r(), r()) * h, a = 1.2 + r() * r() * r() * size, m = 7 + Math.floor(r() * 5); g.fillStyle = r() < 0.55 ? tones[0] : tones[1]; g.beginPath(); for (let q = 0; q < m; q++) { const t = (q / m) * PI * 2, d = a * (0.45 + r() * 0.75); g.lineTo(x + Math.cos(t) * d * 1.7, y + Math.sin(t) * d * 0.7); } g.fill(); } g.strokeStyle = 'rgba(60,64,62,.35)'; g.lineWidth = 1; for (let i = 0; i < 26; i++) { const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 8 + r() * 40, y + (r() - 0.5) * 8); g.stroke(); } });
 
 // panel: colour of the instrument panels (labels are printed on it)
 export function cabKit(name, panel) {
@@ -58,11 +61,11 @@ export function cabKit(name, panel) {
   const lever = (x, y, make, val) => { const o = new THREE.Group(), lb = new Batch(); make(lb); lb.build(o, { cast: false, receive: false }); at(o, x, y, 0); const base = o.quaternion.clone(), tw = new THREE.Quaternion(), X = new V3(1, 0, 0); let cur = 0; live.push((s, dt) => { cur += (val(s) - cur) * Math.min(1, dt * 12); o.quaternion.copy(base).multiply(tw.setFromAxisAngle(X, cur)); }); return o; };
   const hits = [], hit = (x0, x1, y0, y1, z1, act, z0 = -0.01) => hits.push({ inv: F.clone().invert(), box: new THREE.Box3(new V3(x0, y0, z0), new V3(x1, y1, z1)), act });
   // glass with rain: drops run back with speed, wipers clear two arcs. uWipe: wiper pivots (u, u), arm reach in u and v
-  const rainGlass = ([a, c, d, e]) => { const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uRain: { value: 0 }, uT: { value: 0 }, uDay: { value: 1 }, uSpeed: { value: 0 }, uSwept: { value: 0 }, uWipe: { value: new THREE.Vector4(a, c, d, e) } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec2 vUv; uniform float uRain, uT, uDay, uSpeed, uSwept; uniform vec4 uWipe;
+  const rainGlass = ([a, c, d, e, top = -0.06]) => { const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uRain: { value: 0 }, uT: { value: 0 }, uDay: { value: 1 }, uSpeed: { value: 0 }, uSwept: { value: 0 }, uWipe: { value: new THREE.Vector4(a, c, d, e) }, uPiv: { value: top } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vUv; uniform float uRain, uT, uDay, uSpeed, uSwept; uniform vec4 uWipe; uniform float uPiv;
       float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
       float drops(vec2 uv, vec2 n, float k){ uv.y += uT * (0.02 + uSpeed * 0.0012) * k; vec2 g = uv * n, c = floor(g), f = fract(g) - 0.5; float r = h1(c + k * 7.0), age = fract(uT * (0.12 + 0.2 * r) + r * 9.0); vec2 o = vec2(h1(c + 3.1), h1(c + 5.7)) - 0.5; float d = length((f - o * 0.55) * vec2(1.0, 0.8 - 0.25 * min(1.0, uSpeed / 40.0))), R = (0.1 + 0.2 * r) * smoothstep(0.0, 0.15, age) * (1.0 - age * 0.35); return step(0.35, r) * smoothstep(R, R * 0.55, d) * (0.35 + 0.65 * smoothstep(-R, R, f.y - o.y * 0.55)); }
-      void main(){ float sheen = 0.03 * smoothstep(0.35, 0.0, abs(vUv.x + vUv.y * 0.35 - 0.42)) + 0.012; float w = 1.0; if (uRain > 0.0) { for (int s = 0; s < 2; s++) { vec2 p = (vUv - vec2(s == 0 ? uWipe.x : uWipe.y, -0.06)) * uWipe.zw; float r = length(p), a = atan(p.x, p.y); if (r > 0.18 && r < 0.92 && abs(a) < 0.92) w = min(w, 0.3 + 0.35 * uSwept); } }
+      void main(){ float sheen = 0.03 * smoothstep(0.35, 0.0, abs(vUv.x + vUv.y * 0.35 - 0.42)) + 0.012; float w = 1.0; if (uRain > 0.0) { for (int s = 0; s < 2; s++) { vec2 p = (vUv - vec2(s == 0 ? uWipe.x : uWipe.y, uPiv)) * uWipe.zw; if (uPiv > 0.5) p.y = -p.y; float r = length(p), a = atan(p.x, p.y); if (r > 0.18 && r < 0.92 && abs(a) < 0.92) w = min(w, 0.3 + 0.35 * uSwept); } }
         float d = uRain * w * clamp(drops(vUv, vec2(46.0, 21.0), 1.0) + drops(vUv + 0.37, vec2(78.0, 37.0), 1.6) * 0.8, 0.0, 1.0); gl_FragColor = vec4(mix(vec3(0.85, 0.92, 1.0), vec3(0.75, 0.8, 0.84), d) * (0.15 + 0.85 * uDay), sheen * uDay + d * 0.5); }` }); m.userData.own = true; return m; };
   // needle: a pointer or small part turned about the panel's normal. angle(state) in radians
   const spin = (o, angle, rate = 5) => { const base = o.quaternion.clone(), tw = new THREE.Quaternion(), Z = new V3(0, 0, 1); let cur = 0; live.push((s, dt) => { cur += (angle(s) - cur) * Math.min(1, dt * rate); o.quaternion.copy(base).multiply(tw.setFromAxisAngle(Z, cur)); }); return o; };
@@ -79,9 +82,10 @@ export function cabKit(name, panel) {
   };
 
   // cabin fan in its wire cage, hung under the slope of the roof on side s; the blades turn
-  const fan = (fx, fy, fz, s, col) => {
-    const o = new THREE.Vector3(fx, fy, fz), M4 = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, -PI / 2 - s * 0.45, 0, 'YXZ')).setPosition(o), pt = (x, y, z) => new V3(x, y, z).applyMatrix4(M4), ring = (r, z, t = 0.0022) => b.addM(new THREE.TorusGeometry(r, t, 5, 28), MAT.metal, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeTranslation(0, 0, z)));
-    ring(0.115, 0, 0.0035); ring(0.1, 0.034); ring(0.066, 0.048); ring(0.1, -0.034); ring(0.066, -0.045); for (let i = 0; i < 18; i++) { const a = (i / 18) * PI * 2, c = Math.cos(a), n = Math.sin(a); for (const z of [1, -1]) { b.rod(pt(c * 0.115, n * 0.115, 0), pt(c * 0.1, n * 0.1, 0.034 * z), 0.0016, MAT.metal, 4); b.rod(pt(c * 0.1, n * 0.1, 0.034 * z), pt(c * 0.025, n * 0.025, 0.05 * z), 0.0016, MAT.metal, 4); } }
+  const fan = (fx, fy, fz, s, col, cage = null) => {
+    const wire = cage ? P : MAT.metal;
+    const o = new THREE.Vector3(fx, fy, fz), M4 = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, -PI / 2 - s * 0.45, 0, 'YXZ')).setPosition(o), pt = (x, y, z) => new V3(x, y, z).applyMatrix4(M4), ring = (r, z, t = 0.0022) => b.addM(new THREE.TorusGeometry(r, t, 5, 28), wire, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeTranslation(0, 0, z)), cage);
+    ring(0.115, 0, 0.0035); ring(0.1, 0.034); ring(0.066, 0.048); ring(0.1, -0.034); ring(0.066, -0.045); for (let i = 0; i < 18; i++) { const a = (i / 18) * PI * 2, c = Math.cos(a), n = Math.sin(a); for (const z of [1, -1]) { b.rod(pt(c * 0.115, n * 0.115, 0), pt(c * 0.1, n * 0.1, 0.034 * z), 0.0016, wire, 4, cage); b.rod(pt(c * 0.1, n * 0.1, 0.034 * z), pt(c * 0.025, n * 0.025, 0.05 * z), 0.0016, wire, 4, cage); } }
     b.addM(cyl(0.027, 0.012, 16), MAT.gloss, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeRotationX(PI / 2).setPosition(0, 0, 0.052)), C('#d9dadb')); b.addM(cyl(0.035, 0.07, 14), P, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeRotationX(PI / 2).setPosition(0, 0, -0.075)), C('#4a4d50')); b.rod(pt(0, 0, -0.08), new V3(o.x + 0.05, fy + 0.17, o.z), 0.012, P, 8, C('#4a4d50')); b.add(box(0.1, 0.02, 0.12), P, o.x + 0.05, fy + 0.165, o.z, s * 0.63, 0, 0, 1, 1, 1, col);
     const g = new THREE.Group(), fb = new Batch(); for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2; fb.add(new THREE.BoxGeometry(0.07, 0.055, 0.003), P, Math.cos(a) * 0.055, Math.sin(a) * 0.055, 0, 0.4 * Math.cos(a), 0.4 * Math.sin(a), a, 1, 1, 1, C('#6d7276')); } fb.build(g, { cast: false, receive: false }); g.applyMatrix4(M4); root.add(g); const q0 = g.quaternion.clone(), tw = new THREE.Quaternion(), Z = new V3(0, 0, 1); live.push((st) => g.quaternion.copy(q0).multiply(tw.setFromAxisAngle(Z, (st.t * 23) % (PI * 2))));
   };

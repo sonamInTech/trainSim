@@ -3,9 +3,9 @@
 // emergency push), the driver display unit with its switch panel and brass speaker turned towards the seat, black speed recorder with
 // yellow keys on the pillar, two brake units, throttle, red-knobbed joystick, wiper motor, fans, blue seats, stencilled notices.
 // Same axes as the locomotive body: x forward, y up, z right; the driver sits on the left. Shared parts: cabKit.js.
-import { THREE, V3, PI, Batch, box, cyl, FONT, canvasTex, frameGeo, shapeFrom, rrect, extrude, clamp, lerp, rng } from '../lib/util.js';
+import { THREE, V3, PI, Batch, box, cyl, FONT, canvasTex, frameGeo, shapeFrom, rrect, extrude, clamp, lerp } from '../lib/util.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { cabKit, drawLoco, C, INK, RED, YEL, GRN, WHT } from './cabKit.js';
+import { cabKit, drawLoco, chipped, C, INK, RED, YEL, GRN, WHT } from './cabKit.js';
 
 const FLOOR = 1.88, DESK = 2.6, FRONT = 7.44, BANKX = 7.82, CEIL = 3.84, REAR = 5.35, SIDE = 1.5, EAVE = 3.6, MID = 3.2, ZW = 0.6;
 const MINT = C('#7c8783'), MINT2 = C('#87918d'), DIM = C('#66706c'), CREAM = C('#b3aa98'), CREAM2 = C('#a29a88'), ALU = C('#858989'), BLACK = '#1f2126', TEAL = '#1b9a86';
@@ -59,8 +59,7 @@ export function buildWAP5Cab({ fx, slope, number }) {
 
   /* ------------------------------------------------ desk ------------------------------------------------ */
   // painted steel, chipped along its edges down to the red primer
-  const chips = (w, h, n, edge, seed) => canvasTex(w, h, (g) => { const r = rng(seed); g.fillStyle = '#7f8a86'; g.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { g.fillStyle = i % 2 ? 'rgba(160,172,167,.10)' : 'rgba(70,78,76,.10)'; g.beginPath(); g.ellipse(r() * w, r() * h, 10 + r() * 90, 4 + r() * 18, r() * 0.5, 0, 7); g.fill(); } for (let i = 0; i < n; i++) { const x = r() * w, y = edge(r(), r()) * h, a = 1.2 + r() * r() * r() * 11, m = 7 + Math.floor(r() * 5); g.fillStyle = r() < 0.55 ? '#6b4038' : '#4f504c'; g.beginPath(); for (let q = 0; q < m; q++) { const t = (q / m) * PI * 2, d = a * (0.45 + r() * 0.75); g.lineTo(x + Math.cos(t) * d * 1.7, y + Math.sin(t) * d * 0.7); } g.fill(); } g.strokeStyle = 'rgba(60,64,62,.35)'; g.lineWidth = 1; for (let i = 0; i < 26; i++) { const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 8 + r() * 40, y + (r() - 0.5) * 8); g.stroke(); } });
-  const worn = (t) => soft(std({ map: t, roughness: 0.5, metalness: 0.06 })), topMat = worn(chips(2048, 512, 95, (a, c) => (c < 0.75 ? 1 - a * a * 0.05 : a), 5)), lipMat = worn(chips(2048, 72, 95, (a, c) => (c < 0.8 ? a * a * 0.3 : a), 9)), boxMat = worn(chips(768, 640, 60, (a) => a, 14));
+  const worn = (t) => soft(std({ map: t, roughness: 0.5, metalness: 0.06 })), topMat = worn(chipped(2048, 512, '#7f8a86', 95, (a, c) => (c < 0.75 ? 1 - a * a * 0.05 : a), 5)), lipMat = worn(chipped(2048, 72, '#7f8a86', 95, (a, c) => (c < 0.8 ? a * a * 0.3 : a), 9)), boxMat = worn(chipped(768, 640, '#7f8a86', 60, (a) => a, 14));
   { const t = mesh(new THREE.PlaneGeometry(2.97, 0.76), topMat); t.rotation.set(-PI / 2, 0, -PI / 2); t.position.set(FRONT + 0.38, DESK, 0); const l = mesh(new THREE.PlaneGeometry(2.97, 0.105), lipMat); l.rotation.y = -PI / 2; l.position.set(FRONT, DESK - 0.0525, 0); slab(0.74, 0.02, 2.97, FRONT + 0.375, DESK - 0.014, 0, MINT); slab(0.03, 0.1, 2.97, FRONT + 0.017, DESK - 0.055, 0, MINT); for (let i = 0; i < 7; i++) bolt(FRONT - 0.002, DESK - 0.085, -1.3 + i * 0.43, 0, PI / 2); }
   slab(0.6, 0.7, 0.76, 7.82, FLOOR + 0.33, -0.02, MINT); { const o = mesh(new THREE.PlaneGeometry(0.76, 0.62), boxMat); o.rotation.y = -PI / 2; o.position.set(7.516, FLOOR + 0.31, -0.02); for (const y of [0.05, 0.33, 0.58]) for (const z of [-0.36, 0.32]) bolt(7.51, FLOOR + y, z, 0, PI / 2); } for (const s of [-1, 1]) b.add(extrude([[0, 0], [0, -0.2], [s * 0.24, 0]], 0.02, 0), P, 7.56, DESK - 0.1, -0.02 + s * 0.38, 0, -PI / 2, 0, 1, 1, 1, MINT);
   use(frame(8.13, FLOOR, 0, 0, 1, PI / 2)); slab(0.02, 0.2, 0.34, 8.12, FLOOR + 0.2, -0.86, MINT2, 0, 0, -0.35); for (const x of [-0.93, -0.79]) { put(new RoundedBoxGeometry(0.09, 0.13, 0.03, 2, 0.006), P, x, 0.2, 0.05, INK, -0.35); for (let i = 0; i < 4; i++) put(box(0.08, 0.006, 0.006), P, x, 0.16 + i * 0.026, 0.067 - (i - 1.5) * 0.009, C('#4c4f54'), -0.35); }
