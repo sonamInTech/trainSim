@@ -338,3 +338,8 @@ dialog::backdrop{background:#030c1cc9}
 @media(max-width:720px){
  #hud .tools button{width:34px;height:34px}
 }
+/* inside the furnished cab the desk has its own speedometer and levers: the overlay steps back */
+body.incab #hud .bl{transform:scale(.52);transform-origin:left bottom;opacity:.94}
+body.incab #hud .br{transform:scale(.72);transform-origin:right bottom}
+body.incab #stopGuide{transform:translateX(-50%) scale(.72);transform-origin:center bottom}
+body.incab #stopCars{display:none}

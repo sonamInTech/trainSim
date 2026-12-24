@@ -12,21 +12,24 @@ export class CameraRig {
     this.events = new AbortController();
     const listen = (name, fn, opts) => dom.addEventListener(name, fn, { ...opts, signal: this.events.signal });
     this.ptrs = new Map(); this.pinch0 = 0;
-    listen('pointerdown', (e) => { if (this.mode === 'free') return; this.ptrs.set(e.pointerId, [e.clientX, e.clientY]); dom.setPointerCapture?.(e.pointerId); });
+    this.cabYaw = 0; this.cabPitch = 0; this.cabZoom = 1; this.held = null; // looking round in the cab; grab / drag / release: hands on its levers (session.js)
+    listen('pointerdown', (e) => { if (this.mode === 'free') return; if (this.eff === 'cab' && this.held === null && this.grab && this.grab(e)) { this.held = e.pointerId; dom.setPointerCapture?.(e.pointerId); return; } this.ptrs.set(e.pointerId, [e.clientX, e.clientY]); dom.setPointerCapture?.(e.pointerId); });
     listen('pointermove', (e) => {
+      if (e.pointerId === this.held) { this.drag?.(e); return; }
       if (this.mode === 'free' || !this.ptrs.has(e.pointerId)) return;
       const [x0, y0] = this.ptrs.get(e.pointerId); this.ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (this.eff === 'cab') { if (this.ptrs.size === 1) { this.cabYaw = clamp(this.cabYaw + (e.clientX - x0) * -0.0032 * this.cabZoom, -2.35, 2.35); this.cabPitch = clamp(this.cabPitch + (e.clientY - y0) * 0.0028 * this.cabZoom, -0.75, 0.75); } else if (this.ptrs.size === 2) { const [a, b] = [...this.ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (this.pinch0) this.cabZoom = clamp(this.cabZoom * this.pinch0 / d, 0.42, 1.2); this.pinch0 = d; } return; }
       if (this.ptrs.size === 1) { this.manualUntil=performance.now()+6000; this.yaw -= (e.clientX - x0) * 0.005; this.pitch = clamp(this.pitch + (e.clientY - y0) * 0.004, -0.05, 1.2); }
       else if (this.ptrs.size === 2) { const [a, b] = [...this.ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (this.pinch0) this.dist = clamp(this.dist * this.pinch0 / d, 8, 160); this.pinch0 = d; }
     });
-    const up = (e) => { this.ptrs.delete(e.pointerId); if (this.ptrs.size < 2) this.pinch0 = 0; };
+    const up = (e) => { if (e.pointerId === this.held) { this.held = null; this.release?.(); } this.ptrs.delete(e.pointerId); if (this.ptrs.size < 2) this.pinch0 = 0; };
     listen('pointerup', up); listen('pointercancel', up);
-    listen('wheel', (e) => { if (this.mode !== 'free') this.dist = clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.08), 8, 160); }, { passive: true });
+    listen('wheel', (e) => { if (this.eff === 'cab') this.cabZoom = clamp(this.cabZoom * (1 + Math.sign(e.deltaY) * 0.06), 0.42, 1.2); else if (this.mode !== 'free') this.dist = clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.08), 8, 160); }, { passive: true });
   }
   dispose() { this.events.abort(); this.orbit.dispose(); this.ptrs.clear(); }
   setMode(m) {
     if (m !== this.mode && this.init) { this.blendFrom = this.cam.position.clone(); this.blendLook = this.look.clone(); this.blendT = 0; }
-    this.mode = m; this.orbit.enabled = m === 'free'; if (m === 'free') { this.orbit.target.copy(this.look); } this.cam.fov = m === 'cab' ? 62 : 40; this.cam.updateProjectionMatrix();
+    this.mode = m; this.orbit.enabled = m === 'free'; if (m === 'free') { this.orbit.target.copy(this.look); } if (m === 'cab') { this.cabYaw = this.cabPitch = 0; this.cabZoom = 1; }
   }
   // Positions are computed exactly in the train's own frame every frame (no lag behind a moving train, so no
   // jitter at speed). Only the orbit parameters, the heading on curves and mode changes are spring-smoothed.
@@ -45,6 +48,9 @@ export class CameraRig {
     let mode = this.mode;
     if (mode === 'arrival' && (arrivalS == null)) mode = 'follow';
     if (ctx.tunnel && mode !== 'free') mode = 'cab';
+    if (train.cabin && this.eff !== mode && (this.eff === 'cab' || mode === 'cab')) this.blendT = 1; // step straight in and out of a furnished cab, never through its walls
+    this.eff = mode; const cabin = train.cabin && mode === 'cab', cab = train.vehicles[0].cab || {};
+    { const fov = (mode === 'cab' && (cabin || this.mode === 'cab') ? (cab.fov || 62) * this.cabZoom : 40), near = cabin ? 0.12 : 0.3; if (Math.abs(fov - this.cam.fov) > 0.01 || near !== this.cam.near) { this.cam.fov = fov; this.cam.near = near; this.cam.updateProjectionMatrix(); } }
     // The high ALCO hood would occlude the track from the cab camera.
     const hood = train.vehicles[0].cab?.hood;
     if (hood) hood.visible = mode !== 'cab';
@@ -55,8 +61,10 @@ export class CameraRig {
     } else if (mode === 'iso') {
       look.copy(mid); pos.copy(mid).add(new V3(38, 46, 38).multiplyScalar(S.dist / 34));
     } else if (mode === 'cab') {
-      train.cabWorld(pos); look.copy(pos).addScaledVector(fwd, 50).add(new V3(0, -1.6, 0));
-      pos.y += Math.sin(performance.now() / 260) * 0.008 * Math.min(1, Math.abs(ctx.v) / 20);
+      // eyes of the driver: look where the cab points, turned by the drag of a finger
+      this.cy = (this.cy ?? 0) + (this.cabYaw - (this.cy ?? 0)) * e(12); this.cp = (this.cp ?? 0) + (this.cabPitch - (this.cp ?? 0)) * e(12); const p = (cab.pitch ?? -0.032) + this.cp, yw = this.cy + (cab.yaw || 0);
+      train.cabWorld(pos); const ahead = new V3(Math.cos(p) * Math.cos(yw), Math.sin(p), -Math.cos(p) * Math.sin(yw)).transformDirection(train.vehicles[0].body.matrixWorld); look.copy(pos).addScaledVector(ahead, 50);
+      if (!cabin) pos.y += Math.sin(performance.now() / 260) * 0.008 * Math.min(1, Math.abs(ctx.v) / 20);
     } else if (mode === 'side') {
       const s = sHead - train.length * 0.35; pos.copy(trackPoint(s, -16 - S.dist * 0.2, 2.2, new V3())); look.copy(trackPoint(s + 4, 0, 2.0, new V3()));
     } else if (mode === 'arrival') {

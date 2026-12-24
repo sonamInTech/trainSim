@@ -384,6 +384,10 @@ export class Session {
       this.exhAcc -= Math.floor(this.exhAcc);
     }
     this.updateCamera(dt);
+    if (this.train.cabin) { // the furnished cab: seen once the camera has moved inside
+      this.train.showCab(this.rig.eff === 'cab' && !(this.rig.blendT < 0.8)); const c = this.controls;
+      if (this.train.cabOn) this.train.cabin.update(dt, { fast: { kmh: Math.abs(ph.v) * 3.6, throttle: ph.throttle, brake: ph.brakeApplied, brakeCmd: c.brake, reverser: c.reverser ?? ph.reverser, eb: !!ph.eb, night: W.sky.night, rain: (WEATHER[this.weather] || {}).rain || 0, lights: this.train.lights }, slow: () => this.cabState() });
+    }
     if(this.attract && this.attractT<12){
       const a=this.attractT, p=app.camera.position;
       const blend=clamp((12-a)/2,0,1);
@@ -402,6 +406,7 @@ export class Session {
     const heading = W.path.at(this.s - 8, {}).h;
     let arrivalS = null; if (this.rig.mode === 'arrival') { const nx = this.stations.find((st) => st.stop > this.s - 5 && st.stop - this.s < 700); if (nx) arrivalS = nx.stop; }
     const tun = (W.route.tunnels || []).some((t) => this.s - 30 > t.s0 - 40 && this.s - 60 < t.s1 + 10);
+    if (this.train.cabin && !this.rig.grab && !this.attract) this.wireCab();
     this.rig.update(dt, { path: W.path, train: this.train, sHead: this.s, heading, arrivalS, platforms: W.layout.stations, v: ph.v, tunnel: tun, groundAt: this.groundAt || (this.groundAt = (p) => this.groundAtWorld(p)) });
   }
   // sound: the rake's axles (for track clicks), the traction voice, and the fixed track features along the route
@@ -492,6 +497,20 @@ export class Session {
     this.attractT += dt; const modes = ['side', 'follow', 'iso', 'follow'];
     const m = modes[Math.floor(this.attractT / 12) % modes.length]; if (this.rig.mode !== m) { this.rig.setMode(m); this.rig.yaw = 0.3 + Math.random() * 1.6; this.rig.dist = 28 + Math.random() * 20; }
     if (this.s > this.world.path.length - 400) { this.s = this.stations[0].stop + 100; this.world.preload(this.s); }
+  }
+  // Vande Bharat desk: levers, horn, emergency, light, wiper and reverser can be worked with a finger or the mouse
+  wireCab() {
+    const app = this.app, rig = this.rig, ray = new THREE.Raycaster(), at = new THREE.Vector2(); let act = null, y0 = 0, v0 = 0;
+    rig.grab = (e) => {
+      if (!this.train.cabOn || app.paused || this.finished || this.failed) return false; const b = app.renderer.domElement.getBoundingClientRect(), c = this.controls; at.set(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2); ray.setFromCamera(at, app.camera); act = this.train.cabin.pick(ray.ray); if (!act) return false; y0 = e.clientY;
+      if (act === 'power') v0 = c.throttle; else if (act === 'brake') v0 = c.brake; else if (act === 'horn') c.horn = true; else if (act === 'wiper') this.train.cabin.toggleWiper(); else app.press?.({ eb: '#eb', lights: '#lightBtn', rev: '#revBtn' }[act]); return true;
+    };
+    rig.drag = (e) => { const c = this.controls, v = clamp(v0 + (y0 - e.clientY) / 170, 0, 1); if (act === 'power') { c.throttle = v; if (v > 0) c.brake = 0; } else if (act === 'brake') { c.brake = v; if (v > 0.05) c.throttle = 0; } };
+    rig.release = () => { if (act === 'horn') this.controls.horn = false; act = null; };
+  }
+  cabState() {
+    const h = this.hud(), n = h.next, d = n ? n.d : 0, doors = h.dwell != null; let near = false; for (const st of this.stations) if (this.s > st.s0 - 60 && this.s - this.train.length < st.s1 + 60) near = true;
+    return { limit: h.limit, nextLimit: h.nextLimit, signal: h.signal, clock: h.clock, overspeed: h.overspeed, doors, atStation: near, flash: h.eb, pantos: true, train: h.service ? `${h.service.number}  ${h.service.name}` : 'Vande Bharat Express', next: n ? { name: n.name, stop: n.stop, txt: d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(d)) + ' m' } : null };
   }
   hud() {
     const ph = this.phys, ns = this.nextSignal(), nl = this.nextLimit();

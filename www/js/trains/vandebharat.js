@@ -5,6 +5,7 @@ import { underframe, gangway, bogieDetails, pivotOffset } from './vbEquipment.js
 import { M, LIT } from '../lib/materials.js';
 import { bogieFIAT, makePantograph } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
+import { buildVBCab } from './vbCab.js';
 
 export const VB_LIVERIES = {
   blue: { name: 'White and blue (first generation)', base: '#f4f6f5', acc: '#103883', door: '#103883', win: '#04060a', skirt: '#3d4249', text: '#103883', logo: '#103883', roof: '#cfd5db' },
@@ -630,7 +631,8 @@ export function buildVBCar(kind, liveryId = 'blue', label = 'C2', reversed = fal
   const motor = kind === 'MC';
   const bogies = [{ ...bogieFIAT({ motor, dir: -1 }), x: pivotOffset(driving) }, { ...bogieFIAT({ motor }), x: -pivotOffset(driving) }];
   for (const bg of bogies) bogieDetails(bg);
-  const v = makeVehicle({ group, body, bogies, length: driving ? 25.0 : 24.0, mass: motor ? 58 : 50, kind: driving ? 'dtc' : 'car', pantos, name: 'Vande Bharat ' + kind, cab: driving && !reversed ? { x: 11.2, y: 2.95 } : null });
+  const v = makeVehicle({ group, body, bogies, length: driving ? 25.0 : 24.0, mass: motor ? 58 : 50, kind: driving ? 'dtc' : 'car', pantos, name: 'Vande Bharat ' + kind, cab: driving && !reversed ? { x: 8.86, y: 2.95, pitch: -0.2, yaw: -0.13, fov: 66 } : null });
+  if (driving && !reversed) v.cabKit = () => { const kit = buildVBCab({ nose, sideAngle, frontAngle, width, YT, XN }); kit.root.position.x = -0.5; return kit; }; // interior, built for the train the player drives
   v.decals = collectDecals(body);
   v.doors = doorsX.slice();
   if (reversed) { v.orientation = -1; H.rotation.y = PI; v.doors = doorsX.map((d) => -d); }

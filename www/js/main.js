@@ -955,6 +955,7 @@ $('#lightBtn').onclick = () => { const s = app.session; if (!s) return; const on
 $('#revBtn').onclick = () => { const c = ctl(); if (!c) return; if (Math.abs(app.session.phys.v) > 0.3) { app.session.flash('Stop the train before changing direction'); return; } c.reverser = c.reverser === 1 ? 0 : c.reverser === 0 ? -1 : 1; $('#revBtn').textContent = { 1: 'Fwd', 0: 'Neutral', '-1': 'Rev' }[c.reverser]; };
 $('#hbBtn').onclick = () => { const c = ctl(); if (!c) return; c.handbrake = !c.handbrake; $('#hbBtn').setAttribute('aria-pressed', c.handbrake); };
 $('#eb').onclick = () => { const c = ctl(); if (!c) return; c.eb = !c.eb; if (c.eb) { c.throttle = 0; $('#thr').value = 0; } $('#eb').setAttribute('aria-pressed', c.eb); };
+app.press = (id) => $(id)?.click(); // buttons on the desk of the Vande Bharat cab
 const cycleCam = () => { const s = app.session; if (!s) return; camIdx = (camIdx + 1) % CAM_MODES.length; s.rig.setMode(CAM_MODES[camIdx][0]); $('#camBtn span').textContent = CAM_MODES[camIdx][1]; };
 $('#camBtn').onclick = cycleCam;
 const skipDialog = $('#skipDialog');
@@ -1119,6 +1120,7 @@ function updateHud(dt) {
   { const w = app.session && app.session.world; let osm = false; if (w && w.towns) for (const g of w.towns.values()) if (g.userData.osm) osm = true; const el = $('#osmAttr'); if (el && el._v !== osm) { el.style.display = osm ? 'block' : 'none'; el._v = osm; } }
   hudT += dt; if (hudT < 0.08) return; hudT = 0;
   const h = app.session.hud();
+  { const c = app.session.controls; for (const [id, v] of [['#thr', c.throttle], ['#brk', c.brake]]) { const el = hudGet(id); if (Math.abs(el.value - v) > 0.012 && !el.matches(':active')) el.value = v; } document.body.classList.toggle('incab', !!app.session.train.cabOn); } // levers moved on the desk
   updateStopGuide(h.guidance);
   $('#needle').setAttribute('transform', `rotate(${-135 + Math.min(180, h.kmh) / 180 * 270} 100 100)`);
   setT('#dialNum', Math.round(h.kmh)); $('#dialNum').setAttribute('fill', h.overspeed ? '#ff4d4d' : '#eef1f4');

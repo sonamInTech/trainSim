@@ -165,6 +165,12 @@ export class TrainOnTrack {
       fragmentShader: 'uniform float uI; varying float vL; varying vec3 vN, vV; void main(){ float edge = pow(abs(dot(vN, vV)), 1.6); float a = uI * edge * (1.0 - vL) * (1.0 - vL) * smoothstep(0.0, 0.04, vL); gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * a, a); }' });
     this.cone = new THREE.Mesh(cg, this.coneMat); this.cone.position.set(lead.headlight?.x ?? lead.length / 2 + 0.3, lead.headlight?.y ?? 2.6, 0); this.cone.rotation.z = -0.025; this.cone.frustumCulled = false; this.cone.renderOrder = 3; lead.body.add(this.cone);
     this.lights = true; this.setLights(true, false);
+    if (lead.cabKit && !opts.noCab) { this.cabin = lead.cabKit(); this.cabin.root.visible = false; lead.body.add(this.cabin.root); }
+  }
+  // inside view of the leading cab: the furnished interior replaces the outer skin, which would block the windows
+  showCab(on) {
+    if (!this.cabin || this.cabOn === on) return; this.cabOn = on; const body = this.vehicles[0].body; this.cabin.root.visible = on;
+    if (on) { this.cabHid = body.children.filter((o) => o !== this.cabin.root && o !== this.beam && o !== this.cone && !(this.beam && o === this.beam.target) && o.visible); for (const o of this.cabHid) o.visible = false; } else { for (const o of this.cabHid || []) o.visible = true; this.cabHid = null; }
   }
   setLights(on, night) { this.lights = on; setHeadlights(M.lens, on); this.night = night; this.updateBeam(this.haze || 0); }
   // haze: 0 clear daylight .. 1 dense fog / heavy rain / night
@@ -192,7 +198,7 @@ export class TrainOnTrack {
   }
   get tailS() { return this.sHead - this.dir*this.length; }
   headWorld(out = new V3()) { const v = this.vehicles[0]; return out.setFromMatrixPosition(v.group.matrixWorld); }
-  cabWorld(out = new V3()) { const v = this.vehicles[0]; const c = v.cab || { x: v.length / 2 - 2, y: 3.2 }; return v.body.localToWorld(out.set(c.x, c.y, -0.55)); }
+  cabWorld(out = new V3()) { const v = this.vehicles[0]; const c = v.cab || { x: v.length / 2 - 2, y: 3.2 }; return v.body.localToWorld(out.set(c.x, c.y, c.z ?? -0.55)); }
   doorNear(s) {
     let best = null, bd = 25;
     for (const car of this.formation?.cars || []) {
