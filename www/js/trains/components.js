@@ -217,10 +217,10 @@ export function bogieCasnub() {
 }
 
 /* ---------- pantograph (single-arm, solved with 2-link IK) ---------- */
-export function makePantograph(roofY, { insulH = 0.30, wireY = 5.55, armMat = M.steel } = {}) {
+export function makePantograph(roofY, { insulH = 0.30, wireY = 5.55, armMat = M.steel, headMat = M.steel, hornMat = M.steel, insulMat = M.insul, insulR = 0.075 } = {}) {
   const g = new THREE.Group(); g.position.y = roofY;
   const b = new Batch();
-  for (const x of [-0.6, 0.6]) for (const z of [-0.45, 0.45]) b.add(insulatorGeo(insulH, 4), M.insul, x, 0, z);
+  for (const x of [-0.6, 0.6]) for (const z of [-0.45, 0.45]) b.add(insulatorGeo(insulH, 4, insulR * 0.47, insulR), insulMat, x, 0, z);
   const by = insulH + 0.04;
   for (const z of [-0.45, 0.45]) b.add(box(1.5, 0.07, 0.08), armMat, 0, by, z);
   for (const x of [-0.6, 0.6]) b.add(box(0.08, 0.07, 1.0), armMat, x, by, 0);
@@ -233,12 +233,12 @@ export function makePantograph(roofY, { insulH = 0.30, wireY = 5.55, armMat = M.
   const knee = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 6), M.grey); g.add(knee);
   const head = new THREE.Group(); g.add(head);
   const hb = new Batch();
-  hb.add(box(0.08, 0.06, 1.0), M.steel);
+  hb.add(box(0.08, 0.06, 1.0), headMat);
   for (const x of [-0.12, 0.12]) {
-    hb.add(box(0.06, 0.035, 1.25), M.steel, x, 0.07, 0);
+    hb.add(box(0.06, 0.035, 1.25), headMat, x, 0.07, 0);
     hb.add(box(0.045, 0.03, 1.2), M.carbon, x, 0.10, 0);
     for (const z of [-0.45, 0.45]) hb.add(springGeo(0.025, 0.06, 4, 0.006), M.spring, x, 0.035, z);
-    for (const s of [-1, 1]) hb.add(tubeAlong([new V3(x, 0.09, s * 0.62), new V3(x, 0.1, s * 0.78), new V3(x, 0.03, s * 0.9), new V3(x, -0.08, s * 0.95)], 0.014, 10, 6), M.steel);
+    for (const s of [-1, 1]) hb.add(tubeAlong([new V3(x, 0.09, s * 0.62), new V3(x, 0.1, s * 0.78), new V3(x, 0.03, s * 0.9), new V3(x, -0.08, s * 0.95)], hornMat === M.steel ? 0.014 : 0.02, 10, 6), hornMat);
   }
   hb.build(head);
   const B = new V2(-0.8, by + 0.11), L1 = 1.5, L2 = 1.45;

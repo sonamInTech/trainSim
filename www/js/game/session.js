@@ -498,7 +498,7 @@ export class Session {
     const m = modes[Math.floor(this.attractT / 12) % modes.length]; if (this.rig.mode !== m) { this.rig.setMode(m); this.rig.yaw = 0.3 + Math.random() * 1.6; this.rig.dist = 28 + Math.random() * 20; }
     if (this.s > this.world.path.length - 400) { this.s = this.stations[0].stop + 100; this.world.preload(this.s); }
   }
-  // Vande Bharat desk: levers, horn, emergency, light, wiper and reverser can be worked with a finger or the mouse
+  // Desk of a furnished cab: levers, horn, emergency, light, wiper and reverser can be worked with a finger or the mouse
   wireCab() {
     const app = this.app, rig = this.rig, ray = new THREE.Raycaster(), at = new THREE.Vector2(); let act = null, y0 = 0, v0 = 0;
     rig.grab = (e) => {
@@ -510,7 +510,7 @@ export class Session {
   }
   cabState() {
     const h = this.hud(), n = h.next, d = n ? n.d : 0, doors = h.dwell != null; let near = false; for (const st of this.stations) if (this.s > st.s0 - 60 && this.s - this.train.length < st.s1 + 60) near = true;
-    return { limit: h.limit, nextLimit: h.nextLimit, signal: h.signal, clock: h.clock, overspeed: h.overspeed, doors, atStation: near, flash: h.eb, pantos: true, train: h.service ? `${h.service.number}  ${h.service.name}` : 'Vande Bharat Express', next: n ? { name: n.name, stop: n.stop, txt: d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(d)) + ' m' } : null };
+    return { limit: h.limit, nextLimit: h.nextLimit, signal: h.signal, clock: h.clock, overspeed: h.overspeed, doors, atStation: near, flash: h.eb, pantos: true, train: h.service ? `${h.service.number}  ${h.service.name}` : this.tr.name, next: n ? { name: n.name, stop: n.stop, txt: d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(d)) + ' m' } : null };
   }
   hud() {
     const ph = this.phys, ns = this.nextSignal(), nl = this.nextLimit();
