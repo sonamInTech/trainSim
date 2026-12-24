@@ -1,10 +1,10 @@
 // WAP-7HS (CLW, 25 kV AC 3-phase passenger locomotive, Co-Co, 160 km/h).
 // Measured from the supplied side, front, roof and three-quarter drawings of 39112 Gomoh (rail level y = 0, middle x = 0).
 // Length over buffers 20,562 mm, width 3,160 mm, Co-Co 1,850 + 1,850 mm. Driving cab: wapCab.js.
-import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, shapeFrom, extrude, canvasTex, textDecal, decal, sideDecal, insulatorGeo, tubeAlong, FONT, flagDraw } from '../lib/util.js';
+import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, shapeFrom, extrude, textDecal, decal, sideDecal, insulatorGeo, tubeAlong, FONT, flagDraw } from '../lib/util.js';
 import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { locoShell } from '../lib/shell.js';
-import { bogieCoCo, makePantograph } from './components.js';
+import { bogieCoCo, makePantograph, locoMats, sheet } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
 import { buildWAPCab } from './wapCab.js';
 
@@ -66,30 +66,8 @@ function drawIRCrest(c, w, h) {
   c.fillText('IR', cx, cy + 1);
 }
 
-// Materials every WAP-7HS shares, made once: fine wire mesh and louvres (drawn, not modelled), worn buffer faces, paint shades.
-let OWN = null;
-function mats() {
-  if (OWN) return OWN;
-  const std = (o) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });
-  const rep = (t, u, v) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(u, v); t.anisotropy = 4; return t; };
-  const mesh = canvasTex(64, 64, (g, w) => { g.fillStyle = '#23211f'; g.fillRect(0, 0, w, w); for (let i = 0; i < 4; i++) { g.fillStyle = '#6d6962'; g.fillRect(0, i * 16, w, 6); g.fillStyle = '#85817a'; g.fillRect(i * 16, 0, 5, w); } });
-  const slats = canvasTex(32, 128, (g, w, h) => { for (let i = 0; i < 8; i++) { const v = g.createLinearGradient(0, i * 16, 0, i * 16 + 16); v.addColorStop(0, '#8b8f92'); v.addColorStop(0.5, '#4c4f52'); v.addColorStop(1, '#17181a'); g.fillStyle = v; g.fillRect(0, i * 16, w, 16); } });
-  const buffer = canvasTex(256, 256, (g, w) => {
-    g.fillStyle = '#c9cbcc'; g.fillRect(0, 0, w, w); g.fillStyle = 'rgba(110,104,96,.25)'; for (let i = 0; i < 60; i++) { const a = i * 2.4, r = 30 + (i * 37) % 95; g.beginPath(); g.arc(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r, 2 + (i * 7) % 6, 0, 7); g.fill(); }
-    g.fillStyle = '#26282b'; g.beginPath(); for (let i = 0; i <= 60; i++) { const a = (i / 60) * PI * 2, k = 1 + 0.09 * Math.sin(a * 5 + 1) + 0.07 * Math.sin(a * 11) + 0.04 * Math.sin(a * 23); const x = w / 2 + Math.cos(a) * 82 * k, y = w / 2 + Math.sin(a) * 56 * k; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.fill();
-  });
-  OWN = {
-    mesh: std({ map: rep(mesh, 1, 1), roughness: 0.7, metalness: 0.35 }), slats: std({ map: rep(slats, 1, 1), roughness: 0.6, metalness: 0.3 }), buffer: std({ map: buffer, roughness: 0.55, metalness: 0.35 }),
-    brow: std({ color: 0x9aa1ab, roughness: 0.42, metalness: 0.3 }), deck: std({ color: 0xc9cccd, roughness: 0.6, metalness: 0.12 }), alloy: std({ color: 0xa4a7a8, roughness: 0.5, metalness: 0.4 }), navy: std({ color: 0x333946, roughness: 0.5, metalness: 0.2 }),
-    red: std({ color: 0xd61f22, roughness: 0.4 }), redLens: std({ color: 0x9c1418, roughness: 0.12, metalness: 0.1 }), clear: std({ color: 0xb9c0c4, roughness: 0.12, metalness: 0.55 }), orange: std({ color: 0xb5562a, roughness: 0.8 }), porcelain: std({ color: 0x55302a, roughness: 0.22 }), window: M.glass,
-  };
-  return OWN;
-}
-// flat sheet with a drawn pattern repeated every `tile` metres; w along x, h along y, facing +z
-const sheet = (w, h, tu, tv = tu) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / tu, uv.getY(i) * h / tv); return g; };
-
 export function buildWAP7HS(liveryId = 'gomoh') {
-  const lv = WAP7HS_LIVERIES[liveryId] || WAP7HS_LIVERIES.gomoh, X = mats(), Yt = L.yTop, W = L.W2;
+  const lv = WAP7HS_LIVERIES[liveryId] || WAP7HS_LIVERIES.gomoh, X = locoMats(), Yt = L.yTop, W = L.W2;
   // cross-section: upright sides, a hair narrower above the waist, then the rounded cantrail up to the flat roof deck
   const rows = [];
   for (let i = 0; i <= 18; i++) { const y = L.y0 + (3.60 - L.y0) * (i / 18); rows.push([y, W - 0.02 * Math.max(0, (y - 2.6))]); }

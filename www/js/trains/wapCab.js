@@ -12,7 +12,7 @@ const GREY = C('#92979a'), PALE = C('#a3a8aa'), SHADE = C('#7a7f82'), STEEL = C(
 
 // fx(y): foremost point of the outer skin at height y; slope: lean of the front (metres back per metre up)
 export function buildWAPCab({ fx, slope }) {
-  const kit = cabKit('wapCab', BLACK), { root, b, live, std, MAT, surf, mesh, frame, use, put, at, print, say, plate, face, push, mushroom, gauge, screenAt, lever, spin, hit, rainGlass } = kit;
+  const kit = cabKit('wapCab', BLACK), { root, b, live, std, MAT, surf, mesh, frame, use, put, at, print, say, plate, face, push, mushroom, gauge, screenAt, lever, spin, hit, rainGlass, flick, meter, strip } = kit;
   const wallX = (y) => fx(2.2) - slope * Math.max(0, y - 2.2) - 0.075, lean = Math.atan(slope), P = MAT.plain;
   const slab = (w, h, d, x, y, z, c = GREY, rx = 0, ry = 0, rz = 0) => b.add(box(w, h, d), P, x, y, z, rx, ry, rz, 1, 1, 1, c), bolt = (x, y, z, rx = 0, rz = 0) => b.add(cyl(0.007, 0.006, 6), MAT.metal, x, y, z, rx, 0, rz);
   const hole = (w, h, r, x, y) => new THREE.Path(rrect(w, h, r).getPoints(6).map((p) => new THREE.Vector2(p.x + x, p.y + y)));
@@ -69,8 +69,6 @@ export function buildWAPCab({ fx, slope }) {
   const BANK = frame(BANKX, DESK, 0, 0, 1, 76 * PI / 180), TURN = 0.2, CBOX = frame(BANKX, DESK, -0.375, -Math.sin(TURN), Math.cos(TURN), 76 * PI / 180);
   const housing = (x, w) => { put(new RoundedBoxGeometry(w, 0.31, 0.19, 2, 0.006), P, x, 0.135, -0.093, PALE); plate(x, 0.142, w - 0.03, 0.252, C(BLACK), 0.01); };
   const labels = (x, w, list, lines) => face(print(w, 0.236, 1500, (g, W1, H1) => { const X = (v) => ((v - x) / w + 0.5) * W1, Y = (v) => (0.5 - (v - 0.142) / 0.236) * H1; list.forEach(([t, a, c, z = 10.5]) => t.split('|').forEach((q, i) => say(g, q, X(a), Y(c) + i * z, z))); if (lines) lines(g, X, Y); }), x, 0.142, 0.0085);
-  // switch: a black bat lever on a small plate; on(state) flips it
-  const flick = (x, y, on, up = true) => { put(box(0.021, 0.044, 0.004), P, x, y, 0.009, C('#0c0d0f')); put(cyl(0.0068, 0.008, 10), MAT.metal, x, y, 0.013, null, PI / 2); const bat = (l) => { l.add(new RoundedBoxGeometry(0.0085, 0.0085, 0.026, 2, 0.003), MAT.gloss, 0, 0, 0.016, 0, 0, 0, 1, 1, 1, C('#2b2e32')); }; if (on) { const o = lever(x, y, bat, (s) => (on(s) ? -0.55 : 0.55)); return o; } put(new RoundedBoxGeometry(0.0085, 0.0085, 0.028, 2, 0.003), MAT.gloss, x, y + (up ? 0.007 : -0.007), 0.024, C('#2b2e32'), up ? -0.5 : 0.5); };
 
   use(BANK);
   // left: the four pressure gauges
@@ -79,12 +77,10 @@ export function buildWAPCab({ fx, slope }) {
   // middle: meters, lamps, switches, emergency push
   const xb = -0.685; housing(xb, 0.6);
   labels(xb, 0.556, [['HORN', -0.93, 0.058], ['HEAD|LIGHT', -0.876, 0.052, 9.5], ['MARKER', -0.83, 0.052, 9.5], ['CAB', -0.79, 0.052, 9.5], ['PANTO', -0.75, 0.052, 9.5], ['VCB', -0.71, 0.052, 9.5], ['COMP', -0.67, 0.052, 9.5], ['WSP', -0.63, 0.073, 9.5], ['VCB OFF', -0.582, 0.073, 9.5], ['CRUISE', -0.534, 0.073, 9.5], ['LSAF', -0.655, 0.207, 9.5], ['LSCE', -0.613, 0.207, 9.5], ['LSVW', -0.571, 0.207, 9.5], ['LSB', -0.529, 0.207, 9.5], ['ALARM', -0.531, 0.145, 9.5], ['KEY', -0.462, 0.217, 9.5], ['EMERGENCY STOP', -0.462, 0.05, 11]]);
-  const meter = (x, w, h, y, art) => { put(new RoundedBoxGeometry(w + 0.01, h + 0.01, 0.012, 2, 0.003), P, x, y, 0.012, C('#c9cbcb')); face(print(w, h, 1800, art, '#f1f1ea'), x, y, 0.0185); };
   meter(-0.915, 0.066, 0.066, 0.212, (g, w, h) => { g.strokeStyle = '#222'; g.lineWidth = 2; g.beginPath(); g.arc(w * 0.18, h * 0.82, w * 0.62, -PI / 2, 0); g.stroke(); for (let i = 0; i <= 8; i++) { const a = -PI / 2 + (i / 8) * PI / 2; g.beginPath(); g.moveTo(w * 0.18 + Math.cos(a) * w * 0.62, h * 0.82 + Math.sin(a) * w * 0.62); g.lineTo(w * 0.18 + Math.cos(a) * w * (i % 4 ? 0.55 : 0.48), h * 0.82 + Math.sin(a) * w * (i % 4 ? 0.55 : 0.48)); g.stroke(); } say(g, 'V', w * 0.8, h * 0.24, 18, '#222'); say(g, 'UBA', w * 0.72, h * 0.9, 12, '#222'); });
   { const o = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.0016, 0.036, 0.0015), new THREE.MeshBasicMaterial({ color: 0xb01818 })); m.material.userData.own = true; m.position.y = 0.018; o.add(m); at(o, -0.936, 0.191, 0.0205); spin(o, (s) => (s.pantos ? -0.95 : 0)); }
   for (const [x, top, unit, val] of [[-0.843, 30, 'kV', (s) => (s.pantos ? 0.83 + 0.01 * Math.sin(s.t * 0.7) : 0)], [-0.79, 400, 'kN TE', (s) => s.throttle * 0.8 * Math.min(1, 60 / Math.max(60, s.kmh))], [-0.737, 200, 'kN BE', (s) => s.brake * 0.8 * Math.min(1, s.kmh / 20)]]) {
-    meter(x, 0.04, 0.09, 0.203, (g, w, h) => { g.strokeStyle = '#222'; for (let i = 0; i <= 10; i++) { const y = h * (0.86 - i * 0.072); g.lineWidth = i % 5 ? 1.2 : 2.4; g.beginPath(); g.moveTo(w * 0.62, y); g.lineTo(w * (i % 5 ? 0.78 : 0.9), y); g.stroke(); if (i % 5 === 0) say(g, String(top * i / 10), w * 0.32, y, 16, '#222'); } say(g, unit, w / 2, h * 0.94, 13, '#222'); });
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.0024, 0.0015), new THREE.MeshBasicMaterial({ color: 0xc01a1a })); p.material.userData.own = true; at(p, x + 0.009, 0.17, 0.0205); const base = p.position.clone(), up = new V3().setFromMatrixColumn(BANK, 1); let cur = 0; live.push((s, dt) => { cur += (clamp(val(s), 0, 1) - cur) * Math.min(1, dt * 4); p.position.copy(base).addScaledVector(up, cur * 0.065); });
+    strip(x, 0.203, top, unit, val);
   }
   push(-0.655, 0.235, RED, (s) => s.eb, 0.0115); push(-0.613, 0.235, YEL, (s) => s.doors, 0.0115); push(-0.571, 0.235, YEL, (s) => s.throttle > 0.9 && s.kmh < 8, 0.0115); push(-0.529, 0.235, RED, (s) => !s.pantos, 0.0115); push(-0.531, 0.172, YEL, (s) => s.overspeed && s.blink, 0.0115); push(-0.63, 0.105, '#38c79a', (s) => s.moving, 0.0115); push(-0.582, 0.105, '#ff6a5c', (s) => !s.pantos, 0.0115); push(-0.534, 0.105, '#ff8a4a', (s) => s.cruise, 0.0115);
   push(-0.93, 0.09, YEL, null, 0.0155); flick(-0.876, 0.09, (s) => s.lights); for (const [x, u] of [[-0.83, true], [-0.79, false], [-0.75, true], [-0.71, true], [-0.67, true]]) flick(x, 0.09, null, u);

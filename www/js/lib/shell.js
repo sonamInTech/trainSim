@@ -11,7 +11,8 @@ function bufferGeo(pos, uv, idx) {
 }
 
 /* Locomotive shell: vertical sides, rounded roof corners, both cab ends follow
-   xF(y,z) which encodes the windscreen rake, plan-corner rounding and roof-edge roll. */
+   xF(y,z) which encodes the windscreen rake, plan-corner rounding and roof-edge roll.
+   ts: optional list 0..1 of stations along the body (closer together where the caller bends the shell). */
 export function locoShell(o) {
   const { L2, W2, y0, yTop, r, rc = 0.2, rf = 0.26, rake, rakeRear = true } = o;
   const cornerOff = (z, hw) => { const d = Math.abs(z) - (hw - rc); return d > 0 ? rc - Math.sqrt(Math.max(0, rc * rc - d * d)) : 0; };
@@ -34,10 +35,10 @@ export function locoShell(o) {
   for (const [y, hw] of rows) per.push([-hw, y, hw]);
   if (hwTop > 1e-4) for (let j = 1; j < M; j++) per.push([us[j] * hwTop, yTop, hwTop]);
   for (let i = rows.length - 1; i >= 0; i--) per.push([rows[i][1], rows[i][0], rows[i][1]]);
-  const nL = o.nL || 8, pos = [], uv = [], idx = [];
+  const nL = o.ts ? o.ts.length - 1 : o.nL || 8, pos = [], uv = [], idx = [];
   for (const [z, y, hw] of per) {
     const xf = xF(y, z, hw), xr = rakeRear ? -xf : -L2;
-    for (let k = 0; k <= nL; k++) { const t = k / nL; pos.push(lerp(xr, xf, t), y, z); uv.push(t, vy(y)); }
+    for (let k = 0; k <= nL; k++) { const t = o.ts ? o.ts[k] : k / nL; pos.push(lerp(xr, xf, t), y, z); uv.push(t, vy(y)); }
   }
   for (let a = 0; a < per.length - 1; a++) for (let k = 0; k < nL; k++) { const i0 = a * (nL + 1) + k, i1 = (a + 1) * (nL + 1) + k; idx.push(i0, i1, i0 + 1, i1, i1 + 1, i0 + 1); }
   const shell = bufferGeo(pos, uv, idx);

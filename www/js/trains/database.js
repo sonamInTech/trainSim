@@ -46,7 +46,7 @@ export const TRAINS = {
     specs: [['Locomotive', '37873 · WAP-7 AD'], ['Shed', 'Tughlakabad Electric'], ['Builder', 'BLW · 2025'], ['Propulsion', 'Medha'], ['Axle arrangement', 'Co-Co'], ['Power in game', '4,740 kW'], ['Mass in game', '123 t'], ['Max speed in game', '140 km/h']],
     phys: { powerKW: 4740, teKN: 322, vmax: 140, mass: 123, service: 0.55, emergency: 1.0, sound: 'electric', horn: [311, 370, 466] },
     unlock: { rank: 0, coins: 0 }, sources: [{ title: 'IRFCA · WAP-7 AD 37873', url: 'https://irfca.org/apps/locos/24222' }, SRC.wap7info],
-    notes: 'Cab and livery based on photographs of 37873. Dimensions and driving performance use the standard WAP-7 simulation.',
+    notes: 'Modelled from the supplied side, front, roof and three-quarter drawings of 37873, with a furnished driving cab. Driving performance uses the standard WAP-7 simulation.',
   },
   wap7hs: {
     id: 'wap7hs', name: 'WAP-7HS', category: 'electric', builder: (lv) => buildWAP7HS(lv), liveries: WAP7HS_LIVERIES, defaultLivery: 'gomoh',

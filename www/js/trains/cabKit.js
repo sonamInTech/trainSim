@@ -54,6 +54,17 @@ export function cabKit(name, panel) {
   // needle: a pointer or small part turned about the panel's normal. angle(state) in radians
   const spin = (o, angle, rate = 5) => { const base = o.quaternion.clone(), tw = new THREE.Quaternion(), Z = new V3(0, 0, 1); let cur = 0; live.push((s, dt) => { cur += (angle(s) - cur) * Math.min(1, dt * rate); o.quaternion.copy(base).multiply(tw.setFromAxisAngle(Z, cur)); }); return o; };
 
+  const P = MAT.plain;
+  // switch: a black bat lever on a small plate; on(state) flips it
+  const flick = (x, y, on, up = true) => { put(box(0.021, 0.044, 0.004), P, x, y, 0.009, C('#0c0d0f')); put(cyl(0.0068, 0.008, 10), MAT.metal, x, y, 0.013, null, PI / 2); const bat = (l) => { l.add(new RoundedBoxGeometry(0.0085, 0.0085, 0.026, 2, 0.003), MAT.gloss, 0, 0, 0.016, 0, 0, 0, 1, 1, 1, C('#2b2e32')); }; if (on) { const o = lever(x, y, bat, (s) => (on(s) ? -0.55 : 0.55)); return o; } put(new RoundedBoxGeometry(0.0085, 0.0085, 0.028, 2, 0.003), MAT.gloss, x, y + (up ? 0.007 : -0.007), 0.024, C('#2b2e32'), up ? -0.5 : 0.5); };
+  // white-faced panel meter
+  const meter = (x, w, h, y, art) => { put(new RoundedBoxGeometry(w + 0.01, h + 0.01, 0.012, 2, 0.003), P, x, y, 0.012, C('#c9cbcb')); face(print(w, h, 1800, art, '#f1f1ea'), x, y, 0.0185); };
+  // upright strip meter with a red pointer. val(state) 0..1
+  const strip = (x, y0, top, unit, val) => {
+    meter(x, 0.04, 0.09, y0, (g, w, h) => { g.strokeStyle = '#222'; for (let i = 0; i <= 10; i++) { const y = h * (0.86 - i * 0.072); g.lineWidth = i % 5 ? 1.2 : 2.4; g.beginPath(); g.moveTo(w * 0.62, y); g.lineTo(w * (i % 5 ? 0.78 : 0.9), y); g.stroke(); if (i % 5 === 0) say(g, String(top * i / 10), w * 0.32, y, 16, '#222'); } say(g, unit, w / 2, h * 0.94, 13, '#222'); });
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.0024, 0.0015), new THREE.MeshBasicMaterial({ color: 0xc01a1a })); p.material.userData.own = true; at(p, x + 0.009, y0 - 0.033, 0.0205); const base = p.position.clone(), up = new V3().setFromMatrixColumn(F, 1); let cur = 0; live.push((s, dt) => { cur += (clamp(val(s), 0, 1) - cur) * Math.min(1, dt * 4); p.position.copy(base).addScaledVector(up, cur * 0.065); });
+  };
+
   // linings: materials whose own glow follows daylight; wipers: [{ g, angle(sweep 0..1) }]
   function finish({ linings = [], glass, wipers }) {
     b.build(root, { cast: false, receive: false }); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; sheetMat.map = tex; sheetMat.emissiveMap = tex;
@@ -76,5 +87,5 @@ export function cabKit(name, panel) {
       dispose() { root.traverse((o) => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m && m.userData.own) { m.map && m.map.dispose(); m.dispose(); } }); },
     };
   }
-  return { root, b, live, std, MAT, soft, surf, flip, mesh, tube, frame, use, put, at, print, say, plate, face, ring, push, lampAt, mushroom, knob, gauge, screenAt, bezel, lever, spin, hit, rainGlass, finish };
+  return { root, b, live, std, MAT, soft, surf, flip, mesh, tube, frame, use, put, at, print, say, plate, face, ring, push, lampAt, mushroom, knob, gauge, screenAt, bezel, lever, spin, hit, rainGlass, flick, meter, strip, finish };
 }

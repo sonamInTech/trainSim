@@ -1,5 +1,5 @@
 // Reusable rolling-stock components: wheelsets, bogies, pantograph, buffers and couplers.
-import { THREE, V3, V2, PI, Batch, box, cyl, extrude, springGeo, insulatorGeo, tubeAlong, lerp } from '../lib/util.js';
+import { THREE, V3, V2, PI, Batch, box, cyl, extrude, springGeo, insulatorGeo, tubeAlong, lerp, canvasTex } from '../lib/util.js';
 import { M } from '../lib/materials.js';
 
 /* ---------- wheels ---------- */
@@ -43,50 +43,52 @@ function finishBogie(g, b, axles, R, wopts) {
 }
 
 /* ---------- WAP-7 / WAG-9 family: Co-Co fabricated flexicoil Mk IV (axles 1850 + 1850 mm) ---------- */
-export function bogieCoCo({ lifeguard = 0, A = 1.85 } = {}) {
+// paint: colour of the frames, boxes and motors (default: black and grey)
+export function bogieCoCo({ lifeguard = 0, A = 1.85, paint = null } = {}) {
+  const D = paint || M.dark, G = paint || M.grey;
   const g = new THREE.Group(), b = new Batch(), R = 0.546, axles = [-A, 0, A];
   const pts = [[-2.65, 0.82], [-2.45, 1.0], [2.45, 1.0], [2.65, 0.82], [2.65, 0.70]];
   for (const ax of [A, 0, -A]) pts.push([ax + 0.30, 0.70], [ax + 0.25, 0.88], [ax - 0.25, 0.88], [ax - 0.30, 0.70]);
   pts.push([-2.65, 0.70]);
   const side = extrude(pts, 0.14);
   for (const s of [-1, 1]) {
-    b.add(side, M.dark, 0, 0, s * 1.10 - 0.07);
+    b.add(side, D, 0, 0, s * 1.10 - 0.07);
     for (const x of [-0.93, 0.93]) {
-      b.add(box(0.42, 0.05, 0.34), M.dark, x, 0.79, s * 1.28);
-      b.add(box(0.06, 0.2, 0.28), M.dark, x, 0.70, s * 1.24);
+      b.add(box(0.42, 0.05, 0.34), D, x, 0.79, s * 1.28);
+      b.add(box(0.06, 0.2, 0.28), D, x, 0.70, s * 1.24);
       b.add(springGeo(0.125, 0.40, 4.5, 0.026), M.spring, x, 1.0, s * 1.28);
-      b.add(cyl(0.15, 0.03, 18), M.dark, x, 1.21, s * 1.28);
+      b.add(cyl(0.15, 0.03, 18), D, x, 1.21, s * 1.28);
       b.rod(new V3(x + 0.32, 0.82, s * 1.27), new V3(x + 0.32, 1.2, s * 1.27), 0.04, M.black);
     }
     for (const ax of axles) {
-      b.add(box(0.34, 0.27, 0.24), M.dark, ax, R, s * 1.08);
-      b.add(cyl(0.12, 0.07, 20), M.grey, ax, R, s * 1.22, PI / 2);
+      b.add(box(0.34, 0.27, 0.24), D, ax, R, s * 1.08);
+      b.add(cyl(0.12, 0.07, 20), G, ax, R, s * 1.22, PI / 2);
       b.add(cyl(0.07, 0.03, 14), M.steel, ax, R, s * 1.27, PI / 2);
-      b.add(box(0.66, 0.05, 0.22), M.dark, ax, 0.70, s * 1.08);
+      b.add(box(0.66, 0.05, 0.22), D, ax, 0.70, s * 1.08);
       for (const dx of [-0.25, 0.25]) b.add(springGeo(0.066, 0.17, 3.5, 0.015), M.spring, ax + dx, 0.81, s * 1.08);
       for (const dx of [-1, 1]) {
         if (Math.abs(ax + dx * (R + 0.06)) > 2.55) continue;
         b.add(box(0.07, 0.34, 0.12), M.black, ax + dx * (R + 0.05), R, s * 0.86, 0, 0, dx * 0.1);
-        b.rod(new V3(ax + dx * (R + 0.05), R + 0.14, s * 0.86), new V3(ax + dx * (R + 0.02), 0.95, s * 0.95), 0.018, M.dark, 6);
+        b.rod(new V3(ax + dx * (R + 0.05), R + 0.14, s * 0.86), new V3(ax + dx * (R + 0.02), 0.95, s * 0.95), 0.018, D, 6);
       }
     }
-    for (const x of [-0.95, 0.95]) b.add(cyl(0.085, 0.2, 14), M.grey, x, 0.62, s * 0.98, PI / 2);
+    for (const x of [-0.95, 0.95]) b.add(cyl(0.085, 0.2, 14), G, x, 0.62, s * 0.98, PI / 2);
     for (const e of [-1, 1]) {
-      b.add(box(0.30, 0.34, 0.26), M.grey, e * 2.42, 0.98, s * 1.10);
-      b.add(box(0.32, 0.04, 0.28), M.dark, e * 2.42, 1.16, s * 1.10);
+      b.add(box(0.30, 0.34, 0.26), G, e * 2.42, 0.98, s * 1.10);
+      b.add(box(0.32, 0.04, 0.28), D, e * 2.42, 1.16, s * 1.10);
       b.add(tubeAlong([new V3(e * 2.42, 0.82, s * 1.0), new V3(e * 2.46, 0.5, s * 0.92), new V3(e * 2.46, 0.16, s * 0.86)], 0.018, 12, 6), M.black);
     }
   }
-  for (const x of [-0.93, 0.93]) b.add(box(0.36, 0.22, 2.1), M.dark, x, 0.86, 0);
-  for (const x of [-2.55, 2.55]) b.add(box(0.14, 0.16, 2.2), M.dark, x, 0.78, 0);
+  for (const x of [-0.93, 0.93]) b.add(box(0.36, 0.22, 2.1), D, x, 0.86, 0);
+  for (const x of [-2.55, 2.55]) b.add(box(0.14, 0.16, 2.2), D, x, 0.78, 0);
   axles.forEach((ax, i) => {
     const dx = i === 1 ? -0.5 : (ax > 0 ? -0.5 : 0.5);
-    b.add(cyl(0.30, 1.05, 20), M.grey, ax + dx, 0.58, 0, PI / 2);
-    b.add(box(0.9, 0.5, 0.12), M.dark, ax + dx * 0.4, 0.52, 0.66);
+    b.add(cyl(0.30, 1.05, 20), G, ax + dx, 0.58, 0, PI / 2);
+    b.add(box(0.9, 0.5, 0.12), D, ax + dx * 0.4, 0.52, 0.66);
   });
-  b.add(box(0.5, 0.25, 0.7), M.grey, 0, 1.08, 0);
+  b.add(box(0.5, 0.25, 0.7), G, 0, 1.08, 0);
   b.rod(new V3(-0.4, 0.92, 0.75), new V3(0.4, 1.12, 0.75), 0.035, M.black);
-  if (lifeguard) { const x = lifeguard * 2.76; b.add(box(0.05, 0.34, 1.9), M.dark, x, 0.30, 0); for (const s of [-1, 1]) b.add(box(0.12, 0.5, 0.06), M.dark, x - lifeguard * 0.06, 0.56, s * 0.9); }
+  if (lifeguard) { const x = lifeguard * 2.76; b.add(box(0.05, 0.34, 1.9), D, x, 0.30, 0); for (const s of [-1, 1]) b.add(box(0.12, 0.5, 0.06), D, x - lifeguard * 0.06, 0.56, s * 0.9); }
   return finishBogie(g, b, axles, R);
 }
 
@@ -217,7 +219,7 @@ export function bogieCasnub() {
 }
 
 /* ---------- pantograph (single-arm, solved with 2-link IK) ---------- */
-export function makePantograph(roofY, { insulH = 0.30, wireY = 5.55, armMat = M.steel, headMat = M.steel, hornMat = M.steel, insulMat = M.insul, insulR = 0.075 } = {}) {
+export function makePantograph(roofY, { insulH = 0.30, wireY = 5.55, armMat = M.steel, headMat = M.steel, hornMat = M.steel, insulMat = M.insul, insulR = 0.075, stripMat = M.carbon } = {}) {
   const g = new THREE.Group(); g.position.y = roofY;
   const b = new Batch();
   for (const x of [-0.6, 0.6]) for (const z of [-0.45, 0.45]) b.add(insulatorGeo(insulH, 4, insulR * 0.47, insulR), insulMat, x, 0, z);
@@ -236,7 +238,7 @@ export function makePantograph(roofY, { insulH = 0.30, wireY = 5.55, armMat = M.
   hb.add(box(0.08, 0.06, 1.0), headMat);
   for (const x of [-0.12, 0.12]) {
     hb.add(box(0.06, 0.035, 1.25), headMat, x, 0.07, 0);
-    hb.add(box(0.045, 0.03, 1.2), M.carbon, x, 0.10, 0);
+    hb.add(box(0.045, 0.03, 1.2), stripMat, x, 0.10, 0);
     for (const z of [-0.45, 0.45]) hb.add(springGeo(0.025, 0.06, 4, 0.006), M.spring, x, 0.035, z);
     for (const s of [-1, 1]) hb.add(tubeAlong([new V3(x, 0.09, s * 0.62), new V3(x, 0.1, s * 0.78), new V3(x, 0.03, s * 0.9), new V3(x, -0.08, s * 0.95)], hornMat === M.steel ? 0.014 : 0.02, 10, 6), hornMat);
   }
@@ -287,3 +289,27 @@ export function addHoses(b, xFace, y = 0.95) {
     b.add(cyl(0.025, 0.1, 8), hz < 0.4 ? M.yellow : M.stripe, xFace + 0.03, y + 0.03, s * hz, 0, 0, PI / 2);
   }
 }
+
+/* ---------- locomotive details ---------- */
+// Materials the detailed locomotives share, made once: fine wire mesh and louvres (drawn, not modelled), worn buffer faces, paint shades.
+let OWN = null;
+export function locoMats() {
+  if (OWN) return OWN;
+  const std = (o) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });
+  const rep = (t, u, v) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(u, v); t.anisotropy = 4; return t; };
+  const mesh = canvasTex(64, 64, (g, w) => { g.fillStyle = '#23211f'; g.fillRect(0, 0, w, w); for (let i = 0; i < 4; i++) { g.fillStyle = '#6d6962'; g.fillRect(0, i * 16, w, 6); g.fillStyle = '#85817a'; g.fillRect(i * 16, 0, 5, w); } });
+  const slats = canvasTex(32, 128, (g, w, h) => { for (let i = 0; i < 8; i++) { const v = g.createLinearGradient(0, i * 16, 0, i * 16 + 16); v.addColorStop(0, '#8b8f92'); v.addColorStop(0.5, '#4c4f52'); v.addColorStop(1, '#17181a'); g.fillStyle = v; g.fillRect(0, i * 16, w, 16); } });
+  const buffer = canvasTex(256, 256, (g, w) => {
+    g.fillStyle = '#c9cbcc'; g.fillRect(0, 0, w, w); g.fillStyle = 'rgba(110,104,96,.25)'; for (let i = 0; i < 60; i++) { const a = i * 2.4, r = 30 + (i * 37) % 95; g.beginPath(); g.arc(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r, 2 + (i * 7) % 6, 0, 7); g.fill(); }
+    const patch = (c, rx, ry, ox, oy, ph) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i <= 180; i++) { const a = (i / 180) * PI * 2, k = 1 + 0.06 * Math.sin(a * 3 + ph) + 0.05 * Math.sin(a * 7 + ph * 2) + 0.035 * Math.sin(a * 13 + ph * 3) + 0.03 * Math.sin(a * 29) + 0.02 * Math.sin(a * 47 + ph), x = w / 2 + ox + Math.cos(a) * rx * k, y = w / 2 + oy + Math.sin(a) * ry * k; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.fill(); };
+    patch('#5b4a40', 86, 45, 0, 0, 1); patch('#2b2c2f', 80, 39, -2, 1, 2.2); patch('#6a4a3a', 20, 9, 34, -14, 0.6); patch('#55524f', 26, 10, -20, 6, 3.1);
+  });
+  OWN = {
+    mesh: std({ map: rep(mesh, 1, 1), roughness: 0.7, metalness: 0.35 }), slats: std({ map: rep(slats, 1, 1), roughness: 0.6, metalness: 0.3 }), buffer: std({ map: buffer, roughness: 0.55, metalness: 0.35 }),
+    brow: std({ color: 0x9aa1ab, roughness: 0.42, metalness: 0.3 }), deck: std({ color: 0xc9cccd, roughness: 0.6, metalness: 0.12 }), alloy: std({ color: 0xa4a7a8, roughness: 0.5, metalness: 0.4 }), navy: std({ color: 0x333946, roughness: 0.5, metalness: 0.2 }),
+    red: std({ color: 0xd61f22, roughness: 0.4 }), redLens: std({ color: 0x9c1418, roughness: 0.12, metalness: 0.1 }), clear: std({ color: 0xb9c0c4, roughness: 0.12, metalness: 0.55 }), orange: std({ color: 0xb5562a, roughness: 0.8 }), porcelain: std({ color: 0x55302a, roughness: 0.22 }),
+  };
+  return OWN;
+}
+// flat sheet with a drawn pattern repeated every `tile` metres; w along x, h along y, facing +z
+export const sheet = (w, h, tu, tv = tu) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / tu, uv.getY(i) * h / tv); return g; };
