@@ -30,7 +30,10 @@ import { horizonMesh } from './horizon.js';
 import { Wild } from './wild.js';
 import { buildTown, buildOSM, osmLoad } from './city.js';
 import { prepareFacades } from './facades.js';
-import { townExtent, villageKind, routeScripts } from './cityStyles.js';
+import { villageKind, routeScripts } from './cityStyles.js';
+import { cityDepth } from './cityPlan.js';
+import { buildSuburb } from './suburb.js';
+import { flyoverPose, raisedPose, cityR0, flyoverFoot } from './flyover.js';
 import { setInteriorLights } from '../lib/materials.js';
 import { Walkers, Smoke, Birds as LifeBirds, crowd, dressPerson, dressAnimal, personKind, bodyFor, MODE, HUMAN_KINDS, NIGHT, trainSeg } from './life.js';
 
@@ -52,12 +55,15 @@ export class World {
     if (this.horizons) { for (const hm of Object.values(this.horizons)) scene.add(hm); }
     else if (this.horizon) scene.add(this.horizon);
     this.renderer = renderer; this.wind = new V3(1.4, 0, 0.5); this.roadMat = () => featureMats().road;
-    this.towns = new Map(); this.osm = {}; this.townZones = this.layout.stations.map((st) => { const k = townExtent(st); const bench=this.ground.benches.find(b=>b.s===st.s); return { st, halfS: bench?.half ?? k.halfS, maxD: bench?.width ?? k.maxD }; });
+    this.towns = new Map(); this.osm = {}; this.townZones = this.layout.stations.map((st) => st.zone); // see cityPlan.js
+    // a city goes up piece by piece: the old town round the station, then the suburbs, four or five blocks at a time
+    this.townParts = this.townZones.flatMap((z) => { const i = z.st.index, out = [{ id: i, zone: z, s0: z.c0, s1: z.c1, core: true }]; z.cross.forEach((list, e) => { for (let k = 0; k < list.length - 1; k += 4) { const c = list.slice(k, k + 5); if (c.length > 1) out.push({ id: `${i}s${e}${k}`, zone: z, s0: c[0][0], s1: c.at(-1)[0], cross: c, seed: i * 911 + e * 77 + k * 13 + 3 }); } }); return out; });
+    this.hubs = this.townZones.map((z) => { const g = new THREE.Group(); g.userData = { roads: [], turns: new Set(), junctions: [], centerS: z.st.s, activity: 1, zone: z }; this.root.add(g); return g; }); // what the traffic knows of each city
     // a Punjab distributary leaves each main canal and runs beside the line for a couple of km
     this.canals = [];
     if (this.region === 'punjab' || this.region === 'gangetic' || this.region === 'grand') for (const br of this.route.bridges) if (br.type === 'canal') {
       const d = -38, a = br.s + 25, b = Math.min(br.s + 2600, this.path.length - 50), gaps = [];
-      for (const z of this.townZones) gaps.push([z.st.s - z.halfS - 40, z.st.s + z.halfS + 40]);
+      for (const z of this.townZones) gaps.push([z.s0 - 40, z.s1 + 40]);
       for (const c of this.route.crossings) gaps.push([c - 14, c + 14]);
       for (const [ra, rb, rd] of this.route.roads) if (Math.abs(rd - d) < 14) gaps.push([ra - 10, rb + 10]);
       for (const o of this.route.bridges) if (o !== br) gaps.push([o.s - o.len / 2 - 20, o.s + o.len / 2 + 20]);
@@ -71,7 +77,7 @@ export class World {
       if (!['himalaya','ghats','konkan'].includes(dominantRegionAt(this.route,s))) continue;
       if (this.route.tunnels.some(t=>s>t.s0-100 && s<t.s1+100) ||
           this.route.bridges.some(br=>Math.abs(br.s-s)<br.len/2+100) ||
-          this.townZones.some(z=>Math.abs(z.st.s-s)<z.halfS+135) ||
+          this.townZones.some(z=>s>z.s0-135 && s<z.s1+135) ||
           this.route.crossings.some(c=>Math.abs(s-c)<110)) continue;
       for (const side of [1,-1]) {
         if (this.route.roads.some(([a,b,d])=>s>a-60 && s<b+60 && side*d>0 && Math.abs(roadDAt(a,b,d,s))>85)) continue;
@@ -146,7 +152,7 @@ export class World {
     if (!over && (ad < 14 || this.net.nearTrack(s, d) < 14)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 78 && Math.abs(d - vd) < 62) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 44 && Math.abs(d - hd) < 36) return true;
-    if (this.inTown(s, d)) return true;
+    if (this.inTown(s, d) || this.onFlyover(s, d)) return true;
     for (const c of this.canals) if (s > c.a && s < c.b && Math.abs(d - c.d) < 7) return true;
     for (const st of this.layout.stations) if (s > st.s0 - 60 && s < st.s1 + 60 && ad < 70) return true;
     for (const [a, b, rd] of this.route.roads) if (s > a && s < b && Math.abs(d - rd) < 9) return true;
@@ -208,21 +214,24 @@ export class World {
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 70 && Math.abs(d - vd) < 56) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 42 && Math.abs(d - hd) < 34) return true;
     for (const c of this.canals) if (s > c.a - 2 && s < c.b + 2 && Math.abs(d - c.d) < 5.5) return true;
-    if (this.inTown(s, d, 24)) return true;
+    if (this.inTown(s, d, 24) || this.onFlyover(s, d)) return true;
     if (coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations) > -42) return true;
     return false;
   }
-  inTown(s, d, dMin = 26) { if (!this.townZones) return false; const ad = Math.abs(d); for (const z of this.townZones) if (Math.abs(s - z.st.s) < z.halfS && ad > dMin && ad < z.maxD + 15) return true; return false; }
+  onFlyover(s, d) { const ad = Math.abs(d); if (ad > 460 || !this.townZones) return false; for (const z of this.townZones) if (s > z.s0 - 20 && s < z.s1 + 20) for (const f of z.flyovers) if (Math.abs(s - f) < 11) return true; return false; }
+  dryAt(s, d, z) { return coastalShoreDist(this.route, this.region, clamp(s, z.s0, z.s1), d, this.layout.stations) < -46; }
+  inTown(s, d, dMin = 26) { if (!this.townZones) return false; const ad = Math.abs(d); for (const z of this.townZones) if (s > z.s0 && s < z.s1 && ad > (s < z.c0 || s > z.c1 ? Math.min(dMin, 13.5) : dMin) && ad < cityDepth(z, s) + 15) return true; return false; }
   *buildTownGen(i) {
-    const st = this.layout.stations[i], g0 = new THREE.Group(); this.towns.set(i, g0); this.root.add(g0);
-    const data = this.osm[st.id], roadMat = featureMats().road;
+    const part = this.townParts.find((p) => p.id === i), st = part.zone.st, g0 = new THREE.Group(); this.towns.set(i, g0); this.root.add(g0);
+    const data = part.core && this.osm[st.id], roadMat = featureMats().road;
+    if (!part.core) { const g = yield* buildSuburb(this, part, roadMat); g0.add(g); this.nearParts(g, 't' + i); for (const k of ['walk', 'roads', 'stats']) g0.userData[k] = g.userData[k]; return; }
     const g = data ? yield* buildOSM(this, st, data, roadMat) : yield* buildTown(this, st, roadMat);
-    if (g) { g0.add(g); this.nearParts(g, 't' + i); } g0.userData.osm = !!data; g0.userData.stats = g && g.userData.stats; g0.userData.walk = (g && g.userData.walk) || []; for (const k of ['roads', 'junctions', 'sig', 'sigOff','turns','centerS','activity']) if (g && g.userData[k] !== undefined) g0.userData[k] = g.userData[k];
+    if (g) { g0.add(g); this.nearParts(g, 't' + i); } g0.userData.osm = !!data; g0.userData.stats = g && g.userData.stats; g0.userData.walk = (g && g.userData.walk) || []; for (const k of ['roads', 'junctions', 'sig', 'sigOff','turns','centerS','activity']) if (g && g.userData[k] !== undefined) g0.userData[k] = this.hubs[i].userData[k] = g.userData[k];
   }
   // small parts (railings, signs, roof clutter) are drawn near the camera only
   nearParts(g, key) { for (const o of g.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [o.userData.nearAt, o.userData.nearOnly, key]); if (g.userData.lods) (this.vegLod ||= new Map()).set(key + '#' + g.id, g); }
   forgetLods(key) { if (this.vegLod) for (const k of this.vegLod.keys()) if (k === key || String(k).startsWith(key + '#')) this.vegLod.delete(k); }
-  disposeTown(i) { const g = this.towns.get(i); if (!g) return; if (this.nearOnly) for (const [o, v] of this.nearOnly) if (v[2] === 't' + i) this.nearOnly.delete(o); this.forgetLods('t' + i); this.jobs = (this.jobs || []).filter((j) => !(j.kind === 't' && j.i === i)); this.root.remove(g); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); const m = o.material; if (m && m.userData && m.userData.own) m.dispose(); }); this.towns.delete(i); }
+  disposeTown(i) { const g = this.towns.get(i); if (!g) return; if (this.hubs[i]) { const u = this.hubs[i].userData; u.sig = undefined; u.roads = []; u.junctions = []; u.turns = new Set(); } if (this.nearOnly) for (const [o, v] of this.nearOnly) if (v[2] === 't' + i) this.nearOnly.delete(o); this.forgetLods('t' + i); this.jobs = (this.jobs || []).filter((j) => !(j.kind === 't' && j.i === i)); this.root.remove(g); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); const m = o.material; if (m && m.userData && m.userData.own) m.dispose(); }); this.towns.delete(i); }
   buildDetail(i) { const it = this.buildDetailGen(i); while (!it.next().done); }
   *buildDetailGen(i) {
     const s0 = i * CH, s1 = Math.min(s0 + CH, this.path.length - 1), g = new THREE.Group();
@@ -323,7 +332,7 @@ export class World {
     for (const g of this.detail.values()) if (g.userData.rocks) for (const s of g.userData.rocks) s.update(cp.x, cp.z, 26);
   }
   parkFar() { setParkFar(({ mobile: 45, low: 60, medium: 100, high: 120, ultra: 150 }[this.gfx.preset] || 120) * (this.lodScale || 1)); }
-  preload(focusS) { this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const z of this.townZones || []) if (Math.abs(focusS - z.st.s) - z.halfS < 600 && !this.towns.has(z.st.index)) { const it = this.buildTownGen(z.st.index); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
+  preload(focusS) { this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
   update(dt, focusS, focusPos, camera, train) {
     if (camera) TRACK_MAT.wirePx.value = 2 * Math.tan(camera.fov * PI / 360) / Math.max(200, this.renderer.domElement.height);
     shared.time.value += dt;
@@ -333,7 +342,10 @@ export class World {
     if (!this.jobs.some((j) => j.kind === 'c')) for (let k = 0; k <= 2*(b - a); k++) { const i = Math.floor(focusS / CH) + (k % 2 ? -Math.ceil(k / 2) : Math.ceil(k / 2)); if (i >= a && i <= b && !this.chunks.has(i)) { this.jobs.push({ kind: 'c', i, it: this.buildChunkGen(i) }); break; } }
     const fc = Math.floor(focusS / CH), ahead = this.lite ? 2 : 3, da = fc - 1, db = fc + ahead;
     if (!this.jobs.some((j) => j.kind === 'd')) for (const i of [fc, fc + 1, fc - 1, fc + 2, fc + ahead]) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) { this.jobs.push({ kind: 'd', i, it: this.buildDetailGen(i) }); break; }
-    for (const z of this.townZones) { const i = z.st.index, dist = Math.abs(focusS - z.st.s) - z.halfS; if (dist < this.drawAhead && !this.towns.has(i) && !this.jobs.some((j) => j.kind === 't' && j.i === i)) this.jobs.push({ kind: 't', i, it: this.buildTownGen(i) }); else if (dist > this.drawAhead + 700 && this.towns.has(i)) this.disposeTown(i); }
+    for (const p of this.townParts) { // nearest first; what lies behind goes sooner than what lies ahead
+      const ahead = p.s0 - focusS, behind = focusS - p.s1, keep = p.core ? this.drawAhead : this.drawBehind + 120, has = this.towns.has(p.id);
+      if (!has && ahead < this.drawAhead + (p.core ? 0 : 60) && behind < keep && !this.jobs.some((j) => j.kind === 't' && j.i === p.id)) { const near = Math.max(ahead, behind), job = { kind: 't', i: p.id, near, it: this.buildTownGen(p.id) }, k = this.jobs.findIndex((j, q) => q > 0 && j.kind === 't' && j.near > near); if (k > 0) this.jobs.splice(k, 0, job); else this.jobs.push(job); }
+      else if (has && (ahead > this.drawAhead + 700 || behind > keep + (p.core ? 700 : 450))) this.disposeTown(p.id); }
     const t0 = performance.now(), budget = this.lite ? 3.2 : 4.8;
     while (this.jobs.length && performance.now() - t0 < budget) { const j = this.jobs[0]; if (j.it.next().done) this.jobs.shift(); }
     for (const i of [...this.chunks.keys()]) if (i < a - 1 || i > b + 1) this.disposeChunk(i);
@@ -451,7 +463,7 @@ class Riders { // stable slots in a few instanced crowds of seated people
 class Traffic {
   constructor(world) {
     this.w = world; this.group = new THREE.Group(); world.scene.add(this.group); this.r = rng(11);
-    this.fleet = new Fleet(this.group, { max: 14, region: world.region, shadows: world.gfx.shadows !== 'off' }); this.cap = world.gfx.veg < 0.5 ? 22 : 36;
+    this.fleet = new Fleet(this.group, { max: 14, region: world.region, shadows: world.gfx.shadows !== 'off' }); this.cap = world.gfx.veg < 0.5 ? 24 : 46;
     this.riders = new Riders(this.group, world.region);
     this.cars = []; this.t = 0; this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.v = new V3(); this.one = new V3(1, 1, 1);
   }
@@ -476,7 +488,10 @@ class Traffic {
   lanes(focusS) {
     const W = this.w, out = [];
     for (const [a, b, d] of W.route.roads) if (b > focusS - 600 && a < focusS + 1000) out.push({ kind: 'road', id: 'r' + a, a, b, d, mix: MIX.road, max: 12 });
-    for (const [i, t] of W.towns) for (const rd of t.userData.roads || []) if (rd[1] > focusS - 600 && rd[0] < focusS + 1000) out.push({ kind: 'town', id: 't' + i + ':' + rd[2], a: rd[0], b: rd[1], d: rd[2], mix: MIX.town, max: rd[3] > 8 ? Math.round(5*(t.userData.activity||1)) : 3, town: t, junctions: t.userData.junctions || [] });
+    // the two town roads beside the line run the whole length of a city; side streets belong to the piece they are in
+    W.townZones.forEach((z, i) => { if (z.s1 < focusS - 600 || z.s0 > focusS + 1000) return; const hub = W.hubs[i], R0 = cityR0(z.st); for (const d of [-46, R0]) { if (d > z.maxD || !W.dryAt(focusS, d, z)) continue; out.push({ kind: 'town', id: 'c' + i + ':' + d, a: z.s0 + 6, b: z.s1 - 6, d, mix: MIX.town, max: Math.round((z.k > 0.8 ? 8 : 5) * (hub.userData.activity || 1)), town: hub, junctions: hub.userData.junctions || [] }); }
+      for (const f of z.flyovers) if (Math.abs(f - focusS) < 900) out.push({ kind: 'fo', id: 'f' + Math.round(f), f, zone: z, a: -1e9, b: 1e9, d: 0, mix: MIX.road, max: z.k > 0.8 ? 6 : 4 }); });
+    for (const [i, t] of W.towns) for (const rd of t.userData.roads || []) if (rd[1] > focusS - 600 && rd[0] < focusS + 1000 && rd[2] !== -46 && !W.townZones.some((z) => rd[2] === cityR0(z.st) && rd[0] < z.s1 && rd[1] > z.s0)) out.push({ kind: 'town', id: 't' + i + ':' + rd[2], a: rd[0], b: rd[1], d: rd[2], mix: MIX.town, max: 3, town: t, junctions: t.userData.junctions || [] });
     return out;
   }
   update(dt, focusS, camera) {
@@ -485,6 +500,7 @@ class Traffic {
     if (r() < dt * 3) for (const L of this.lanes(focusS)) {
       const n = this.cars.filter((c) => c.id === L.id).length; if (n >= L.max || this.cars.length >= this.cap) continue;
       const dir = r() < 0.5 ? 1 : -1, edge = focusS - dir * (500 + r() * 300);
+      if (L.kind === 'fo') { const side = dir, pos = side * (flyoverFoot(L.zone, side) + 60); if (!this.cars.some((c) => c.id === L.id && c.side === side && Math.abs(c.pos - pos) < 25)) { const c = this.spawnOn(L, 0, 1, L.mix); Object.assign(c, { side, pos, end: flyoverFoot(L.zone, -side) + 80, two: c.two }); } continue; }
       if (L.b - L.a < 80) continue;
       let s = clamp(edge, L.a + 25, L.b - 25); if (n < L.max * 0.4 && r() < 0.5) s = clamp(focusS + (r() - 0.3) * 600, L.a + 25, L.b - 25);
       if (this.cars.some((c) => c.id === L.id && c.dir === dir && Math.abs(c.s - s) < 30)) continue;
@@ -500,17 +516,17 @@ class Traffic {
     }
     // car following (IDM) per lane and direction
     const groups = this._groups || (this._groups = new Map()); for (const l of groups.values()) l.length = 0;
-    for (const c of this.cars) { if(c.turn)continue; const k = c.gk || (c.gk = c.kind === 'lc' ? c.id + ':' + c.side : c.id + ':' + c.dir); let l = groups.get(k); if (!l) groups.set(k, (l = [])); l.push(c); }
+    for (const c of this.cars) { if(c.turn)continue; const k = c.gk || (c.gk = c.kind === 'lc' || c.kind === 'fo' ? c.id + ':' + c.side : c.id + ':' + c.dir + (c.el ? 'e' : '')); let l = groups.get(k); if (!l) groups.set(k, (l = [])); l.push(c); }
     for (const list of groups.values()) {
-      if (!list.length) continue; const lc = list[0].kind === 'lc', fw = (c) => (lc ? -c.side * c.pos : c.dir * c.s);
+      if (!list.length) continue; const lc = list[0].kind === 'lc' || list[0].kind === 'fo', fw = (c) => (lc ? -c.side * c.pos : c.dir * c.s);
       list.sort((a, b) => fw(b) - fw(a)); // leader first
       for (let i = 0; i < list.length; i++) {
         const c = list[i]; let gap = 1e9, vl = c.v0;
         for (let j = i - 1; j >= 0; j--) { const o = list[j]; if (c.two && !o.two && o.v < c.v0 * 0.8 && fw(o) - fw(c) < 25) { c.latT = 1; continue; } gap = fw(o) - fw(c) - (o.len + c.len) / 2; vl = o.v; break; }
         if (gap > 30 || !c.two) c.latT = 0;
         // red signal at a town junction / closed gates at a level crossing act as a stopped leader
-        if (c.kind === 'town' && c.junctions.length) { const red = this.signalRed(c.town); if (red) for (const sj of c.junctions) { const ahead = (sj - c.s) * c.dir; if (ahead > 4 && ahead < 45) { const g2 = ahead - 7 - c.len / 2; if (g2 < gap) { gap = g2; vl = 0; } } } }
-        if (lc && c.api.down) { const ahead = -c.side * c.pos - (-c.side * c.side * 11); const stopGap = c.side * c.pos - 11 - c.len / 2; if (c.side * c.pos > 9 && stopGap < gap) { gap = stopGap; vl = 0; } }
+        if (c.kind === 'town' && !c.el && c.junctions.length) { const red = this.signalRed(c.town); if (red) for (const sj of c.junctions) { const ahead = (sj - c.s) * c.dir; if (ahead > 4 && ahead < 45) { const g2 = ahead - 7 - c.len / 2; if (g2 < gap) { gap = g2; vl = 0; } } } }
+        if (lc && c.api && c.api.down) { const ahead = -c.side * c.pos - (-c.side * c.side * 11); const stopGap = c.side * c.pos - 11 - c.len / 2; if (c.side * c.pos > 9 && stopGap < gap) { gap = stopGap; vl = 0; } }
         const a = c.two ? 2.2 : c.type === 'bus' || c.type === 'truck' ? 1.0 : 1.6, b = 2.6, s0 = c.two ? 1.2 : 2.2, T = c.two ? 0.9 : 1.4;
         const sS = s0 + Math.max(0, c.v * T + (c.v * (c.v - vl)) / (2 * Math.sqrt(a * b)));
         const nearStation=c.kind==='town'&&Math.abs(c.s-c.town.userData.centerS)<115;
@@ -548,8 +564,12 @@ class Traffic {
         if(t.travel>=t.length){
           const busy=this.cars.some(o=>o!==c && o.town===c.town && o.d===t.other && o.dir===-c.dir && Math.abs(o.s-s)<12);
           if(busy){t.travel=t.length;c.v=0}
-          else {c.d=t.other;c.dir*=-1;c.id=c.id.split(':')[0]+':'+c.d;c.gk=null;c.turn=null}
+          else {c.d=t.other;c.dir*=-1;c.id=c.id.split(':')[0]+':'+c.d;c.gk=null;c.turn=null;const rd=(c.town.userData.roads||[]).find((q)=>q[2]===c.d);if(rd){c.a=rd[0];c.b=rd[1]}}
         }
+      } else if (c.kind === 'fo') { // over the railway on a flyover
+        c.pos -= c.side * step; if (Math.sign(c.pos) === -c.side && Math.abs(c.pos) > c.end) { this.despawn(c); continue; }
+        const h = P.at(c.f, {}).h, p = P.world(c.f, c.pos, 0), lane = c.side * (c.two ? 2.4 : 1.85); x = p.x + Math.cos(h) * lane; z = p.z + Math.sin(h) * lane; y = flyoverPose(W, c.zone, c.f, c.pos) + 0.03; yaw = -h + (c.side > 0 ? PI / 2 : -PI / 2);
+        c.grade = Math.atan2(flyoverPose(W, c.zone, c.f, c.pos - c.side * 2) - flyoverPose(W, c.zone, c.f, c.pos + c.side * 2), 4);
       } else if (c.kind === 'lc') {
         c.pos -= c.side * step; if (Math.sign(c.pos) === -c.side && Math.abs(c.pos) > 460) { this.despawn(c); continue; }
         const L = c.api.lc, cr = crossRoadY(P, W.ground, L.s, c.pos), sr = cr.sr;
@@ -558,16 +578,19 @@ class Traffic {
       } else {
         c.s += c.dir * step;
         if (c.s < c.a + 8 || c.s > c.b - 8 || Math.abs(c.s - focusS) > 1100) { this.despawn(c); continue; }
-        const baseD = c.kind === 'road' ? roadDAt(c.a, c.b, c.d, c.s) : c.d;
+        const el = c.kind === 'town' && c.d === -46 && c.town.userData.zone && c.town.userData.zone.elevated; // some take the raised road
+        if (el) { const inn = c.s > el[0] && c.s < el[1], at = c.dir > 0 ? c.s - el[0] : el[1] - c.s; if (inn && !c.el && at < 12 && c.elAsk !== el[0]) { c.elAsk = el[0]; if (r() < 0.5) { c.el = true; c.gk = null; } } else if (!inn && c.el) { c.el = false; c.gk = null; } if (!inn) c.elAsk = null; }
+        const up = c.el ? raisedPose(W, c.town.userData.zone, c.s) : null; c.grade = up ? Math.atan2(raisedPose(W, c.town.userData.zone, clamp(c.s + c.dir * 2, el[0], el[1]))[1] - raisedPose(W, c.town.userData.zone, clamp(c.s - c.dir * 2, el[0], el[1]))[1], 4) : 0;
+        const baseD = up ? up[0] : c.kind === 'road' ? roadDAt(c.a, c.b, c.d, c.s) : c.d;
         const d = baseD - c.dir * ((c.two && !c.intent ? 2.3 : 1.75) - c.lat * 1.3), p = P.world(c.s, d, 0);
-        const surfY = c.kind === 'town'
+        const surfY = up ? up[1] + 0.04 : c.kind === 'town'
           ? Math.max(W.ground.roadY(c.s, baseD), W.ground.height(c.s - 2, baseD - 3.5), W.ground.height(c.s + 2, baseD + 3.5), W.ground.height(c.s - 2, baseD + 3.5), W.ground.height(c.s + 2, baseD - 3.5)) + 0.27
           : (W.ground.deckAt && W.ground.deckAt(c.s, c.d) && Math.abs(baseD - c.d) <= 4 ? W.ground.roadY(c.s, c.d) : Math.max(W.ground.height(c.s, d - 2.5), W.ground.height(c.s, d + 2.5), W.ground.height(c.s, d))) + 0.13;
         x = p.x; z = p.z; y = surfY; yaw = -p.h + (c.dir < 0 ? PI : 0);
       }
       // suspension: dive under braking, squat when pulling away, a little road shake
       const pitch = clamp(-c.acc * 0.006, -0.03, 0.03), shake = Math.sin(this.t * 9 + c.seed) * 0.006 * Math.min(1, c.v / 10);
-      this.q.setFromEuler(this.e.set(shake * 0.6, yaw, pitch + (c.two ? -c.lat * 0.1 : 0), 'YXZ'));
+      this.q.setFromEuler(this.e.set(shake * 0.6, yaw, pitch + (c.grade || 0) + (c.two ? -c.lat * 0.1 : 0), 'YXZ'));
       this.m4.compose(this.v.set(x, y + shake, z), this.q, this.one);
       const near = (x - cp.x) ** 2 + (z - cp.z) ** 2 < (W.lite ? 3600 : 14400); // full model + spinning wheels within 60 m on phones, 120 m otherwise
       this.fleet.add(c.type, this.m4, c.paint, [c.brake, c.indT > 0 ? 1 : 0, 0, c.seed], c.spin, near);

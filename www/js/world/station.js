@@ -1,7 +1,8 @@
 // Station construction kit: swept platforms, canopies, regional station buildings, foot overbridge,
 // yellow name boards (Hindi / regional / English), benches, lamps, tea stall, passengers and staff.
 import { THREE, V3, PI, Batch, box, boxUV, cyl, canvasTex, rng, FONT, lerp, clamp } from '../lib/util.js';
-import { sweep } from './track.js';
+import { sweep, SPAN } from './track.js';
+import { footbridge, bridgeAt, bridgeGap } from './footbridge.js';
 import { PREFAB, VC, wallTexture } from './props.js';
 import { crowd, dressPerson, MODE, personKind, bodyFor } from './life.js';
 import { setMode } from './creatures.js';
@@ -89,7 +90,10 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   const span = Math.min(cL-12, 64 + 10*(plan.seed%6));
   const shed = big >= 1 ? [st.s - span, st.s + span] : null;
   const rlOf = (p) => Math.min(cL, p === specs[0] ? cL : cL * (0.75 + 0.25 * big));
-  const covered = (s, p) => (shed && s > shed[0] && s < shed[1]) || Math.abs(s - st.s) < rlOf(p) - 1;
+  // foot overbridges: between two masts, clear of the arched shed; the platform roofs stop short of their stairs
+  const bridgeS = halt ? [] : [st.platLen * 0.22, ...(big >= 0.7 ? [-st.platLen * 0.25] : [])].map((ds) => { let s = bridgeAt(st.s + ds); while (shed && s > shed[0] - 21 && s < shed[1] + 21) s += Math.sign(ds) * SPAN; return s; }).filter((s) => s > st.s0 + 22 && s < st.s1 - 22), gapH = bridgeGap(stIdent, PLAT_H);
+  const underBridge = (s, m = 0) => bridgeS.some((q) => Math.abs(s - q) < gapH + m);
+  const covered = (s, p) => !underBridge(s) && ((shed && s > shed[0] && s < shed[1]) || Math.abs(s - st.s) < rlOf(p) - 1);
   const lines = [[st.hi, FONT.dev]];
   if (st.reg && st.reg !== st.hi) lines.push([st.reg, st.script === 'gur' ? FONT.gur : FONT.dev]);
   lines.push([st.name.toUpperCase(), FONT.bar]);
@@ -99,6 +103,7 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
     const roof = plan.canopy==='vault' ? Array.from({length:9},(_,i)=>[a+(z-a)*i/8,4.72+1.28*Math.sin(PI*i/8)]) :
       plan.canopy==='wing' ? [[a,5.62],[c-.28,4.91],[c+.28,4.91],[z,5.62]] : [[a,4.76],[c,6.15],[z,4.76]];
     const runs = shed ? [[st.s - rl, shed[0]], [shed[1], st.s + rl]].filter(([a, c]) => c - a > 4) : [[st.s - rl, st.s + rl]];
+    for (const q of bridgeS) for (let i = runs.length - 1; i >= 0; i--) { const [ra, rb] = runs[i], a0 = q - gapH, a1 = q + gapH; if (a1 < ra || a0 > rb) continue; runs.splice(i, 1, ...[[ra, a0], [a1, rb]].filter(([u, v]) => v - u > 5)); }
     for (const [ra, rb] of runs) { const rm = new THREE.Mesh(sweep(path, ra, rb, roof, { step: 4 }), canopyMat); rm.castShadow = true; rm.receiveShadow=true; g.add(rm);
       for (const [edge,h] of [roof[0],roof.at(-1)]) {
         const fascia = new THREE.Mesh(sweep(path,ra,rb,[[edge,h],[edge,h-.26]],{step:6}),trim);
@@ -106,7 +111,7 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
       }
     }
     for (let s = st.s - rl + 4; s < st.s + rl; s += 8) {
-      if (shed && s > shed[0] - 2 && s < shed[1] + 2) continue;
+      if ((shed && s > shed[0] - 2 && s < shed[1] + 2) || underBridge(s, -0.5)) continue;
       const f = frameAt(path, s, c, PLAT_H); const b = new Batch();
       b.add(cyl(0.12, 4.2, 10), S.steel, 0, 2.1, 0); b.add(box(0.2, 0.25, w - 0.8), S.steel, 0, 4.1, 0);
       for(const dir of [-1,1]) {
@@ -120,6 +125,7 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
     yield;
     for (let s = st.s0 + 6; s < st.s1; s += 15) {
       if ((Math.round((s - st.s0) / 15) & 7) === 7) yield;
+      if (underBridge(s, -1)) continue; // the bridge has its own lights
       const ld = p.lo && p.hi ? c + (((s - st.s0) / 15 | 0) % 2 ? 1.4 : -1.4) : p.lo ? p.b - 1.2 : p.a + 1.2;
       const f = frameAt(path, s, ld, PLAT_H); const b = new Batch();
       b.add(cyl(0.06, 4.0, 8), S.steel, 0, 2.0, 0); b.add(box(0.8, 0.08, 0.12), S.steel, 0, 4.0, -sd * 0.35);
@@ -164,23 +170,26 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
     g.add(f);
   }
   yield; g.add(stationBuilding(path, st, region, big, r)); yield;
-  const fob = !halt ? footOverBridge(path, st.s + st.platLen * 0.22, specs.map((p) => (p.b < 0 ? -6.2 : mid(p))), stIdent) : null;
-  if (fob) { g.add(fob); fob.updateMatrixWorld(true); }
-  yield;
-  // a second foot overbridge at the other end of the long platforms (medium and major stations)
-  const fobs = fob ? [st.s + st.platLen * 0.22] : [];
-  if (!halt && big >= 0.7) { const f2 = footOverBridge(path, st.s - st.platLen * 0.25, specs.map((p) => (p.b < 0 ? -6.2 : mid(p))), stIdent); if (f2) { g.add(f2); fobs.push(st.s - st.platLen * 0.25); } }
+  { let lo = 0, hi = 0; g.children.at(-1).updateMatrixWorld(true); const hd = path.at(st.s, {}), v = new V3(); g.children.at(-1).traverse((o) => { if (!o.isMesh) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const q = o.geometry.boundingBox; for (const x of [q.min.x, q.max.x]) for (const z of [q.min.z, q.max.z]) { v.set(x, 0, z).applyMatrix4(o.matrixWorld); const u = (v.x - hd.x) * Math.cos(hd.h) + (v.z - hd.z) * Math.sin(hd.h); lo = Math.min(lo, u); hi = Math.max(hi, u); } }); g.userData.building = [st.s + lo, st.s + hi]; }
+  const fobs = [], bridges = [], R0 = Math.max(30, (st.rightMax || 9.5) + 22);
+  for (const s of bridgeS) { // the street stairs keep clear of the station building; the outer ones land beyond the last line
+    const zOf = (p) => (p.b < 0 ? -6.2 : mid(p)), c = (zOf(specs[0]) + zOf(specs.at(-1))) / 2, f = frameAt(path, s, c, 0), free = s - gapH - 6 > g.userData.building[1] || s + 6 < g.userData.building[0], right = Math.max(specs.at(-1).b, st.rightMax || 0) + 4.2;
+    footbridge(f, S, { plats: specs.map((p) => ({ z: zOf(p) - c, label: label(p).replaceAll(' · ', ' & '), wide: big >= 1 })), ends: { left: free && region !== 'himalaya' ? -15.5 - c : null, right: big >= 0.7 && region !== 'himalaya' ? right - c : null, road: { left: 46 - 15.5 - 5.6, right: R0 - right - 5.6 } }, ident: stIdent, plat: PLAT_H, escalators: big >= 1 ? 2 : 0 });
+    g.add(f); f.updateMatrixWorld(true); fobs.push(s); bridges.push(f); yield;
+  }
+  const fob = bridges[0] || null;
   yield; if (shed) { g.add(trainShed(path, st, specs, shed[0], shed[1],plan.canopy)); yield; }
   g.add(addSubwaysAndEscalators(path, st, specs, S)); yield;
   const kit = platformKit(path, st, specs, big, region, seed, covered, fobs); g.add(kit); yield;
   // passengers and staff
   const people = [];
   const nP = Math.round((10 + 34 * big)*plan.busy), lists = {};
+  const clearD = (pl, a, b) => { const c = pl.b < 0 ? -6.2 : mid(pl); for (let k = 0; k < 6; k++) { const d = a + r() * (b - a); if (Math.abs(d - c) > 1.75) return d; } return Math.abs(a - c) > 1.75 ? a : b; }; // beside the stairs, never through them
   // passengers keep behind the yellow line (3.6 m+ from the track centre); some stand in chatting groups, some walk with luggage
   for (const side of [-1, 1]) for (let i = 0; i < Math.round(nP * (side < 0 ? 1 : 0.6 + 0.4 * (specs.length - 1))); i++) {
     const kid = r() < 0.1, kind = kid ? (r() < 0.5 ? 'kid' : 'kidG') : personKind(r, region, 'platform'), grp = !kid && r() < 0.3;
     const pl = side < 0 ? specs[0] : specs[1 + Math.floor(r() * (specs.length - 1))], dA = pl.a + (pl.lo ? 2.1 : 0.8), dB = pl.b - (pl.hi ? 2.1 : 0.8);
-    const p = { s: st.s + (r() - 0.5) * st.platLen * 0.8, d: dA + r() * (dB - dA), plat: pl, v: !grp && r() < 0.28 ? (r() < 0.5 ? -1 : 1) * (0.9 + r() * 0.6) : 0, kind, kid, phase: r() * 10, side, boarding: false, gone: false, mode: -1, face: null };
+    const p = { s: st.s + (r() - 0.5) * st.platLen * 0.8, d: clearD(pl, dA, dB), plat: pl, v: !grp && r() < 0.28 ? (r() < 0.5 ? -1 : 1) * (0.9 + r() * 0.6) : 0, kind, kid, phase: r() * 10, side, boarding: false, gone: false, mode: -1, face: null };
     const add = (q) => { (lists[q.kind] ||= []); q.idx = lists[q.kind].length; lists[q.kind].push({ x: 0, y: -999, z: 0, scale: q.kid ? 0.62 : 1, mode: MODE.idle, phase: q.phase, ...bodyFor(r, q.kind), ...dressPerson(r, region, q.kind) }); people.push(q); };
     add(p);
     // Reserve a few seats in the crowd buffer for passengers stepping off a stopped train.
@@ -195,7 +204,7 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   // people crossing the foot overbridge: up one flight, across the deck, down to the other platform
   const fobW = [];
   if (fob) {
-    const D = 7.6, za = fob.userData.stairs[0], zb = fob.userData.stairs[1 + Math.floor(r() * (fob.userData.stairs.length - 1))], pts = [[9.9, PLAT_H, za], [0.9, D, za], [0, D, za + 1], [0, D, zb - 1], [0.9, D, zb], [9.9, PLAT_H, zb]].map(([x, y, z]) => new V3(x, y + 0.02, z).applyMatrix4(fob.matrixWorld));
+    const pts = fob.userData.walk(0, 1 + Math.floor(r() * (specs.length - 1))).map(([x, y, z]) => new V3(x, y + 0.02, z).applyMatrix4(fob.matrixWorld));
     const segL = pts.slice(1).map((q, i) => q.distanceTo(pts[i])), tot = segL.reduce((a, b) => a + b, 0), fl = {};
     for (let i = 0; i < 2 + Math.round(4 * big); i++) { const kind = personKind(r, region, 'platform'); (fl[kind] ||= []).push({ x: 0, y: -999, z: 0, mode: MODE.walk, phase: r() * 10, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); fobW.push({ kind, idx: fl[kind].length - 1, u: r() * tot, dir: r() < 0.5 ? 1 : -1, v: 0.9 + r() * 0.4, wait: 0 }); }
     const fm = {}; for (const k in fl) { const im = crowd(k, fl[k]); im.frustumCulled = false; g.add(im); fm[k] = im; }
@@ -323,30 +332,5 @@ function stationBuilding(path, st, region, big, r) {
   b.add(box(L * 0.6, 1.0, 0.1), S.plain, 0, 1.4 + H - 1.4, 0.32, 0, 0, 0, 1, 1, 1, C('#f5c518'));
   b.build(f);
   const sign = textBoard(st.name.toUpperCase(), L * 0.58, 0.9, '#f5c518', '#111'); sign.position.set(0, 1.4 + H - 1.4, 0.38); f.add(sign);
-  return f;
-}
-function footOverBridge(path, s, stairs, identity = null) {
-  const S = stationMaterials(), lo = Math.min(...stairs), hi = Math.max(...stairs), c = (lo + hi) / 2, f = frameAt(path, s, c, 0);
-  const b = new Batch(), deckY = 7.6, half = (hi - lo) / 2 + 4.8, n = Math.round(half);
-  const isWide = identity && (identity.fobStyle === 'suburban_wide' || identity.fobStyle === 'modern_enclosed');
-  const deckW = isWide ? 4.4 : 3.2, xRail = deckW / 2;
-  const roofCol = identity && identity.id !== 'generic' ? C(identity.shelterColor) : null;
-  const trussCol = identity && identity.id !== 'generic' ? C(identity.fobColor) : null;
-  b.add(box(deckW, 0.35, half * 2), S.steel, 0, deckY, 0, 0, 0, 0, 1, 1, 1, trussCol);
-  for (const x of [-xRail, xRail]) {
-    for (let i = 0; i <= n; i++) b.add(box(0.08, 1.4, 0.08), S.steel, x, deckY + 0.85, -half + i * (2 * half / n), 0, 0, 0, 1, 1, 1, trussCol);
-    b.rod(new V3(x, deckY + 1.55, -half), new V3(x, deckY + 1.55, half), 0.05, S.steel);
-    if (identity && identity.fobStyle === 'modern_enclosed') b.add(box(0.06, 1.15, half * 2), S.glass, x, deckY + 2.15, 0);
-  }
-  b.add(box(deckW + 0.5, 0.14, half * 2 + 0.4), roofCol ? S.plain : S.roofTop, 0, deckY + 2.8, 0, 0, 0, 0, 1, 1, 1, roofCol);
-  for (const z of [-half, half]) for (const x of [-xRail, xRail]) b.add(box(0.12, 2.8, 0.12), S.steel, x, deckY + 1.4, z, 0, 0, 0, 1, 1, 1, trussCol);
-  // a stair tower down to every platform
-  for (const d of stairs) {
-    const z = d - c;
-    b.add(box(1.0, deckY - PLAT_H, 1.0), S.steel, 0, PLAT_H + (deckY - PLAT_H) / 2, z);
-    const len = Math.hypot(9, deckY - PLAT_H), ang = Math.atan2(deckY - PLAT_H, 9);
-    for (const dir of [-1, 1]) b.add(box(len, 0.2, 1.8), S.steel, dir * 5.4, PLAT_H + (deckY - PLAT_H) / 2, z, 0, 0, -dir * ang);
-  }
-  b.build(f); f.userData.stairs = stairs.map((d) => d - c);
   return f;
 }

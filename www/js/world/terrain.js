@@ -70,10 +70,9 @@ export function coastalInfoAt(route, region, s, stations = null) {
     const stS = st.s ?? st.stop;
     if (stS == null) continue;
     const big = st.size === 'major' ? 1 : st.size === 'medium' ? 0.6 : 0.25;
-    const halfS = 240 + 480 * big;
-    const ds = Math.abs(s - stS);
-    if (ds < halfS + 260) {
-      const stPush = (st.size === 'major' ? 350 : st.size === 'medium' ? 255 : 195) * (1 - smooth(halfS, halfS + 260, ds));
+    const z = st.zone, ds = z ? Math.max(0, z.s0 - s, s - z.s1) : Math.max(0, Math.abs(s - stS) - 240 - 480 * big); // the sea keeps clear of the whole city
+    if (ds < 260) {
+      const stPush = (st.size === 'major' ? 350 : st.size === 'medium' ? 255 : 195) * (1 - smooth(0, 260, ds));
       bayD = Math.max(bayD, stPush);
     }
   }
@@ -107,7 +106,8 @@ export class Ground {
     this.flat = layout.stations.map((st) => [st.s0 - 120, st.s1 + 120]);
     this.rivers = []; this.falls = []; this.canals = [];
     this.bridges = route.bridges || [];
-    this.benches = layout.stations.map(st => hillBench(route,st)).filter(Boolean);
+    this.hilly = layout.stations.some((st) => hillBench(route, st)); // level ground under every city, a narrow shelf under the hill towns
+    this.benches = layout.stations.map((st) => { const z = st.zone; if (z) return { s0: z.s0, s1: z.s1, width: z.maxD, city: !z.slope }; const b = hillBench(route, st); return b && { s0: b.s - b.half, s1: b.s + b.half, width: b.width }; }).filter(Boolean);
     this.roads = route.roads || [];
     this.crossings = route.crossings || [];
     this.tunnels = route.tunnels || []; this.bore = section(!!route.double);
@@ -214,7 +214,7 @@ export class Ground {
     for (const r of this.roads) if (s > r[0] - 20 && s < r[1] + 20) {
       const tA = smooth(r[0] + 220, r[0], s), tB = smooth(r[1] - 220, r[1], s);
       const rd = r[2] + Math.sign(r[2] || 1) * (tA * tA + tB * tB) * 440;
-      const hill = this.benches.length>0;
+      const hill = this.hilly;
       const edge = hill ? 12+Math.max(0,Math.abs(rd)-110)*.14 : 6;
       const k = 1 - smooth(edge, edge+(hill ? 50 : 24), Math.abs(d-rd));
       const ryTarget = lerp(p.y - 0.3, nat, smooth(240, 520, Math.abs(rd)));
@@ -226,14 +226,14 @@ export class Ground {
       if (Math.abs(s - sRoad) < 58) {
         const k = (1 - smooth(10, 52, Math.abs(s - sRoad))) * (1 - smooth(540, 620, Math.abs(d)));
         const crossY = lerp(p.y - 0.3, nat, smooth(25, 220, Math.abs(d)));
-        nat = this.benches.length ? lerp(nat,p.y-.3+.068*Math.max(0,Math.abs(d)-110),k) : lerp(nat, crossY, k * 0.92);
+        nat = this.hilly ? lerp(nat,p.y-.3+.068*Math.max(0,Math.abs(d)-110),k) : lerp(nat, crossY, k * 0.92);
       }
     }
     for (const bench of this.benches) {
-      const ds = Math.abs(s-bench.s)-bench.half;
+      const ds = Math.max(bench.s0 - s, s - bench.s1);
       if (ds>108 || Math.abs(d)>bench.width+85) continue;
       const blend = (1-smooth(12,108,ds)) * (1-smooth(bench.width,bench.width+85,Math.abs(d)));
-      const terrace = form + 1.55*smooth(54,86,Math.abs(d));
+      const terrace = form + (bench.city ? 1.2 * smooth(24, 240, Math.abs(d)) : 1.55*smooth(54,86,Math.abs(d))); // gentle enough for the ground mesh to follow, so streets never sink into it
       nat = lerp(nat,terrace,blend);
     }
     // tunnels: the hillside itself rises over the bore (clear of the crown) and runs on past each portal, where the

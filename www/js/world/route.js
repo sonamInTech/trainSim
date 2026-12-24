@@ -1,4 +1,5 @@
 import { synthesizeCorridorRoute } from '../game/RoutePlanner.js';
+import { planCities } from './cityPlan.js';
 // Route definitions and continuous track alignment. The alignment is integrated from
 // straights and constant-radius curves joined by linear curvature transitions (clothoid-like),
 // with a smoothed vertical profile. Sampled every metre; everything else queries by distance s.
@@ -214,6 +215,7 @@ export function buildLayout(route, path) {
     const rightMax = Math.max(outerEnd, gD !== null ? gD + 2.8 : 0);
     return { ...st, index: i, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
   });
+  planCities(route, stations, path.length); // extent of every city; crossings inside them turn into flyovers
   const signals = [];
   for (const st of stations) {
     if (st.index > 0) signals.push({ s: st.homeS, type: 'home', station: st.index, name: 'H' });

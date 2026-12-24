@@ -4,7 +4,7 @@ import { hillBench } from './terrain.js';
 // the shrines and icons, facades.js holds the one material they all share. Neighbourhoods are planned block by block
 // (a bazaar, a colony of villas, a cluster of towers, a slum pocket, railway quarters), then every plot is rolled alone.
 // Real OpenStreetMap footprints imported by the player use the same walls.
-import { THREE, V3, PI, rng, lerp, clamp, Batch, box } from '../lib/util.js';
+import { THREE, V3, PI, rng, lerp, clamp, noise2, Batch, box } from '../lib/util.js';
 import { crowd, dressPerson, MODE, personKind, bodyFor } from './life.js';
 import { parked as parkedFleet, paintFor } from './vehicles.js';
 import { STATION_GEO, enu } from '../data/geo.js';
@@ -22,17 +22,25 @@ import { signLayer, prepareFacades } from './facades.js';
 const C = (h) => new THREE.Color(h);
 const FLOOR = 3.2;
 const URBAN = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95 });
-function urbanGround(F, st, halfS, maxD, region, minD = 24, tone = '#8f8676') {
-  const N = 70, M2 = 50, pos = [], col = [], idx = [], base = C(tone);
-  for (let i = 0; i <= N; i++) for (let j = 0; j <= M2; j++) { const s = st.s + (i / N - 0.5) * 2 * (halfS + 40), d = (j / M2 - 0.5) * 2 * (maxD + 40), [x, z] = F.xz(s, d), ad = Math.abs(d);
-    const edge = Math.min(1, (halfS + 40 - Math.abs(s - st.s)) / 60, (maxD + 40 - ad) / 50), a = clamp(edge, 0, 1) * clamp((ad - minD) / 8, 0, 1) * 0.95, k = region === 'himalaya' ? 0.92 + 0.25 * Math.random() : 0.85 + 0.3 * Math.random();
+// bare town earth laid over the fields on one side of the line, from the railway wall outwards; soft at the open edges
+export function groundPatch(F, s0, s1, side, d0, d1, tone, open0, open1, green = 0.4) {
+  const N = Math.max(2, Math.round((s1 - s0) / 14)), M2 = Math.max(4, Math.round((d1 - d0) / 13)), pos = [], col = [], idx = [], base = C(tone);
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= M2; j++) { const s = lerp(s0, s1, i / N), d = side * lerp(d0, d1, j / M2), [x, z] = F.xz(s, d), k = 0.85 + 0.3 * Math.abs(Math.sin(s * 12.9 + d * 78.2) * 43.7 % 1), a = clamp((Math.abs(d) - d0) / 9, 0, 1) * clamp((d1 - Math.abs(d)) / 45, 0, 1) * (1 - clamp(noise2(s / 23, d / 17) + 0.1, 0, 1) * green) * (open0 ? clamp((s - s0) / 60, 0, 1) : 1) * (open1 ? clamp((s1 - s) / 60, 0, 1) : 1) * 0.95; pos.push(x, F.y(s, d) + 0.05, z); col.push(base.r * k, base.g * k, base.b * k, a); }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M2; j++) { const a = i * (M2 + 1) + j, b = a + M2 + 1; if (side > 0) idx.push(a, a + 1, b, b, a + 1, b + 1); else idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const yg = new THREE.BufferGeometry(); yg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); yg.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); yg.setIndex(idx); yg.computeVertexNormals();
+  const ym = new THREE.Mesh(yg, URBAN); ym.receiveShadow = true; ym.renderOrder = -2; return ym;
+}
+function urbanGround(F, st, halfS, maxD, region, minD = 24, tone = '#8f8676', sA = st.s - halfS, sB = st.s + halfS) {
+  const zn = st.zone, m0 = zn && zn.s0 < sA - 1 ? 0 : 40, m1 = zn && zn.s1 > sB + 1 ? 0 : 40, a0 = sA - m0, a1 = sB + m1, N = 70, M2 = 50, pos = [], col = [], idx = [], base = C(tone); // runs straight on into the suburbs
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= M2; j++) { const s = lerp(a0, a1, i / N), d = (j / M2 - 0.5) * 2 * (maxD + 40), [x, z] = F.xz(s, d), ad = Math.abs(d);
+    const edge = Math.min(1, m0 ? (s - a0) / 60 : 1, m1 ? (a1 - s) / 60 : 1, (maxD + 40 - ad) / 50), a = clamp(edge, 0, 1) * clamp((ad - minD) / 8, 0, 1) * 0.95, k = region === 'himalaya' ? 0.92 + 0.25 * Math.random() : 0.85 + 0.3 * Math.random();
     pos.push(x, F.y(s, d) + 0.05, z); col.push(base.r * k, base.g * k, base.b * k, a); }
   for (let i = 0; i < N; i++) for (let j = 0; j < M2; j++) { const a = i * (M2 + 1) + j, b = a + M2 + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const yg = new THREE.BufferGeometry(); yg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); yg.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); yg.setIndex(idx); yg.computeVertexNormals();
   const ym = new THREE.Mesh(yg, URBAN); ym.receiveShadow = true; ym.renderOrder = -2; return ym;
 }
 /* ---------------- shared helpers in track space ---------------- */
-function frame(path, ground) {
+export function frame(path, ground) {
   const p = {};
   return {
     xz: (s, d) => { path.at(s, p); return [p.x - Math.sin(p.h) * d, p.z + Math.cos(p.h) * d]; },
@@ -45,7 +53,7 @@ function townRoadY(F, s, d, w = 8) {
   return Math.max(F.y(s, d), F.y(s - 2, d - w * 0.45), F.y(s + 2, d + w * 0.45), F.y(s - 2, d + w * 0.45), F.y(s + 2, d - w * 0.45)) + 0.24;
 }
 // a road ribbon draped on the ground along a polyline of [s,d] points, with banked curb skirts so hillside triangles never poke through
-function ribbon(F, pts, w, mat, group) {
+export function ribbon(F, pts, w, mat, group, lift = 0) {
   const fine = [];
   for (let i = 0; i < pts.length; i++) {
     if (i > 0) {
@@ -59,7 +67,7 @@ function ribbon(F, pts, w, mat, group) {
     const [s, d] = fine[i], [s2, d2] = fine[Math.min(i + 1, fine.length - 1)], [s1, d1] = fine[Math.max(i - 1, 0)];
     const a = F.xz(s, d), b = F.xz(s2, d2), c = F.xz(s1, d1); let tx = b[0] - c[0], tz = b[1] - c[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
     if (i > 0) { const q = F.xz(...fine[i - 1]); acc += Math.hypot(a[0] - q[0], a[1] - q[1]); }
-    const ry = townRoadY(F, s, d, w), yb = ry - 1.5;
+    const ry = townRoadY(F, s, d, w) + lift, yb = ry - 1.5;
     for (const [e, yy, u] of [[-w / 2 - 1.0, yb, 0], [-w / 2, ry, 0], [w / 2, ry, 1], [w / 2 + 1.0, yb, 1]]) {
       pos.push(a[0] - tz * e, yy, a[1] + tx * e); uv.push(u, acc / 8);
     }
@@ -88,10 +96,9 @@ export function* buildTown(world, st, roadMat) {
   const S = cityLook(st, region), ext = townExtent(st), signs = [signLayer('eng'), signLayer('dev'), signLayer(S.script), signLayer(S.script)];
   const identity = getStationIdentity(st);
   const size = ext.k;
-  const tk = { mobile: 0.55, low: 0.75 }[world.gfx && world.gfx.preset] || 1; // phones / Low: a smaller town around each station
-  const shelf = hillBench(world.route, st), bench = shelf && !shelf.city ? shelf : null; // narrow terrace in the hills
-  const halfS = Math.min(shelf?.half ?? Infinity, ext.halfS * tk);
-  const maxD = bench ? bench.width : Math.max(ext.maxD * tk, (st.rightMax || 9.5) + 90);
+  const zn = st.zone, bench = zn.slope ? hillBench(world.route, st) : null; // narrow terrace in the hills
+  const halfS = Math.max(st.s - zn.c0, zn.c1 - st.s), sA = zn.c0, sB = zn.c1; // the suburbs beyond are built by suburb.js
+  const maxD = bench ? bench.width : zn.maxD;
   const R0 = Math.max(30, (st.rightMax || 9.5) + 22); // right-hand town street beyond the station's tracks and platforms
   const zones = []; g.userData.zones = zones;
   const ok = (s, d, rad = 6) => { if (s < 20 || s > P.length - 20) return false; if (coastalShoreDist(world.route, region, s, d, world.layout && world.layout.stations) > -52) return false; for (const br of world.route.bridges) if (Math.abs(s - br.s) < br.len / 2 + rad + 10) return false; for (const t of world.route.tunnels || []) if (s > t.s0 - 30 && s < t.s1 + 30) return false; return true; };
@@ -99,14 +106,14 @@ export function* buildTown(world, st, roadMat) {
   const parallel = [], cross = [];
   g.userData.turns=new Set(); g.userData.centerS=st.s; g.userData.activity=size*identity.plan.busy;
   for (const side of [-1, 1]) { const d0 = side < 0 ? 46 : R0; for (let d = d0; d < maxD - (bench ? 21 : 0); d += bench ? 46 : 58 + r() * 20) { if (coastalShoreDist(world.route, region, st.s, side * d, world.layout && world.layout.stations) > -62) break; parallel.push([side, d]); } }
-  for (let s = st.s - halfS; s <= st.s + halfS; s += 70 + r() * 40) cross.push(s);
+  for (let s = sA; s < sB - 45; s += 70 + r() * 40) cross.push(s); cross.push(sB);
   const sMinR = cross[0], sMaxR = cross[cross.length - 1];
   for (const side of [-1, 1]) {
     const d0 = side < 0 ? 46 : R0, dsSide = parallel.filter((p) => p[0] === side).map((p) => p[1]);
     const dEnd = dsSide.length ? dsSide[dsSide.length - 1] : d0 + 60;
     zones.push({ s0: sMinR, s1: sMaxR, d0: side < 0 ? -dEnd - 12 : d0 - 8, d1: side < 0 ? -d0 + 8 : dEnd + 12 });
   }
-  if (!bench) g.add(urbanGround(F, st, halfS, maxD, region, 24, S.ground));
+  if (!bench) g.add(urbanGround(F, st, halfS, maxD, region, 14, S.ground, sA, sB));
   yield;
   // Paved station forecourt parking apron between station facade (-27) and main station road (-46)
   {
@@ -334,7 +341,7 @@ export function* buildOSM(world, st, data, roadMat) {
   const toWorld = (lat, lon) => { const [e, n] = ll(lat, lon), x = e * cr - n * sr, nz = e * sr + n * cr; return [p0.x + x, p0.z - nz]; };
   // track-space (s,d) of a world point, by projecting onto the nearby line
   const sd = (x, z) => { let bs = st.s, bd = 1e9; for (let s = st.s - 1300; s <= st.s + 1300; s += 25) { if (s < 0 || s > P.length - 1) continue; const q = P.at(s, {}), dd = (x - q.x) ** 2 + (z - q.z) ** 2; if (dd < bd) { bd = dd; bs = s; } } for (let s = bs - 25; s <= bs + 25; s += 2.5) { if (s < 0 || s > P.length - 1) continue; const q = P.at(s, {}), dd = (x - q.x) ** 2 + (z - q.z) ** 2; if (dd < bd) { bd = dd; bs = s; } } const q = P.at(bs, {}); return [bs, -(x - q.x) * Math.sin(q.h) + (z - q.z) * Math.cos(q.h)]; };
-  const shelf = hillBench(world.route, st), bench = shelf && !shelf.city ? shelf : null;
+  const bench = st.zone.slope ? hillBench(world.route, st) : null;
   if (!bench) g.add(urbanGround(F, st, 900, 650, world.region, 26));
   const R = 1100, keep = (s, d) => Math.abs(s - st.s) < R && Math.abs(d) > (s > st.s0 - 30 && s < st.s1 + 30 ? 42 : 24) && !world.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 20);
   const est = { apartments: 18, residential: 9, house: 6.5, detached: 6.5, commercial: 12, retail: 8, office: 15, industrial: 9, warehouse: 9, school: 10, hospital: 16, temple: 11, church: 12, mosque: 12, train_station: 10, yes: 0 };

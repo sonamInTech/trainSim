@@ -15,7 +15,7 @@ export function crossing(br,d) {
 export function planRivers(world) {
   const result = [], R = world.route;
   const blocked = [
-    ...world.townZones.map(z=>[z.st.s-z.halfS-140,z.st.s+z.halfS+140]),
+    ...world.townZones.map(z=>[z.s0-140,z.s1+140]),
     ...R.crossings.map(s=>[s-90,s+90]),
     ...R.bridges.map(b=>[b.s-b.len*.7-105,b.s+b.len*.7+105]),
     ...R.tunnels.map(t=>[t.s0-125,t.s1+125]),
