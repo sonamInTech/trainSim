@@ -9,7 +9,7 @@ import { makeVehicle, collectDecals } from './vehicle.js';
 import { buildADCab } from './adCab.js';
 
 export const WAP7AD_LIVERIES = {
-  tkd: { name: 'Tughlakabad · 37873', number: '37873', base: '#f3f2ef', stripe: '#f5510b', low: '#8d8f83', roof: '#b3b8bf',
+  tkd: { name: 'Tughlakabad · 37873', number: '37873', base: '#f3f2ef', stripe: '#f5510b', low: '#9c9581', roof: '#b3b8bf',
     note: 'Matches the supplied drawings of 37873 (side, front, roof and three-quarter view).' },
 };
 const W = 1.576, NOSE = 9.85, BEAM = 9.45, y0 = 1.30, yTop = 4.08, rc = 0.55, SOLE = 1.667, S0 = 2.224, S1 = 2.524, sides = [-1, 1];
@@ -40,10 +40,24 @@ function mats() {
   const slats = canvasTex(32, 128, (g, w, h) => { for (let i = 0; i < 8; i++) { const v = g.createLinearGradient(0, i * 16, 0, i * 16 + 16); v.addColorStop(0, '#d6d9da'); v.addColorStop(0.55, '#a5a9ab'); v.addColorStop(0.62, '#4a4d50'); v.addColorStop(1, '#2c2e31'); g.fillStyle = v; g.fillRect(0, i * 16, w, 16); } }); slats.wrapS = slats.wrapT = THREE.RepeatWrapping;
   AD = {
     louvre: std({ map: slats, roughness: 0.5, metalness: 0.3 }),
-    paint: std({ color: 0x8b8d80, roughness: 0.58, metalness: 0.18 }), silver: std({ color: 0xb4b9c0, roughness: 0.42, metalness: 0.4 }), tin: std({ color: 0xc6cacf, roughness: 0.45, metalness: 0.3 }), amber: std({ color: 0xf2a00f, roughness: 0.42 }), socket: std({ color: 0x1b36a6, roughness: 0.38 }), cream: std({ color: 0xdedbd2, roughness: 0.5 }), orange: std({ color: 0xe8562a, roughness: 0.5 }), brown: std({ color: 0xa4683c, roughness: 0.7 }), rust: std({ color: 0x7a4128, roughness: 0.85 }),
+    // frame colour of the drawings: warm khaki, and a lighter shade for tanks, boxes and covers. Vertex colours carry shadow and dust (soil)
+    paint: std({ color: 0x9e9782, roughness: 0.62, metalness: 0.06, vertexColors: true }), pale: std({ color: 0xc3beac, roughness: 0.5, metalness: 0.06, vertexColors: true }), wheel: std({ color: 0x6f695d, roughness: 0.6, metalness: 0.25 }), rim: std({ color: 0xd2d3d2, roughness: 0.28, metalness: 0.55 }), silver: std({ color: 0xb4b9c0, roughness: 0.42, metalness: 0.4 }), tin: std({ color: 0xc6cacf, roughness: 0.45, metalness: 0.3 }), amber: std({ color: 0xf2a00f, roughness: 0.42 }), socket: std({ color: 0x1b36a6, roughness: 0.38 }), cream: std({ color: 0xdedbd2, roughness: 0.5 }), orange: std({ color: 0xe8562a, roughness: 0.5 }), brown: std({ color: 0xa4683c, roughness: 0.7 }), rust: std({ color: 0x7a4128, roughness: 0.85 }),
     led: std({ map: led, roughness: 0.25, metalness: 0.25 }), lamp: std({ map: lamp, roughness: 0.16, metalness: 0.1 }), glass: new THREE.MeshPhysicalMaterial({ map: glass, transparent: true, roughness: 0.12, metalness: 0.05, clearcoat: 0.6, envMapIntensity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
   return AD;
+}
+
+// Depth for the painted running gear: parts high under the body and far in lie in shadow, low ones carry brown brake dust.
+function soil(root, A) {
+  root.updateMatrixWorld(true); const p = new V3(), low = new THREE.Color(0.8, 0.66, 0.52);
+  root.traverse((o) => {
+    if (!o.isMesh || (o.material !== A.paint && o.material !== A.pale) || !o.geometry.attributes.color) return; const g = o.geometry, a = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
+    for (let i = 0; i < a.count; i++) {
+      p.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const under = Math.abs(p.x) < 8.6 && p.y < 1.29, ny = n.getY(i);
+      let k = 1; if (under) { k = 1 - 0.42 * smooth(0.95, 1.24, p.y); k *= lerp(0.4, 1, smooth(0.75, 1.24, Math.abs(p.z))); if (ny < -0.5) k *= 0.55; else if (ny > 0.5) k *= 1.08; }
+      const d = clamp(0.75 * (1 - smooth(0.25, 0.95, p.y)) + 0.12 * Math.sin(p.x * 5.1 + p.z * 3.7) * Math.sin(p.x * 11.3), 0, 0.8); c.setXYZ(i, k * lerp(1, low.r, d), k * lerp(1, low.g, d), k * lerp(1, low.b, d));
+    } c.needsUpdate = true;
+  });
 }
 
 export function buildWAP7AD(liveryId = 'tkd') {
@@ -57,7 +71,7 @@ export function buildWAP7AD(liveryId = 'tkd') {
 
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
   const DOOR = 7.1, sidePaint = liveryMaterial(y0, yTop, (g, w, h, Y) => {
-    bands(g, w, Y, lv.base, [[y0, SOLE, lv.low], [SOLE, SOLE + 0.012, '#6d6f66'], [S0, S1, lv.stripe]]);
+    bands(g, w, Y, lv.base, [[y0, SOLE, lv.low], [SOLE, SOLE + 0.012, '#6b6557'], [S0, S1, lv.stripe]]);
     const px = (x, y) => w * (0.5 + x / (2 * (fx(y) - rc))), ys = (S0 + S1) / 2;
     g.fillStyle = lv.base; for (const s of sides) { const a = px(s * 6.6, ys), c = px(s * 7.62, ys); g.fillRect(Math.min(a, c), Y(S1) - 1, Math.abs(c - a), Y(S0) - Y(S1) + 2); }
     { const a = px(-6.35, 3.9), c = px(6.35, 3.9); g.fillStyle = lv.roof; g.fillRect(a, 0, c - a, Y(3.835)); g.fillStyle = '#7d828a'; g.fillRect(a, Y(3.845), c - a, 4); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(a, Y(3.93), c - a, 5); }
@@ -87,13 +101,13 @@ export function buildWAP7AD(liveryId = 'tkd') {
     for (const [y, r] of [[1.17, 0.022], [1.09, 0.02]]) b.add(cyl(r, 2.8, 8), P, -0.35, y, s * 1.42, 0, 0, PI / 2); for (const x of [-1.7, -0.9, -0.2, 0.5, 1.0]) b.add(box(0.05, 0.17, 0.05), P, x, 1.13, s * 1.42);
   }
   // between the bogies: transformer with black straps, battery boxes, compressor side with its valves
-  b.add(box(1.5, 0.72, 2.3), M.dark, -0.25, 0.62, 0);
+  b.add(box(1.5, 0.72, 2.3), M.black, -0.25, 0.62, 0); b.add(box(5.2, 0.8, 1.3), M.black, -0.3, 0.78, 0);
   for (const s of sides) {
     b.add(extrude([[-1.68, 1.05], [1.0, 1.05], [0.76, 0.96], [0.62, 0.86], [-1.1, 0.86], [-1.26, 0.96]], 0.05, 0.004), P, 0, 0, s * 1.36 - 0.025);
     for (const x of [-0.6, 0.12]) { b.add(box(0.16, 0.78, 0.1), M.black, x, 0.6, s * 1.18); b.add(box(0.06, 0.7, 0.03), M.dark, x, 0.6, s * 1.235); } for (const x of [-0.92, -0.25, 0.42]) b.add(cyl(0.018, 0.012, 8), M.steel, x, 0.32, s * 1.155, PI / 2);
-    b.add(box(0.42, 0.5, 0.4), P, -1.25, 0.56, s * 1.12); b.add(cyl(0.035, 0.014, 8), M.steel, -1.25, 0.42, s * 1.325, PI / 2); b.add(tubeAlong([new V3(-1.33, 0.8, s * 1.2), new V3(-1.33, 0.93, s * 1.2), new V3(-1.17, 0.93, s * 1.2), new V3(-1.17, 0.8, s * 1.2)], 0.02, 10, 6), P);
-    b.add(box(1.2, 0.76, 0.5), P, -2.12, 0.6, s * 1.1); b.add(box(1.24, 0.03, 0.54), P, -2.12, 0.99, s * 1.1); b.add(box(1.1, 0.06, 0.4), M.dark, -2.12, 0.2, s * 1.08); for (let i = 0; i < 5; i++) for (const y of [0.29, 0.91]) b.add(cyl(0.02, 0.014, 8), M.steel, -2.64 + i * 0.26, y, s * 1.355, PI / 2); for (const x of [-2.6, -2.1, -1.62]) b.add(box(0.09, 0.22, 0.1), P, x, 1.08, s * 1.2);
-    b.add(box(1.3, 0.05, 0.5), M.dark, 1.42, 0.24, s * 1.0); b.add(box(1.2, 0.5, 0.2), M.dark, 1.4, 0.66, s * 0.78); b.add(cyl(0.13, 0.12, 20), P, 1.72, 0.76, s * 1.2, PI / 2); b.add(cyl(0.1, 0.02, 20), A.cream, 1.72, 0.76, s * 1.265, PI / 2); b.add(box(0.24, 0.42, 0.2), P, 1.75, 0.5, s * 1.08); b.add(box(0.2, 0.15, 0.06), A.silver, 1.86, 0.4, s * 1.24); b.add(cyl(0.05, 0.5, 10), P, 1.38, 0.74, s * 1.14, 0, 0, PI / 2); b.add(box(0.12, 0.17, 0.14), P, 1.5, 0.75, s * 1.16); b.add(box(0.24, 0.28, 0.18), P, 1.02, 0.8, s * 1.18); b.add(box(0.28, 0.26, 0.16), A.silver, 1.04, 0.45, s * 1.18); b.add(cyl(0.025, 0.02, 8), A.orange, 1.04, 0.5, s * 1.265, PI / 2); b.add(cyl(0.05, 0.2, 10), P, 1.02, 1.03, s * 1.18); for (const x of [0.84, 1.44, 2.0]) b.add(box(0.05, 0.96, 0.05), M.dark, x, 0.7, s * 0.95);
+    b.add(box(0.42, 0.5, 0.4), A.pale, -1.25, 0.56, s * 1.12); b.add(cyl(0.035, 0.014, 8), M.steel, -1.25, 0.42, s * 1.325, PI / 2); b.add(tubeAlong([new V3(-1.33, 0.8, s * 1.2), new V3(-1.33, 0.93, s * 1.2), new V3(-1.17, 0.93, s * 1.2), new V3(-1.17, 0.8, s * 1.2)], 0.02, 10, 6), P);
+    b.add(box(1.2, 0.76, 0.5), A.pale, -2.12, 0.6, s * 1.1); b.add(box(1.24, 0.03, 0.54), P, -2.12, 0.99, s * 1.1); b.add(box(1.1, 0.06, 0.4), M.dark, -2.12, 0.2, s * 1.08); for (let i = 0; i < 5; i++) for (const y of [0.29, 0.91]) b.add(cyl(0.02, 0.014, 8), M.steel, -2.64 + i * 0.26, y, s * 1.355, PI / 2); for (const x of [-2.6, -2.1, -1.62]) b.add(box(0.09, 0.22, 0.1), P, x, 1.08, s * 1.2);
+    b.add(box(1.3, 0.05, 0.5), M.dark, 1.42, 0.24, s * 1.0); b.add(box(1.2, 0.5, 0.2), M.dark, 1.4, 0.66, s * 0.78); b.add(cyl(0.13, 0.12, 20), A.pale, 1.72, 0.76, s * 1.2, PI / 2); b.add(cyl(0.1, 0.02, 20), A.rim, 1.72, 0.76, s * 1.265, PI / 2); b.add(box(0.24, 0.42, 0.2), P, 1.75, 0.5, s * 1.08); b.add(box(0.2, 0.15, 0.06), A.silver, 1.86, 0.4, s * 1.24); b.add(cyl(0.05, 0.5, 10), P, 1.38, 0.74, s * 1.14, 0, 0, PI / 2); b.add(box(0.12, 0.17, 0.14), A.pale, 1.5, 0.75, s * 1.16); b.add(box(0.24, 0.28, 0.18), A.pale, 1.02, 0.8, s * 1.18); b.add(box(0.28, 0.26, 0.16), A.silver, 1.04, 0.45, s * 1.18); b.add(cyl(0.025, 0.02, 8), A.orange, 1.04, 0.5, s * 1.265, PI / 2); b.add(cyl(0.05, 0.2, 10), P, 1.02, 1.03, s * 1.18); for (const x of [0.84, 1.44, 2.0]) b.add(box(0.05, 0.96, 0.05), M.dark, x, 0.7, s * 0.95);
     b.add(tubeAlong([new V3(2.0, 1.12, s * 1.3), new V3(1.98, 0.98, s * 1.3), new V3(1.7, 0.96, s * 1.3), new V3(1.3, 0.98, s * 1.28)], 0.022, 14, 6), P); b.add(tubeAlong([new V3(1.36, 1.1, s * 1.26), new V3(1.3, 0.92, s * 1.24), new V3(1.16, 0.84, s * 1.22)], 0.015, 10, 6), P);
   }
 
@@ -121,24 +135,26 @@ export function buildWAP7AD(liveryId = 'tkd') {
     for (const s of sides) {
       const z = s * 1.27;
       for (const q of sides) {
-        const x = q * 2.62; e.add(box(0.92, 0.06, 0.4), P, x, 1.0, s * 1.2); e.add(box(0.84, 0.2, 0.36), P, x, 0.88, s * 1.2); e.add(extrude([[-0.42, 0], [0.42, 0], [0.15, -0.3], [-0.15, -0.3]], 0.34, 0.004), P, x, 0.78, s * 1.2 - 0.17); e.add(box(0.24, 0.12, 0.26), P, x, 0.42, s * 1.2); e.add(box(0.28, 0.05, 0.12), P, x, 1.05, s * 1.24); for (const c of sides) { e.add(box(0.05, 0.44, 0.3), P, x + c * 0.45, 0.84, s * 1.2); for (const y of [0.7, 0.96]) e.add(cyl(0.015, 0.012, 6), M.steel, x + c * 0.45, y, s * 1.355, PI / 2); }
+        const x = q * 2.62; e.add(box(0.92, 0.06, 0.4), P, x, 1.0, s * 1.2); e.add(box(0.84, 0.2, 0.36), A.pale, x, 0.88, s * 1.2); e.add(extrude([[-0.42, 0], [0.42, 0], [0.15, -0.3], [-0.15, -0.3]], 0.34, 0.004), A.pale, x, 0.78, s * 1.2 - 0.17); e.add(box(0.24, 0.12, 0.26), A.pale, x, 0.42, s * 1.2); e.add(box(0.28, 0.05, 0.12), P, x, 1.05, s * 1.24); for (const c of sides) { e.add(box(0.05, 0.44, 0.3), P, x + c * 0.45, 0.84, s * 1.2); for (const y of [0.7, 0.96]) e.add(cyl(0.015, 0.012, 6), M.steel, x + c * 0.45, y, s * 1.355, PI / 2); }
         e.add(tubeAlong([new V3(x, 0.38, s * 1.12), new V3(x - q * 0.1, 0.24, s * 1.0), new V3(x - q * 0.2, 0.14, s * 0.88)], 0.02, 10, 6), M.black);
-        const c = q * 1.62; e.add(cyl(0.115, 0.4, 16), A.cream, c, 1.13, z, 0, 0, PI / 2); for (const k of sides) { e.add(dome, A.cream, c + k * 0.2, 1.13, z); e.add(box(0.025, 0.25, 0.06), P, c + k * 0.12, 1.13, z); } e.add(cyl(0.035, 0.12, 8), P, c - q * 0.37, 1.13, z, 0, 0, PI / 2); e.add(tubeAlong([new V3(c - q * 0.42, 1.13, z), new V3(c - q * 0.6, 1.1, z), new V3(c - q * 0.7, 0.98, z)], 0.013, 10, 5), P);
+        const c = q * 1.62; e.add(cyl(0.115, 0.4, 16), A.pale, c, 1.13, z, 0, 0, PI / 2); for (const k of sides) { e.add(dome, A.pale, c + k * 0.2, 1.13, z); e.add(box(0.025, 0.25, 0.06), P, c + k * 0.12, 1.13, z); } e.add(cyl(0.035, 0.12, 8), P, c - q * 0.37, 1.13, z, 0, 0, PI / 2); e.add(tubeAlong([new V3(c - q * 0.42, 1.13, z), new V3(c - q * 0.6, 1.1, z), new V3(c - q * 0.7, 0.98, z)], 0.013, 10, 5), P);
       }
       for (const ax of [-1.85, 0, 1.85]) {
-        e.add(box(0.32, 0.26, 0.08), P, ax, 0.55, s * 1.24); e.add(cyl(0.13, 0.05, 16), P, ax, 0.546, s * 1.3, PI / 2); e.add(cyl(0.07, 0.03, 12), A.cream, ax, 0.546, s * 1.335, PI / 2); for (let i = 0; i < 6; i++) e.add(cyl(0.013, 0.012, 6), M.steel, ax + Math.cos(i * PI / 3) * 0.1, 0.546 + Math.sin(i * PI / 3) * 0.1, s * 1.33, PI / 2);
+        e.add(box(0.32, 0.26, 0.08), A.pale, ax, 0.55, s * 1.24); e.add(cyl(0.13, 0.05, 16), A.pale, ax, 0.546, s * 1.3, PI / 2); e.add(cyl(0.07, 0.03, 12), A.pale, ax, 0.546, s * 1.335, PI / 2); for (let i = 0; i < 6; i++) e.add(cyl(0.013, 0.012, 6), M.steel, ax + Math.cos(i * PI / 3) * 0.1, 0.546 + Math.sin(i * PI / 3) * 0.1, s * 1.33, PI / 2);
         e.rod(new V3(ax + 0.36, 0.66, s * 1.24), new V3(ax + 0.36, 1.12, s * 1.24), 0.055, P, 12); e.rod(new V3(ax + 0.36, 0.5, s * 1.24), new V3(ax + 0.36, 0.7, s * 1.24), 0.03, M.steel, 8);
-        e.add(tubeAlong([new V3(ax - 0.05, 0.7, s * 1.28), new V3(ax, 0.84, s * 1.33), new V3(ax + 0.1, 0.8, s * 1.33), new V3(ax + 0.12, 0.66, s * 1.3)], 0.013, 12, 5), A.cream);
+        e.add(tubeAlong([new V3(ax - 0.05, 0.7, s * 1.28), new V3(ax, 0.84, s * 1.33), new V3(ax + 0.1, 0.8, s * 1.33), new V3(ax + 0.12, 0.66, s * 1.3)], 0.013, 12, 5), A.pale);
       }
       e.rod(new V3(-0.75, 0.94, s * 1.31), new V3(0.55, 1.1, s * 1.31), 0.04, M.steel, 8); e.add(cyl(0.055, 0.55, 12), P, -0.2, 1.01, s * 1.31, 0, 0, PI / 2 - 0.12);
       for (const x of [-0.93, 0.93]) { e.add(box(0.2, 0.34, 0.1), P, x, 0.66, s * 1.4 - s * 0.1); e.add(box(0.26, 0.04, 0.14), P, x, 0.48, s * 1.3); } e.add(tubeAlong([new V3(1.0, 1.18, s * 1.34), new V3(0.98, 0.94, s * 1.4), new V3(1.1, 0.86, s * 1.4), new V3(1.18, 1.02, s * 1.34)], 0.018, 14, 6), M.black);
     }
+    // wheels as drawn: khaki discs, bright rolled rims; black depth behind them instead of daylight
+    for (const s of sides) { const back = s > 0 ? 0 : PI; for (const ax of [-1.85, 0, 1.85]) { e.add(new THREE.RingGeometry(0.462, 0.545, 44), A.rim, ax, 0.546, s * 0.92, 0, back); e.add(new THREE.RingGeometry(0.19, 0.468, 40), A.wheel, ax, 0.546, s * 0.891, 0, back); } e.add(box(5.5, 0.86, 0.02), M.black, 0, 0.74, s * 0.7); }
     e.build(bg.group); return bg;
   };
   const bogies = [{ ...bogie(1), x: 5.75 }, { ...bogie(-1), x: -5.75 }];
 
   const v = makeVehicle({ group, body, bogies, length: 20.562, mass: 123, kind: 'loco', pantos: [pF, pR], name: 'WAP-7 AD', cab: { x: 7.92, y: 3.28, z: -0.7, pitch: -0.2, yaw: -0.08, fov: 66 } });
-  v.headlight = { x: 9.8, y: 2.38 }; v.cabKit = () => buildADCab({ skin, flank, fx, rc }); // interior, built for the train the player drives
+  soil(group, A); v.headlight = { x: 9.8, y: 2.38 }; v.cabKit = () => buildADCab({ skin, flank, fx, rc }); // interior, built for the train the player drives
   v.decals = collectDecals(body);
   return v;
 }
