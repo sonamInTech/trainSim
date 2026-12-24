@@ -1,5 +1,5 @@
 // Reusable rolling-stock components: wheelsets, bogies, pantograph, buffers and couplers.
-import { THREE, V3, V2, PI, Batch, box, cyl, extrude, springGeo, insulatorGeo, tubeAlong, lerp, canvasTex } from '../lib/util.js';
+import { THREE, V3, V2, PI, Batch, box, cyl, extrude, springGeo, insulatorGeo, tubeAlong, lerp, clamp, smooth, canvasTex } from '../lib/util.js';
 import { M } from '../lib/materials.js';
 
 /* ---------- wheels ---------- */
@@ -36,7 +36,7 @@ export function makeWheelset(R, { discs = 0, webDisc = false, gearCase = false }
   g.position.y = R;
   return g;
 }
-function finishBogie(g, b, axles, R, wopts) {
+export function finishBogie(g, b, axles, R, wopts) {
   b.build(g);
   const ws = axles.map((ax) => { const w = makeWheelset(R, wopts); w.position.x = ax; g.add(w); return { obj: w, R }; });
   return { group: g, wheelsets: ws, R };
@@ -313,3 +313,16 @@ export function locoMats() {
 }
 // flat sheet with a drawn pattern repeated every `tile` metres; w along x, h along y, facing +z
 export const sheet = (w, h, tu, tv = tu) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / tu, uv.getY(i) * h / tv); return g; };
+
+// Depth for painted running gear (materials with vertex colours): parts high under the body and far in lie in shadow, low ones carry brown brake dust.
+export function soil(root, mats, dust, end = 8.6) {
+  root.updateMatrixWorld(true); const p = new V3(), low = new THREE.Color(...dust);
+  root.traverse((o) => {
+    if (!o.isMesh || !mats.includes(o.material) || !o.geometry.attributes.color) return; const g = o.geometry, a = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
+    for (let i = 0; i < a.count; i++) {
+      p.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const under = Math.abs(p.x) < end && p.y < 1.29, ny = n.getY(i);
+      let k = 1; if (under) { k = 1 - 0.3 * smooth(0.95, 1.24, p.y); k *= lerp(0.5, 1, smooth(0.75, 1.24, Math.abs(p.z))); if (ny < -0.5) k *= 0.55; else if (ny > 0.5) k *= 1.08; }
+      const d = clamp(0.75 * (1 - smooth(0.25, 0.95, p.y)) + 0.12 * Math.sin(p.x * 5.1 + p.z * 3.7) * Math.sin(p.x * 11.3), 0, 0.8); c.setXYZ(i, k * lerp(1, low.r, d), k * lerp(1, low.g, d), k * lerp(1, low.b, d));
+    } c.needsUpdate = true;
+  });
+}

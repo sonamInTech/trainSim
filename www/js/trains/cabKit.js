@@ -8,6 +8,20 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 export const C = (h) => new THREE.Color(h), INK = C('#15171b');
 export const RED = '#d3202c', YEL = '#f2c40f', GRN = '#17a05a', BLU = '#2368c4', WHT = '#e8e8e4';
 
+const say = (g, t, x, y, s = 13, c = '#e9ebec', al = 'center', w = 700) => { g.fillStyle = c; g.font = `${w} ${s}px ${FONT.bar}`; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(t, x, y); };
+
+// control display of an electric locomotive: line, effort, speed, equipment, next stop, message
+export function drawLoco(g, w, h, s, name) {
+  const kn = Math.round(s.throttle * 322 * Math.min(1, 60 / Math.max(60, s.kmh))), bk = Math.round(s.brake * 182 * Math.min(1, s.kmh / 20)), amp = Math.round(s.throttle * 260 * (0.35 + 0.65 * Math.min(1, s.kmh / 60)));
+  g.fillStyle = '#0c1420'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b3a66'; g.fillRect(0, 0, w, 42); say(g, (s.train || name).slice(0, 34), 12, 22, 24, '#fff', 'left'); say(g, s.clock || '', w - 12, 22, 24, '#ffe98a', 'right');
+  const bar = (x, t, v, c, d) => { say(g, t, x + 42, 62, 19, '#cfe3ff'); g.fillStyle = '#1a2738'; g.fillRect(x, 78, 84, 190); g.fillStyle = c; const q = 190 * clamp(v, 0, 1); g.fillRect(x, 268 - q, 84, q); g.strokeStyle = '#5a6f88'; g.lineWidth = 2; g.strokeRect(x, 78, 84, 190); for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(x, 78 + i * 38); g.lineTo(x + 14, 78 + i * 38); g.stroke(); } say(g, d, x + 42, 286, 21, '#fff'); };
+  bar(14, 'LINE kV', s.pantos ? 0.84 : 0, '#e8c61f', s.pantos ? '25.1' : '0'); bar(112, 'LINE A', amp / 300, '#4fc3f7', String(amp)); bar(210, 'TE kN', kn / 322, '#4caf7a', String(kn)); bar(308, 'BE kN', bk / 182, '#ff8a4a', String(bk));
+  const cell = (y, t, v, c) => { g.fillStyle = '#14202f'; g.fillRect(410, y, w - 422, 66); say(g, t, 422, y + 16, 17, '#9fb6d0', 'left'); say(g, v, w - 22, y + 40, 34, c, 'right', 800); }; cell(56, 'SPEED km/h', String(Math.round(s.kmh)), s.overspeed ? '#ff5252' : '#7bffb0'); cell(128, 'LIMIT km/h', String(s.limit || '--'), '#fff'); cell(200, 'MODE', s.eb ? 'EMERGENCY' : s.brakeCmd > 0.02 ? 'BRAKING' : s.throttle > 0 ? 'POWER' : 'COASTING', s.eb ? '#ff5252' : '#ffe98a');
+  ['BOGIE 1', 'BOGIE 2', 'VCB', 'PANTO', 'BLOWERS', 'BATTERY'].forEach((t, i) => { g.fillStyle = (i === 2 || i === 3) && !s.pantos ? '#8c2f2f' : '#1f6f43'; g.fillRect(14 + i * (w - 24) / 6, 312, (w - 24) / 6 - 8, 42); say(g, t, 14 + (i + 0.5) * (w - 24) / 6 - 4, 334, 18, '#fff'); });
+  g.fillStyle = '#14202f'; g.fillRect(14, 366, w - 28, 52); say(g, s.next ? `${s.next.stop ? 'Next stop' : 'Passing'}: ${s.next.name}` : 'No stop ahead', 26, 393, 26, '#fff', 'left'); if (s.next) say(g, s.next.txt, w - 26, 393, 28, '#ffe98a', 'right', 800);
+  const m = s.eb ? ['EMERGENCY BRAKE APPLIED', '#b3261e'] : s.overspeed ? ['OVERSPEED  REDUCE SPEED', '#b3261e'] : s.doors ? ['PLATFORM STOP  DOORS RELEASED', '#8a5a00'] : ['ALL SYSTEMS NORMAL', '#1f6f43']; g.fillStyle = m[1]; g.fillRect(14, 430, w - 28, h - 442); say(g, m[0], w / 2, 430 + (h - 442) / 2, 25, '#fff', 'center', 800);
+}
+
 // panel: colour of the instrument panels (labels are printed on it)
 export function cabKit(name, panel) {
   const PANEL = C(panel), root = new THREE.Group(); root.name = name; const b = new Batch(), live = [];
@@ -26,7 +40,6 @@ export function cabKit(name, panel) {
   const SW = 2048, SH = 2048, cv = document.createElement('canvas'); cv.width = SW; cv.height = SH; const pg = cv.getContext('2d'); pg.fillStyle = panel; pg.fillRect(0, 0, SW, SH);
   let ax = 0, ay = 0, ah = 0; const sheetMat = std({ roughness: 0.5, metalness: 0.05, emissive: 0xffffff, emissiveIntensity: 0.08 });
   const print = (w, h, scale, draw, bg = panel) => { const W1 = Math.round(w * scale), H1 = Math.round(h * scale); if (ax + W1 + 4 > SW) { ax = 0; ay += ah + 4; ah = 0; } const x = ax, y = ay; ax += W1 + 4; ah = Math.max(ah, H1); pg.save(); pg.translate(x, y); pg.beginPath(); pg.rect(0, 0, W1, H1); pg.clip(); pg.fillStyle = bg; pg.fillRect(0, 0, W1, H1); draw(pg, W1, H1); pg.restore(); const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (x + 0.5 + uv.getX(i) * (W1 - 1)) / SW, 1 - (y + 0.5 + (1 - uv.getY(i)) * (H1 - 1)) / SH); return g; };
-  const say = (g, t, x, y, s = 13, c = '#e9ebec', al = 'center', w = 700) => { g.fillStyle = c; g.font = `${w} ${s}px ${FONT.bar}`; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(t, x, y); };
   const plate = (x, y, w, h, c = PANEL, t = 0.012) => { put(new RoundedBoxGeometry(w, h, t, 2, 0.005), MAT.plain, x, y, t / 2 - 0.004, c); for (const a of [-1, 1]) for (const d of [-1, 1]) put(cyl(0.0042, 0.003, 8), MAT.metal, x + a * (w / 2 - 0.011), y + d * (h / 2 - 0.011), t - 0.003, null, PI / 2); };
   const face = (g, x, y, z) => put(g, sheetMat, x, y, z);
   const lamps = []; // { index, on(state) }
@@ -65,6 +78,14 @@ export function cabKit(name, panel) {
     const p = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.0024, 0.0015), new THREE.MeshBasicMaterial({ color: 0xc01a1a })); p.material.userData.own = true; at(p, x + 0.009, y0 - 0.033, 0.0205); const base = p.position.clone(), up = new V3().setFromMatrixColumn(F, 1); let cur = 0; live.push((s, dt) => { cur += (clamp(val(s), 0, 1) - cur) * Math.min(1, dt * 4); p.position.copy(base).addScaledVector(up, cur * 0.065); });
   };
 
+  // cabin fan in its wire cage, hung under the slope of the roof on side s; the blades turn
+  const fan = (fx, fy, fz, s, col) => {
+    const o = new THREE.Vector3(fx, fy, fz), M4 = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, -PI / 2 - s * 0.45, 0, 'YXZ')).setPosition(o), pt = (x, y, z) => new V3(x, y, z).applyMatrix4(M4), ring = (r, z, t = 0.0022) => b.addM(new THREE.TorusGeometry(r, t, 5, 28), MAT.metal, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeTranslation(0, 0, z)));
+    ring(0.115, 0, 0.0035); ring(0.1, 0.034); ring(0.066, 0.048); ring(0.1, -0.034); ring(0.066, -0.045); for (let i = 0; i < 18; i++) { const a = (i / 18) * PI * 2, c = Math.cos(a), n = Math.sin(a); for (const z of [1, -1]) { b.rod(pt(c * 0.115, n * 0.115, 0), pt(c * 0.1, n * 0.1, 0.034 * z), 0.0016, MAT.metal, 4); b.rod(pt(c * 0.1, n * 0.1, 0.034 * z), pt(c * 0.025, n * 0.025, 0.05 * z), 0.0016, MAT.metal, 4); } }
+    b.addM(cyl(0.027, 0.012, 16), MAT.gloss, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeRotationX(PI / 2).setPosition(0, 0, 0.052)), C('#d9dadb')); b.addM(cyl(0.035, 0.07, 14), P, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeRotationX(PI / 2).setPosition(0, 0, -0.075)), C('#4a4d50')); b.rod(pt(0, 0, -0.08), new V3(o.x + 0.05, fy + 0.17, o.z), 0.012, P, 8, C('#4a4d50')); b.add(box(0.1, 0.02, 0.12), P, o.x + 0.05, fy + 0.165, o.z, s * 0.63, 0, 0, 1, 1, 1, col);
+    const g = new THREE.Group(), fb = new Batch(); for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2; fb.add(new THREE.BoxGeometry(0.07, 0.055, 0.003), P, Math.cos(a) * 0.055, Math.sin(a) * 0.055, 0, 0.4 * Math.cos(a), 0.4 * Math.sin(a), a, 1, 1, 1, C('#6d7276')); } fb.build(g, { cast: false, receive: false }); g.applyMatrix4(M4); root.add(g); const q0 = g.quaternion.clone(), tw = new THREE.Quaternion(), Z = new V3(0, 0, 1); live.push((st) => g.quaternion.copy(q0).multiply(tw.setFromAxisAngle(Z, (st.t * 23) % (PI * 2))));
+  };
+
   // linings: materials whose own glow follows daylight; wipers: [{ g, angle(sweep 0..1) }]
   function finish({ linings = [], glass, wipers }) {
     b.build(root, { cast: false, receive: false }); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; sheetMat.map = tex; sheetMat.emissiveMap = tex;
@@ -87,5 +108,5 @@ export function cabKit(name, panel) {
       dispose() { root.traverse((o) => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m && m.userData.own) { m.map && m.map.dispose(); m.dispose(); } }); },
     };
   }
-  return { root, b, live, std, MAT, soft, surf, flip, mesh, tube, frame, use, put, at, print, say, plate, face, ring, push, lampAt, mushroom, knob, gauge, screenAt, bezel, lever, spin, hit, rainGlass, flick, meter, strip, finish };
+  return { root, b, live, std, MAT, soft, surf, flip, mesh, tube, frame, use, put, at, print, say, plate, face, ring, push, lampAt, mushroom, knob, gauge, screenAt, bezel, lever, spin, hit, rainGlass, flick, meter, strip, fan, finish };
 }

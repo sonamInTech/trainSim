@@ -12,7 +12,7 @@ const GREY = C('#92979a'), PALE = C('#a3a8aa'), SHADE = C('#7a7f82'), STEEL = C(
 
 // fx(y): foremost point of the outer skin at height y; slope: lean of the front (metres back per metre up)
 export function buildWAPCab({ fx, slope }) {
-  const kit = cabKit('wapCab', BLACK), { root, b, live, std, MAT, surf, mesh, frame, use, put, at, print, say, plate, face, push, mushroom, gauge, screenAt, lever, spin, hit, rainGlass, flick, meter, strip } = kit;
+  const kit = cabKit('wapCab', BLACK), { root, b, live, std, MAT, surf, mesh, frame, use, put, at, print, say, plate, face, push, mushroom, gauge, screenAt, lever, spin, hit, rainGlass, flick, meter, strip, fan } = kit;
   const wallX = (y) => fx(2.2) - slope * Math.max(0, y - 2.2) - 0.075, lean = Math.atan(slope), P = MAT.plain;
   const slab = (w, h, d, x, y, z, c = GREY, rx = 0, ry = 0, rz = 0) => b.add(box(w, h, d), P, x, y, z, rx, ry, rz, 1, 1, 1, c), bolt = (x, y, z, rx = 0, rz = 0) => b.add(cyl(0.007, 0.006, 6), MAT.metal, x, y, z, rx, 0, rz);
   const hole = (w, h, r, x, y) => new THREE.Path(rrect(w, h, r).getPoints(6).map((p) => new THREE.Vector2(p.x + x, p.y + y)));
@@ -52,12 +52,7 @@ export function buildWAPCab({ fx, slope }) {
 
   // tube lights and fans
   for (const z of [-ZW, ZW]) { const m = new THREE.MeshBasicMaterial({ color: 0xfff4dc }); m.userData.own = true; const l = mesh(new THREE.BoxGeometry(0.05, 0.018, 0.4), m); l.position.set(8.5, CEIL - 0.035, z); live.push((s) => m.color.setRGB(...(s.night ? [0.3, 0.27, 0.22] : [0.98, 0.93, 0.82]))); slab(0.1, 0.022, 0.5, 8.5, CEIL - 0.018, z, STEEL); for (const e of [-1, 1]) slab(0.075, 0.035, 0.04, 8.5, CEIL - 0.03, z + e * 0.22, SHADE); }
-  for (const s of [-1, 1]) {
-    const o = new THREE.Vector3(8.72, 3.55, s * 1.16), M4 = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, -PI / 2 - s * 0.45, 0, 'YXZ')).setPosition(o), pt = (x, y, z) => new V3(x, y, z).applyMatrix4(M4), ring = (r, z, t = 0.0022) => b.addM(new THREE.TorusGeometry(r, t, 5, 28), MAT.metal, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeTranslation(0, 0, z)));
-    ring(0.115, 0, 0.0035); ring(0.1, 0.034); ring(0.066, 0.048); ring(0.1, -0.034); ring(0.066, -0.045); for (let i = 0; i < 18; i++) { const a = (i / 18) * PI * 2, c = Math.cos(a), n = Math.sin(a); for (const z of [1, -1]) { b.rod(pt(c * 0.115, n * 0.115, 0), pt(c * 0.1, n * 0.1, 0.034 * z), 0.0016, MAT.metal, 4); b.rod(pt(c * 0.1, n * 0.1, 0.034 * z), pt(c * 0.025, n * 0.025, 0.05 * z), 0.0016, MAT.metal, 4); } }
-    b.addM(cyl(0.027, 0.012, 16), MAT.gloss, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeRotationX(PI / 2).setPosition(0, 0, 0.052)), C('#d9dadb')); b.addM(cyl(0.035, 0.07, 14), P, new THREE.Matrix4().multiplyMatrices(M4, new THREE.Matrix4().makeRotationX(PI / 2).setPosition(0, 0, -0.075)), C('#4a4d50')); b.rod(pt(0, 0, -0.08), new V3(o.x + 0.05, 3.72, o.z), 0.012, P, 8, C('#4a4d50')); slab(0.1, 0.02, 0.12, o.x + 0.05, 3.715, o.z, STEEL, s * 0.63);
-    const g = new THREE.Group(), fb = new Batch(); for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2; fb.add(new THREE.BoxGeometry(0.07, 0.055, 0.003), P, Math.cos(a) * 0.055, Math.sin(a) * 0.055, 0, 0.4 * Math.cos(a), 0.4 * Math.sin(a), a, 1, 1, 1, C('#6d7276')); } fb.build(g, { cast: false, receive: false }); g.applyMatrix4(M4); root.add(g); const q0 = g.quaternion.clone(), tw = new THREE.Quaternion(), Z = new V3(0, 0, 1); live.push((st) => g.quaternion.copy(q0).multiply(tw.setFromAxisAngle(Z, (st.t * 23) % (PI * 2))));
-  }
+  for (const s of [-1, 1]) fan(8.72, 3.55, s * 1.16, s, SHADE);
 
   /* ------------------------------------------------ desk ------------------------------------------------ */
   slab(0.74, 0.03, 2.97, FRONT + 0.37, DESK - 0.015, 0, C('#7f8486')); slab(0.03, 0.1, 2.97, FRONT + 0.005, DESK - 0.052, 0, GREY); for (let i = 0; i < 8; i++) bolt(FRONT - 0.012, DESK - 0.085, -1.3 + i * 0.37, 0, PI / 2);

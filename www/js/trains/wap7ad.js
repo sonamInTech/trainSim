@@ -3,8 +3,8 @@
 // The bent nose is one function: skin(y, z) gives a point of the painted surface, and every fitting on it is laid on that.
 import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, extrude, canvasTex, decal, textDecal, sideDecal, insulatorGeo, tubeAlong, clamp, lerp, smooth, FONT, flagDraw } from '../lib/util.js';
 import { M, liveryMaterial, bands } from '../lib/materials.js';
-import { locoShell } from '../lib/shell.js';
-import { bogieCoCo, makePantograph, locoMats, sheet } from './components.js';
+import { bentLoco } from '../lib/shell.js';
+import { bogieCoCo, makePantograph, locoMats, sheet, soil } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
 import { buildADCab } from './adCab.js';
 
@@ -21,9 +21,6 @@ const rake = (y) => {
 const rows = [];
 for (let i = 0; i <= 34; i++) rows.push([y0 + (3.8 - y0) * (i / 34), W]);
 for (let i = 1; i <= 8; i++) { const a = (i / 8) * PI / 2; rows.push([3.8 + (yTop - 3.8) * Math.sin(a), 1.24 + (W - 1.24) * Math.cos(a)]); }
-const hwAt = (y) => { let k = 1; while (k < rows.length - 1 && rows[k][0] < y) k++; const [a, h] = rows[k - 1], [c, j] = rows[k]; return lerp(h, j, clamp((y - a) / (c - a), 0, 1)); };
-// the cabs draw in towards the roof, and the front is bowed in plan
-const bend = (p) => { const s = Math.sign(p.x), ax = Math.abs(p.x), k = smooth(7.3, 8.9, ax), z = p.z; p.z = z * (1 - 0.085 * k * clamp((p.y - 2.4) / 1.6, 0, 1)); p.x -= s * 0.09 * k * (z / W) ** 2; return p; };
 const ts = [0, 0.012, 0.025, 0.04, 0.055, 0.07, 0.085, 0.1, 0.12, 0.16, 0.3, 0.5, 0.7, 0.84, 0.88, 0.9, 0.915, 0.93, 0.945, 0.96, 0.975, 0.988, 1];
 
 let AD = null; // materials of this type, made once
@@ -47,27 +44,9 @@ function mats() {
   return AD;
 }
 
-// Depth for the painted running gear: parts high under the body and far in lie in shadow, low ones carry brown brake dust.
-function soil(root, A) {
-  root.updateMatrixWorld(true); const p = new V3(), low = new THREE.Color(0.94, 0.86, 0.78);
-  root.traverse((o) => {
-    if (!o.isMesh || (o.material !== A.paint && o.material !== A.pale) || !o.geometry.attributes.color) return; const g = o.geometry, a = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
-    for (let i = 0; i < a.count; i++) {
-      p.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const under = Math.abs(p.x) < 8.6 && p.y < 1.29, ny = n.getY(i);
-      let k = 1; if (under) { k = 1 - 0.3 * smooth(0.95, 1.24, p.y); k *= lerp(0.5, 1, smooth(0.75, 1.24, Math.abs(p.z))); if (ny < -0.5) k *= 0.55; else if (ny > 0.5) k *= 1.08; }
-      const d = clamp(0.75 * (1 - smooth(0.25, 0.95, p.y)) + 0.12 * Math.sin(p.x * 5.1 + p.z * 3.7) * Math.sin(p.x * 11.3), 0, 0.8); c.setXYZ(i, k * lerp(1, low.r, d), k * lerp(1, low.g, d), k * lerp(1, low.b, d));
-    } c.needsUpdate = true;
-  });
-}
-
 export function buildWAP7AD(liveryId = 'tkd') {
   const lv = WAP7AD_LIVERIES[liveryId] || WAP7AD_LIVERIES.tkd, X = locoMats(), A = mats();
-  const { geos: [shell, cap, back], fx, xF } = locoShell({ L2: NOSE, W2: W, y0, yTop, rc, rf: 0.05, rake, rows, ts, capUV: true });
-  const p3 = new V3(); for (const g of [shell, cap, back]) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { bend(p3.fromBufferAttribute(p, i)); p.setXYZ(i, p3.x, p3.y, p3.z); } g.computeVertexNormals(); }
-  // a point of the front surface at height y, offset gap metres along its normal
-  const raw = (y, z) => { const h = hwAt(y); return bend(new V3(xF(y, clamp(z, -h, h), h), y, clamp(z, -h, h))); }, e1 = new V3(), e2 = new V3();
-  const skin = (y, z, gap = 0) => { const p = raw(y, z); if (gap) { const d = 0.012; e1.copy(raw(y + d, z)).sub(raw(y - d, z)); e2.copy(raw(y, z + d)).sub(raw(y, z - d)); e1.cross(e2).normalize(); if (e1.x < 0) e1.negate(); p.addScaledVector(e1, gap); } return p; };
-  const flank = (x, y) => bend(new V3(x, y, hwAt(y))).z; // half width of the side at (x, y)
+  const { shell, cap, back, fx, hwAt, skin, flank, fitter } = bentLoco({ L2: NOSE, W2: W, y0, yTop, rc, rf: 0.05, rake, rows, ts, x0: 7.3, x1: 8.9, pinch: 0.085, p0: 2.4, ph: 1.6, bow: 0.09 });
 
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
   const DOOR = 7.1, sidePaint = liveryMaterial(y0, yTop, (g, w, h, Y) => {
@@ -85,8 +64,7 @@ export function buildWAP7AD(liveryId = 'tkd') {
     g.save(); g.translate(Z(0.24), Y(2.945)); flagDraw(g, Z(-0.24) - Z(0.24), Y(2.665) - Y(2.945)); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(0, 0, Z(-0.24) - Z(0.24), Y(2.665) - Y(2.945)); g.restore();
   }, { w: 1024, h: 1024 });
   for (const [geo, m] of [[shell, sidePaint], [cap, endPaint], [back, endPaint]]) { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; body.add(o); }
-  { const u = back.attributes.uv, c = cap.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, 1 - c.getX(i)); } // rear lettering reads the right way round
-  for (const s of sides) body.add(cabEnd(s, { fx, skin, flank, X, A, lv, DOOR }));
+  for (const s of sides) body.add(cabEnd(s, { fx, skin, flank, hwAt, fitter, X, A, lv, DOOR }));
 
   const b = new Batch(), P = A.paint;
   b.add(box(17.9, 0.16, 2.96), P, 0, 1.24, 0);
@@ -154,19 +132,15 @@ export function buildWAP7AD(liveryId = 'tkd') {
   const bogies = [{ ...bogie(1), x: 5.75 }, { ...bogie(-1), x: -5.75 }];
 
   const v = makeVehicle({ group, body, bogies, length: 20.562, mass: 123, kind: 'loco', pantos: [pF, pR], name: 'WAP-7 AD', cab: { x: 7.92, y: 3.28, z: -0.7, pitch: -0.2, yaw: -0.08, fov: 66 } });
-  soil(group, A); v.headlight = { x: 9.8, y: 2.38 }; v.cabKit = () => buildADCab({ skin, flank, fx, rc }); // interior, built for the train the player drives
+  soil(group, [A.paint, A.pale], [0.94, 0.86, 0.78]); v.headlight = { x: 9.8, y: 2.38 }; v.cabKit = () => buildADCab({ skin, flank, fx, rc }); // interior, built for the train the player drives
   v.decals = collectDecals(body);
   return v;
 }
 
 // One end of the locomotive; the rear end is the same thing turned round.
-function cabEnd(sign, { fx, skin, flank, X, A, lv, DOOR }) {
-  const g = new THREE.Group(); if (sign < 0) g.rotation.y = PI; const b = new Batch(), front = sign > 0, P = A.paint, I4 = new THREE.Matrix4();
-  // lay a part on the nose: its x is the height above the paint, y and z are taken as they are. y0/z0 shift it
-  const lay = (geo, m, dy = 0, dz = 0, gap = 0) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const q = skin(p.getY(i) + dy, p.getZ(i) + dz, p.getX(i) + gap); p.setXYZ(i, q.x, q.y, q.z); } geo.computeVertexNormals(); b.addM(geo, m, I4); };
+function cabEnd(sign, { skin, flank, hwAt, fitter, X, A, DOOR }) {
+  const g = new THREE.Group(); if (sign < 0) g.rotation.y = PI; const b = new Batch(), front = sign > 0, P = A.paint, { lay, hug } = fitter(b);
   const S = (y, z, gap) => skin(y, z, gap), rod = (a, c, r, m, n = 6) => b.rod(a, c, r, m, n);
-  // lay a part on the side of the cab: its z is the height above the paint
-  const hug = (geo, m, s, x, y, gap = 0) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const px = p.getX(i) + x, py = p.getY(i) + y; p.setXYZ(i, px, py, s * (flank(px, py) + p.getZ(i) + gap)); } geo.computeVertexNormals(); b.addM(geo, m, I4); };
 
   // windscreen with the slim light above it, rubber seal, wipers on double arms
   { const nu = 30, nv = 24, p = [], uv = [], ix = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const z = 1.2 - (2.4 * i) / nu, y = 2.98 + (1.1 * j) / nv, q = skin(Math.min(y, yTop - 0.004), z, 0.008); p.push(q.x, q.y, q.z); uv.push(i / nu, (y - 2.98) / 1.12); if (i && j) { const k = j * (nu + 1) + i; ix.push(k - nu - 2, k - nu - 1, k, k, k - 1, k - nu - 2); } } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setIndex(ix); o.computeVertexNormals(); const m = new THREE.Mesh(o, A.glass); m.renderOrder = 1; g.add(m); }

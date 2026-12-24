@@ -5,7 +5,7 @@
 // Same axes as the locomotive body: x forward, y up, z right; the driver sits on the left. Shared parts: cabKit.js.
 import { THREE, V3, PI, Batch, box, cyl, FONT, canvasTex, shapeFrom, clamp, lerp } from '../lib/util.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { cabKit, C, INK, RED, YEL, GRN, BLU, WHT } from './cabKit.js';
+import { cabKit, drawLoco, C, INK, RED, YEL, GRN, BLU, WHT } from './cabKit.js';
 
 const FLOOR = 1.86, DESK = 2.62, FRONT = 8.5, BACK = 9.1, TILT = 70 * PI / 180, CEIL = 3.95, REAR = 6.5, W = 1.576;
 const PANEL = '#30363e', SLATE = C('#4c5259'), HOOD = C('#46505c'), LINING = '#cbc8c3', DARK = C('#1d2229');
@@ -56,7 +56,7 @@ export function buildADCab({ skin, flank, fx, rc }) {
   const cover = (x, w, y = 0.15, h = 0.275) => plate(x, y, w - 0.008, h, C('#383f48'), 0.009), LCD = '#101a10';
   use(BANK); for (const [x, w] of [[-0.815, 0.35], [-0.455, 0.35], [-0.145, 0.25], [0.155, 0.33], [0.47, 0.29], [0.81, 0.37]]) cover(x, w);
   face(print(0.2, 0.02, 1500, (g, w, h) => say(g, 'WAP-7 AD   37873', w / 2, h / 2, 18, '#aeb8c4'), '#383f48'), -0.815, 0.255, 0.0062);
-  bezel(-0.455, 0.152, 0.315, 0.262); screenAt(-0.455, 0.147, 0.252, 0.196, 640, 0.0245, drawTrain, 0.2); face(print(0.06, 0.012, 1500, (g, w, h) => say(g, 'BLW  TCMS', w / 2, h / 2, 14, '#cfd3d6'), '#15171b'), -0.55, 0.264, 0.0242);
+  bezel(-0.455, 0.152, 0.315, 0.262); screenAt(-0.455, 0.147, 0.252, 0.196, 640, 0.0245, (g, w, h, s) => drawLoco(g, w, h, s, 'WAP-7 AD 37873'), 0.2); face(print(0.06, 0.012, 1500, (g, w, h) => say(g, 'BLW  TCMS', w / 2, h / 2, 14, '#cfd3d6'), '#15171b'), -0.55, 0.264, 0.0242);
   // speed recorder on its aluminium plate
   plate(-0.145, 0.152, 0.196, 0.268, C('#9b9fa2'), 0.016); put(new RoundedBoxGeometry(0.15, 0.022, 0.01, 2, 0.004), P, -0.145, 0.267, 0.013, INK); gauge(-0.145, 0.171, 0.077, { bg: '#f3f4f1', fg: '#1a1d21', n: 9, max: 180, unit: 'km/h', fs: 0.17, nc: '#15171a' }, (s) => s.kmh / 180);
   screenAt(-0.145, 0.121, 0.07, 0.019, 176, 0.0262, (g, w, h, s) => { g.fillStyle = LCD; g.fillRect(0, 0, w, h); say(g, String(Math.round(s.kmh)).padStart(3, '0') + ' km/h', w / 2, h * 0.56, h * 0.8, '#b6ffb0', 'center', 800); }, 0.2); put(box(0.108, 0.044, 0.006), P, -0.145, 0.055, 0.014, C('#c4c8ca')); for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) put(box(0.0165, 0.0105, 0.004), P, -0.145 + (i - 2) * 0.0195, 0.055 + (j - 1) * 0.013, 0.0185, C(j === 1 ? '#7fb0d8' : '#4d8ac4'));
@@ -114,16 +114,6 @@ export function buildADCab({ skin, flank, fx, rc }) {
   return kit.finish({ linings: [frontMat, wallMat], glass, wipers });
 
   /* ------------------------------------------------ screens ------------------------------------------------ */
-  function drawTrain(g, w, h, s) { // locomotive control display
-    const kn = Math.round(s.throttle * 322 * Math.min(1, 60 / Math.max(60, s.kmh))), bk = Math.round(s.brake * 182 * Math.min(1, s.kmh / 20)), amp = Math.round(s.throttle * 260 * (0.35 + 0.65 * Math.min(1, s.kmh / 60)));
-    g.fillStyle = '#0c1420'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b3a66'; g.fillRect(0, 0, w, 42); say(g, (s.train || 'WAP-7 AD 37873').slice(0, 34), 12, 22, 24, '#fff', 'left'); say(g, s.clock || '', w - 12, 22, 24, '#ffe98a', 'right');
-    const bar = (x, t, v, c, d) => { say(g, t, x + 42, 62, 19, '#cfe3ff'); g.fillStyle = '#1a2738'; g.fillRect(x, 78, 84, 190); g.fillStyle = c; const q = 190 * clamp(v, 0, 1); g.fillRect(x, 268 - q, 84, q); g.strokeStyle = '#5a6f88'; g.lineWidth = 2; g.strokeRect(x, 78, 84, 190); for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(x, 78 + i * 38); g.lineTo(x + 14, 78 + i * 38); g.stroke(); } say(g, d, x + 42, 286, 21, '#fff'); };
-    bar(14, 'LINE kV', s.pantos ? 0.84 : 0, '#e8c61f', s.pantos ? '25.1' : '0'); bar(112, 'LINE A', amp / 300, '#4fc3f7', String(amp)); bar(210, 'TE kN', kn / 322, '#4caf7a', String(kn)); bar(308, 'BE kN', bk / 182, '#ff8a4a', String(bk));
-    const cell = (y, t, v, c) => { g.fillStyle = '#14202f'; g.fillRect(410, y, w - 422, 66); say(g, t, 422, y + 16, 17, '#9fb6d0', 'left'); say(g, v, w - 22, y + 40, 34, c, 'right', 800); }; cell(56, 'SPEED km/h', String(Math.round(s.kmh)), s.overspeed ? '#ff5252' : '#7bffb0'); cell(128, 'LIMIT km/h', String(s.limit || '--'), '#fff'); cell(200, 'MODE', s.eb ? 'EMERGENCY' : s.brakeCmd > 0.02 ? 'BRAKING' : s.throttle > 0 ? 'POWER' : 'COASTING', s.eb ? '#ff5252' : '#ffe98a');
-    ['BOGIE 1', 'BOGIE 2', 'VCB', 'PANTO', 'BLOWERS', 'BATTERY'].forEach((t, i) => { g.fillStyle = (i === 2 || i === 3) && !s.pantos ? '#8c2f2f' : '#1f6f43'; g.fillRect(14 + i * (w - 24) / 6, 312, (w - 24) / 6 - 8, 42); say(g, t, 14 + (i + 0.5) * (w - 24) / 6 - 4, 334, 18, '#fff'); });
-    g.fillStyle = '#14202f'; g.fillRect(14, 366, w - 28, 52); say(g, s.next ? `${s.next.stop ? 'Next stop' : 'Passing'}: ${s.next.name}` : 'No stop ahead', 26, 393, 26, '#fff', 'left'); if (s.next) say(g, s.next.txt, w - 26, 393, 28, '#ffe98a', 'right', 800);
-    const m = s.eb ? ['EMERGENCY BRAKE APPLIED', '#b3261e'] : s.overspeed ? ['OVERSPEED  REDUCE SPEED', '#b3261e'] : s.doors ? ['PLATFORM STOP  DOORS RELEASED', '#8a5a00'] : ['ALL SYSTEMS NORMAL', '#1f6f43']; g.fillStyle = m[1]; g.fillRect(14, 430, w - 28, h - 442); say(g, m[0], w / 2, 430 + (h - 442) / 2, 25, '#fff', 'center', 800);
-  }
   function drawKavach(g, w, h, s) { // small signal monitor
     g.fillStyle = '#090b0e'; g.fillRect(0, 0, w, h); say(g, 'KAVACH', 12, 20, 22, '#8fd0ff', 'left'); say(g, s.signal ? s.signal.number : '--', w - 12, 20, 22, '#fff', 'right'); const a = s.signal && s.signal.aspect; [['#ff3b30', 'R'], ['#ffb300', 'Y'], ['#2ee07a', 'G']].forEach(([c, k], i) => { g.fillStyle = a === k ? c : '#22272d'; g.beginPath(); g.arc(46, 72 + i * 56, 23, 0, 7); g.fill(); });
     say(g, s.signal ? Math.max(0, Math.round(s.signal.d)) + ' m' : 'CLEAR', w * 0.62, 84, 52, '#fff', 'center', 800); say(g, s.nextLimit ? `${s.nextLimit.v} km/h in ${Math.round(s.nextLimit.d)} m` : `Limit ${s.limit || '--'} km/h`, w * 0.62, 136, 27, s.nextLimit ? '#ffcc66' : '#9fe8ff'); const warn = s.overspeed || s.eb; g.fillStyle = warn ? '#b3261e' : a === 'R' ? '#8a5a00' : '#1f6f43'; g.fillRect(94, h - 60, w - 106, 46); say(g, s.eb ? 'EMERGENCY' : s.overspeed ? 'OVERSPEED' : a === 'R' ? 'STOP AHEAD' : 'SUPERVISED', w * 0.62, h - 36, 27, '#fff', 'center', 800);

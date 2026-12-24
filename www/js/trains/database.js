@@ -57,12 +57,12 @@ export const TRAINS = {
     notes: 'Modelled from the supplied side, front, roof and three-quarter drawings of 39112 Gomoh, with a furnished driving cab. Also in the colours of 30750, 11577 and P7 30201.',
   },
   wap5: {
-    id: 'wap5', name: 'WAP-5', category: 'electric', builder: (lv) => buildWAP5(lv), liveries: WAP5_LIVERIES, defaultLivery: 'gzb',
+    id: 'wap5', name: 'WAP-5', category: 'electric', builder: (lv) => buildWAP5(lv), liveries: WAP5_LIVERIES, defaultLivery: 'gzb30022',
     desc: 'Lightweight Bo-Bo high-speed passenger locomotive (ABB Lok 2000 family) that hauls Shatabdi and Gatimaan services.',
     specs: [['Axle arrangement', 'Bo-Bo'], ['Length over buffers', '18,162 mm'], ['Length over headstocks', '16,880 mm'], ['Bogie wheelbase', '2,800 mm'], ['Wheelbase', '13,000 mm'], ['Wheel diameter', '1,092 mm new'], ['Axle load', '19.5 t'], ['Weight', '78 t'], ['Power', '6,000 hp (4,500 kW)'], ['Starting tractive effort', '220 kN (estimated)'], ['Max speed', '160 km/h']],
     phys: { powerKW: 4500, teKN: 220, vmax: 160, mass: 78, service: 0.6, emergency: 1.05, sound: 'electric', horn: [349, 440, 523] },
     unlock: { rank: 2, coins: 2500 }, sources: [SRC.wap5wiki, SRC.irfcaE],
-    notes: 'Starting TE not found in sources inspected; 220 kN is an estimate scaled from axle load and adhesion. Livery: white with two red stripes; GZB units carry large "P-5" decals (Wikipedia).',
+    notes: 'Modelled from the supplied drawings of 30022, with a furnished driving cab. Starting TE not found in sources inspected; 220 kN is an estimate scaled from axle load and adhesion. Livery: white with two red stripes; GZB units carry large "P-5" decals (Wikipedia).',
   },
   wdm3a: {
     id: 'wdm3a', name: 'WDM-3A', category: 'diesel', builder: (lv) => buildWDM3A(lv), liveries: WDM3A_LIVERIES, defaultLivery: 'classic',

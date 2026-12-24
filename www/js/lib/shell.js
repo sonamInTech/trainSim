@@ -1,6 +1,6 @@
 // Custom body-shell geometry: lofted locomotive shells with raked cab ends,
 // prism coach bodies and superellipse ring lofts for aerodynamic noses.
-import { THREE, lerp, PI } from './util.js';
+import { THREE, lerp, clamp, smooth, PI } from './util.js';
 
 function bufferGeo(pos, uv, idx) {
   const g = new THREE.BufferGeometry();
@@ -58,6 +58,26 @@ export function locoShell(o) {
     back = bufferGeo(bp, bu, bi);
   }
   return { geos: [shell, cap, back], fx, xF };
+}
+
+/* Locomotive with drawn-in cabs and a bowed front: locoShell bent afterwards, with the tools to lay fittings on it.
+   Bend runs from x0 to x1: the cab narrows by `pinch` over the height p0 .. p0 + ph, the front falls back by `bow` at its corners.
+   skin(y, z, gap): point of the front; flank(x, y): half width of the side; fitter(batch): lay (front) and hug (side) for parts
+   whose own x (lay) or z (hug) is the height above the paint. */
+export function bentLoco(o) {
+  const { L2, W2: W, rows, rc, x0, x1, pinch, p0, ph, bow } = o, { geos: [shell, cap, back], fx, xF } = locoShell({ ...o, capUV: true });
+  const hwAt = (y) => { let k = 1; while (k < rows.length - 1 && rows[k][0] < y) k++; const [a, h] = rows[k - 1], [c, j] = rows[k]; return lerp(h, j, clamp((y - a) / (c - a), 0, 1)); };
+  const bend = (p) => { const s = Math.sign(p.x), k = smooth(x0, x1, Math.abs(p.x)), z = p.z; p.z = z * (1 - pinch * k * clamp((p.y - p0) / ph, 0, 1)); p.x -= s * bow * k * (z / W) ** 2; return p; };
+  const q = new THREE.Vector3(); for (const g of [shell, cap, back]) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { bend(q.fromBufferAttribute(p, i)); p.setXYZ(i, q.x, q.y, q.z); } g.computeVertexNormals(); }
+  { const u = back.attributes.uv, c = cap.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, 1 - c.getX(i)); } // rear lettering reads the right way round
+  const raw = (y, z) => { const h = hwAt(y), w = clamp(z, -h, h); return bend(new THREE.Vector3(xF(y, w, h), y, w)); }, e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  const skin = (y, z, gap = 0) => { const p = raw(y, z); if (gap) { const d = 0.012; e1.copy(raw(y + d, z)).sub(raw(y - d, z)); e2.copy(raw(y, z + d)).sub(raw(y, z - d)); e1.cross(e2).normalize(); if (e1.x < 0) e1.negate(); p.addScaledVector(e1, gap); } return p; };
+  const flank = (x, y) => bend(new THREE.Vector3(x, y, hwAt(y))).z, I4 = new THREE.Matrix4();
+  const fitter = (b) => ({
+    lay(geo, m, dy = 0, dz = 0, gap = 0) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const v = skin(p.getY(i) + dy, p.getZ(i) + dz, p.getX(i) + gap); p.setXYZ(i, v.x, v.y, v.z); } geo.computeVertexNormals(); b.addM(geo, m, I4); },
+    hug(geo, m, s, x, y, gap = 0) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const px = p.getX(i) + x, py = p.getY(i) + y; p.setXYZ(i, px, py, s * (flank(px, py) + p.getZ(i) + gap)); } geo.computeVertexNormals(); b.addM(geo, m, I4); },
+  });
+  return { shell, cap, back, fx, hwAt, skin, flank, fitter };
 }
 
 /* Straight prism body (coaches, hoods, wagons): perimeter [[z,y],...] open at the bottom, planar end caps. */
