@@ -355,7 +355,7 @@ export function synthesizeCorridorRoute({
 
   return {
     id: `net:${svc ? svc.number : 'custom'}:${first.code}-${last.code}`,
-    dynamic: true,
+    dynamic: true, synth: { serviceNumber, formation, fromCode: from, toCode: to, stopCodes, scaleMode }, // enough to build the same route again
     name: title,
     region: biomes.length > 1 ? 'grand' : first.region,
     biomes: biomes.length > 1 ? biomes : undefined,

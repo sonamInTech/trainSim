@@ -25,7 +25,7 @@ import { Mirror } from './game/mirror.js';
 import { FXU } from './world/surface.js';
 import { PerfMonitor } from './game/perf.js';
 import { Adaptive, LADDER } from './game/adaptive.js';
-import { PRESETS, OPTIONS, LABELS, DRAW, SHADOW, detectPreset, detectProfile, resolve, GradeShader, gradeFor, batteryCap } from './game/gfx.js';
+import { PRESETS, OPTIONS, LABELS, DRAW, SHADOW, detectPreset, detectProfile, resolve, GradeShader, gradeFor, batteryCap, memoryCap } from './game/gfx.js';
 import { applyGrime } from './lib/materials.js';
 import { grimeMaps } from './world/nature.js';
 import { parseOSM, matchStation, osmSave, osmKeys, osmDelete } from './world/city.js';
@@ -49,7 +49,10 @@ function devUnlock() {
 }
 devUnlock();
 if (DEV) { document.title = '[DEV] ' + document.title; const tag = document.createElement('div'); tag.textContent = 'DEV BUILD · all unlocked'; $('#settings .sheet').appendChild(tag); tag.style.cssText='color:var(--acc);font-size:12px'; }
-const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, powerPreference: 'high-performance' });
+// With the effects of High and Ultra the picture is smoothed in the game's own buffers. Smoothing the canvas as well would only
+// cost memory (70 MB on a tablet), so it is left out; presets without effects then get a small chain of their own.
+const canvasAA = !(save.settings.gfx && !save.settings.gfx.auto && resolve(save.settings.gfx).post);
+const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: canvasAA, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 { const g = grimeMaps().rough; g.repeat.set(6, 2); applyGrime(g); }
@@ -78,7 +81,7 @@ function currentGfx() {
   app.profile = detectProfile(renderer);
   if (!st.gfx) st.gfx = { preset: { low: 'low', medium: 'medium' }[st.quality] || detectPreset(renderer), auto: true };
   else if (st.gfx.auto) st.gfx.preset = detectPreset(renderer); // Auto follows the current detection (older saves kept Ultra on laptops)
-  const g = resolve(st.gfx);
+  let g = resolve(st.gfx); if (st.memSave) g = memoryCap(g);
   return batteryActive() ? batteryCap(g) : g;
 }
 // Battery saver: 'auto' (default) applies the caps only while unplugged; 'on' always; 'off' never.
@@ -92,14 +95,14 @@ const SAFE = 'vec4 safeTexel(sampler2D t, vec2 uv) { vec4 c = texture2D(t, uv); 
 function guard(mat) { if (!mat || mat.userData.safe) return; mat.userData.safe = true; const src = mat.fragmentShader; mat.fragmentShader = src.replace('void main()', SAFE + 'void main()').replace(/texture2D\(\s*tDiffuse,\s*vUv\s*\)/, 'safeTexel(tDiffuse, vUv)'); mat.needsUpdate = true; }
 function setupComposer() {
   if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); composer = null; bloom = grade = light = null; }
-  const useBloom = gfx.post && (!gfx.adapt || adaptStep.post), useLight = (gfx.ao || gfx.fx) && (!gfx.adapt || adaptStep.post), ms = gfx.aa === 'off' ? 0 : 4;
+  const useBloom = gfx.post && (!gfx.adapt || adaptStep.post), useLight = (gfx.ao || gfx.fx) && (!gfx.adapt || adaptStep.post), ms = gfx.aa === 'off' ? 0 : gfx.samples || 4;
   FXU.relief.value = gfx.relief === false || gfx.adapt && gfx.post && !adaptStep.post ? 0 : 1; if (!gfx.fx) mirror.off();
-  if (!gfx.post && !gfx.ao && !gfx.fx && gfx.aa !== 'smaa') return;
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: useLight ? 0 : ms }); // the light pass multisamples its own target
+  if (!gfx.post && !gfx.ao && !gfx.fx && gfx.aa !== 'smaa' && (canvasAA || gfx.aa === 'off')) return;
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: useLight ? 0 : ms, depthBuffer: !useLight }); // the light pass multisamples its own target and keeps the depth
   composer = new EffectComposer(renderer, rt);
   if (useLight) { const top = gfx.preset === 'ultra' || gfx.shadows === 'ultra'; light = new LightPass(scene, camera, { samples: ms, aoN: top ? 16 : 9, fogN: top ? 16 : 9, maxD: top ? 170 : 120 }); light.aoK = gfx.ao ? 0.9 : 0; composer.addPass(light); }
   else composer.addPass(new RenderPass(scene, camera));
-  if (useBloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 0.94); guard(bloom.materialHighPassFilter); composer.addPass(bloom); }
+  if (useBloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 0.94); guard(bloom.materialHighPassFilter); for (const t of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) t.depthBuffer = false; composer.addPass(bloom); }
   composer.addPass(new OutputPass());
   if (gfx.post) { grade = new ShaderPass(GradeShader); composer.addPass(grade); }
   if (gfx.aa === 'smaa') composer.addPass(new SMAAPass(1, 1));
@@ -134,12 +137,12 @@ function applyQuality() {
 function applyWorldGfx(w) {
   if (!w || !gfx) return;
   const SL = ['low', 'medium', 'high', 'ultra'], si = Math.max(0, SL.indexOf(gfx.shadows) - (gfx.adapt ? adaptStep.shadow : 0)), [sz, half] = SHADOW[SL[si]] || SHADOW.medium;
-  w.sky.setShadowQuality(Math.min(sz, renderer.capabilities.maxTextureSize / 2), half);
+  w.sky.setShadowQuality(Math.min(sz, renderer.capabilities.maxTextureSize / 2, coarsePointer ? 3072 : 1e9), half); // tablets: 3072 looks the same at their size and saves 56 MB
   const dd = DRAW[gfx.draw], dk = gfx.adapt ? adaptStep.draw : 1; w.setDrawDistance(Math.round(dd[0] * dk), Math.round(dd[1] * dk)); w.weatherFx = gfx.weather; w.lodScale = gfx.adapt ? adaptStep.lod : 1;
   if (w.sky.exposure !== (gfx.bright || 1)) { w.sky.exposure = gfx.bright || 1; w.sky.apply(); }
 }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); } { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); mirror.size(v.x, v.y); } }
-let shadowTick = 0;
+let shadowTick = 0, shownAt = performance.now();
 function drawScene() {
   // battery saver: the shadow map (a second render of everything that casts) is refreshed every Nth frame; the
   // sun barely moves, and the stored shadow matrix keeps last frame's map aligned with the world
@@ -154,17 +157,33 @@ function drawScene() {
     composer.render();
   } else renderer.render(scene, camera);
 }
-addEventListener('resize', resize);
+// A tablet reports many sizes while its bars slide or it is turned; every one would build all the picture buffers anew.
+let resizeT = 0, seenW = innerWidth, seenH = innerHeight; addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (innerWidth === seenW && innerHeight === seenH) return; seenW = innerWidth; seenH = innerHeight; resize(); }, 160); });
+// the showroom without canvas smoothing: through a multisampled buffer
+let showAA = null;
+function drawShowroom() {
+  if (canvasAA || gfx.aa === 'off') { renderer.render(app.showroom.scene, camera); return; }
+  const v = renderer.getDrawingBufferSize(new THREE.Vector2());
+  if (!showAA || showAA.scene !== app.showroom.scene) { dropShowroomAA(); const c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(v.x, v.y, { type: THREE.HalfFloatType, samples: 4 })); c.setPixelRatio(1); c.addPass(new RenderPass(app.showroom.scene, camera)); c.addPass(new OutputPass()); showAA = { c, scene: app.showroom.scene, w: 0, h: 0 }; }
+  if (showAA.w !== v.x || showAA.h !== v.y) { showAA.c.setSize(v.x, v.y); showAA.w = v.x; showAA.h = v.y; }
+  // the plain backdrop takes the film curve here too: hand it over so that it comes out as it is
+  const bg = app.showroom.scene.background, was = bg && bg.isColor ? bg.getHex() : null; if (was === 0x1b1f24) bg.setRGB(0.0255, 0.0281, 0.0323);
+  showAA.c.render(); if (was !== null) bg.setHex(was);
+}
+function dropShowroomAA() { if (!showAA) return; showAA.c.renderTarget1.dispose(); showAA.c.renderTarget2.dispose(); showAA.c.passes.forEach((p) => p.dispose && p.dispose()); showAA = null; }
 // background tab: stop simulation and sound; on return, resume without a giant time step
 document.addEventListener('visibilitychange', () => {
   const ctx = app.audio && app.audio.ctx;
   if (document.hidden) { if (ctx && ctx.state === 'running') ctx.suspend(); }
-  else { prev = performance.now(); perf.resetStats(); adaptive.reset(); if (ctx && ctx.state === 'suspended') ctx.resume(); }
+  else { shownAt = prev = performance.now(); perf.resetStats(); adaptive.reset(); if (ctx && ctx.state === 'suspended') ctx.resume(); }
 });
 // WebGL context loss (common on mobile when memory runs short): keep the page, show a notice, rebuild on restore
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
-  e.preventDefault(); app.contextLost = true;
-  let n = document.getElementById('ctxLost'); if (!n) { n = document.createElement('div'); n.id = 'ctxLost'; n.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,12,16,.82);color:#fff;font:600 18px system-ui;z-index:99;text-align:center;padding:20px'; n.textContent = 'Graphics were interrupted by the device. Restoring…'; document.body.appendChild(n); }
+  e.preventDefault(); if (app.contextLost) return; app.contextLost = true;
+  // twice in half an hour while the game was in front: the device is short of memory, so the buffers get smaller from now on
+  if (!document.hidden && performance.now() - shownAt > 5000) { const st = save.settings, now = Date.now(); st.gfxLoss = [...(st.gfxLoss || []).filter((t) => now - t < 18e5), now]; if (st.gfxLoss.length >= 2 && !st.memSave) { st.memSave = true; st.gfxLoss = []; } Save.save(); }
+  keepDrive();
+  let n = document.getElementById('ctxLost'); if (!n) { n = document.createElement('div'); n.id = 'ctxLost'; n.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,12,16,.82);color:#fff;font:600 18px system-ui;z-index:99;text-align:center;padding:20px'; n.textContent = 'The device paused the graphics. Bringing you back to your drive…'; document.body.appendChild(n); }
   setTimeout(() => { if (app.contextLost) location.reload(); }, 6000);
 });
 renderer.domElement.addEventListener('webglcontextrestored', () => { app.contextLost = false; location.reload(); });
@@ -207,7 +226,7 @@ const show = (id) => { $$('.scr').forEach((s) => s.classList.toggle('on', s.id =
 function goMenu() {
   app.audio.pa.clear();
   app.mode = 'menu'; show('menu'); renderProfile(); renderDaily();
-  if (app.showroom) app.showroom.leave();
+  if (app.showroom) app.showroom.leave(); dropShowroomAA();
   if (!app.session) startAttract();
 }
 function renderProfile() {
@@ -736,10 +755,10 @@ function renderGfxSettings() {
   $('#gFpsCounter').onchange = (e) => { st.fpsCounter = e.target.value === 'true'; Save.save(); fpsShow(); };
   $('#gFps').onchange = (e) => { st.fpsCap = e.target.value === 'auto' ? 'auto' : +e.target.value; Save.save(); applyQuality(); };
   $('#gBench').onclick = () => runBenchmark();
-  $('#gPreset').onchange = (e) => { const v = e.target.value; st.gfx = v === 'auto' ? { preset: auto, auto: true } : v === 'custom' ? { preset: 'custom', custom: { ...g } } : { preset: v }; Save.save(); applyQuality(); renderGfxSettings(); };
+  $('#gPreset').onchange = (e) => { const v = e.target.value; st.memSave = false; st.gfx = v === 'auto' ? { preset: auto, auto: true } : v === 'custom' ? { preset: 'custom', custom: { ...g } } : { preset: v }; Save.save(); applyQuality(); renderGfxSettings(); };
   for (const k of Object.keys(LABELS)) $('#g_' + k).onchange = (e) => {
     const raw = e.target.value, v = raw === 'true' ? true : raw === 'false' ? false : isNaN(+raw) ? raw : +raw;
-    st.gfx = { preset: 'custom', custom: { ...resolve(st.gfx), [k]: v } }; Save.save(); applyQuality(); renderGfxSettings();
+    st.memSave = false; st.gfx = { preset: 'custom', custom: { ...resolve(st.gfx), [k]: v } }; Save.save(); applyQuality(); renderGfxSettings();
   };
 }
 // Real map data: the page cannot reach map servers itself, so the player exports a small area from
@@ -848,11 +867,11 @@ function startMission(m, extra = {}) {
 let lastOpts = null;
 function startSession(opts) {
   const routeRef = opts.routeObj || resolveRoute(opts.route);
-  lastOpts = { ...opts, routeObj: routeRef }; loadEl.classList.remove('done'); loadMsg.textContent = `Building ${routeRef.name}…`;
+  lastOpts = { ...opts, routeObj: routeRef, resume: undefined }; loadEl.classList.remove('done'); loadMsg.textContent = `Building ${routeRef.name}…`;
   app.audio.init();
   setTimeout(async () => {
     disposeSession(); if (app.showroom) app.showroom.leave();
-    const tb = performance.now(); app.session = new Session(app, { ...opts, route: routeRef }); app.session.daily = opts.daily; startAdaptive(); applyWorldGfx(app.session.world);
+    dropShowroomAA(); const tb = performance.now(); app.session = new Session(app, { ...opts, route: routeRef }); app.session.daily = opts.daily; startAdaptive(); applyWorldGfx(app.session.world);
     const p0 = renderer.info.programs ? renderer.info.programs.length : 0, buildMs = Math.round(performance.now() - tb);
     // compile shaders behind the loading screen instead of stalling the first frames of the drive
     app.mode = 'loading'; loadMsg.textContent = 'Preparing shaders…'; const tc = performance.now();
@@ -862,8 +881,30 @@ function startSession(opts) {
     perf.startup = { buildMs, compileMs: Math.round(performance.now() - tc), frames: [], programs0: p0, programsAfterWarmup: renderer.info.programs ? renderer.info.programs.length : 0 };
     app.mode = 'drive'; app.paused = false; show('hud'); setupHud();
     loadEl.classList.add('done');
+    if (opts.resume) app.session.flash('Graphics are back. Your drive goes on from here · Release the brakes', 'good');
   }, 60);
 }
+// The browser can take the graphics away (little memory, or another app in front); the page must then load again. The drive is
+// kept across that, in the browser's storage and, where that is closed, in the name of the window.
+const RESUME = 'irtuj.resume'; let resumedN = 0, resumedAt = 0;
+function keepDrive() {
+  const s = app.session; if (!s || s.attract || s.finished || s.failed || app.benchOn || !lastOpts || !['drive', 'pause'].includes(app.mode)) return;
+  try {
+    const o = {}; for (const k of ['route', 'service', 'priorVbHolds', 'from', 'to', 'formation', 'loco', 'locoLivery', 'livery', 'maxCars', 'custom', 'traffic', 'stopping', 'daily', 'time']) if (lastOpts[k] !== undefined) o[k] = lastOpts[k];
+    const r = lastOpts.routeObj, txt = JSON.stringify({ at: Date.now(), n: performance.now() - resumedAt < 45000 ? resumedN + 1 : 1, o, id: r.id, synth: r.synth, mission: lastOpts.mission && lastOpts.mission.id, q: s.snapshot() });
+    try { localStorage.setItem(RESUME, txt); } catch (e) {} window.name = RESUME + txt;
+  } catch (e) { console.warn('drive not kept', e); }
+}
+function resumeDrive() {
+  let txt = null; try { txt = localStorage.getItem(RESUME); localStorage.removeItem(RESUME); } catch (e) {} if (window.name.startsWith(RESUME)) { txt ||= window.name.slice(RESUME.length); window.name = ''; } if (!txt) return false;
+  try {
+    const k = JSON.parse(txt); if (Date.now() - k.at > 18e5 || k.n > 3) return false; // too old, or it keeps failing: to the menu
+    const route = ROUTES[k.id] || (k.synth && registerRoute(synthesizeCorridorRoute(k.synth))); if (!route) return false;
+    const mission = k.mission ? (MISSIONS.find((m) => m.id === k.mission) || null) : undefined; if (mission === null) return false;
+    resumedN = k.n; resumedAt = performance.now(); startSession({ ...k.o, route: route.id, routeObj: route, mission, weather: k.q.weather, resume: k.q }); return true;
+  } catch (e) { console.warn('drive not resumed', e); return false; }
+}
+
 app.endSession = (res) => {
   if (app.mode !== 'drive') return;
   app.mode = 'results'; show('results');
@@ -1158,7 +1199,7 @@ function updateHud(dt) {
 applyQuality();
 loadMsg.textContent = 'Building the line…';
 startAttract();
-goMenu();
+if (!resumeDrive()) goMenu();
 loadEl.classList.add('done');
 let prev = performance.now(), dtS = 1 / 60;
 // adaptive quality: fed with raw frame times while driving; the level that stays stable is remembered
@@ -1230,7 +1271,7 @@ function frame(now) {
   const raw = Math.min(0.1, Math.max(0, (now - prev) / 1000)); prev = now;
   dtS = Math.abs(raw - dtS) > 0.05 ? raw : dtS + (raw - dtS) * 0.2; const dt = Math.min(0.05, dtS);
   if (app.contextLost || document.hidden) { requestAnimationFrame(frame); return; }
-  if (app.mode === 'showroom') { app.showroom.update(dt); renderer.render(app.showroom.scene, camera); }
+  if (app.mode === 'showroom') { app.showroom.update(dt); drawShowroom(); }
   else if (app.session) {
     let t = perf.t();
     if (app.mode !== 'pause' && app.mode !== 'loading') { keyControls(dt); app.session.update(dt); }

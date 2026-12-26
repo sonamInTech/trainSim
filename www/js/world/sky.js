@@ -54,7 +54,7 @@ vec3 skyScatter(vec3 dir, vec3 sd, float turb, float ray, float mie, float mieG,
   vec3 L0 = vec3(0.1) * Fex + sunE * 19000.0 * Fex * smoothstep(0.99995, 0.99997, ct);
   return pow((Lin + L0) * 0.04 + vec3(0.0, 0.0003, 0.00075), vec3(1.0 / 1.5));
 }`;
-const frag = `varying vec3 vDir; uniform vec3 sunDir, cSun; uniform float cloud, time, night, dark, flash, envMode, turb, ray, mie, mieG, gain, dust; uniform vec3 cGround, cOver, cNight;
+const frag = `varying vec3 vDir; uniform vec3 sunDir, cSun; uniform float cloud, time, night, dark, flash, envMode, turb, ray, mie, mieG, gain, dust, cScale, deck, deckScale, rough, veil, shower; uniform vec3 cGround, cOver, cNight, cHor, deckHi, deckLo, bolt;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
 float fbm3(vec2 p){ return 0.571*noise(p) + 0.286*noise(p*2.03+vec2(1.7,9.2)) + 0.143*noise(p*4.12+vec2(5.1,27.9)); }
@@ -75,7 +75,8 @@ void main(){
   col = mix(col, nc, night);
   if (d.y > 0.0) {
     // billowing cumulus: a warped low-frequency mass gives each cloud its body, finer noise frays the edges
-    vec2 cp = d.xz / (d.y + 0.16) * 1.5 + vec2(time * 0.008, time * 0.003);
+    if (deck < 0.97) {
+    vec2 cp = d.xz / (d.y + 0.16) * cScale + vec2(time * 0.008, time * 0.003);
     cp += 0.34 * vec2(noise(cp * 1.4 + 3.1), noise(cp * 1.4 + 9.7));
     float lo = fbm3(cp * 1.55), base = lo + 0.13 * (noise(cp * 13.0) - 0.5) + 0.07 * (noise(cp * 27.0) - 0.5);
     float cov = 0.68 - 0.5 * cloud, c = smoothstep(cov, cov + mix(0.13, 0.24, cloud), base);
@@ -90,8 +91,25 @@ void main(){
     cc += cSun * pow(sd, 8.0) * 0.6 * (1.0 - c) * (1.0 - night); // silver lining
     cc = mix(cc, cNight * 1.3 + vec3(0.02), night * 0.92);
     col = mix(col, cc, c * smoothstep(0.0, 0.1, d.y) * (1.0 - 0.6 * smoothstep(0.03, 0.0, d.y)));
+    }
+    if (deck > 0.01) { // closed layer of cloud: long rolls and darker bellies, torn scud below it when the weather is rough
+      vec2 q = d.xz / (d.y + 0.2) * deckScale + vec2(time * 0.011, time * 0.004); q += 0.5 * vec2(noise(q * 0.8 + 4.1), noise(q * 0.8 + 11.3));
+      float n = fbm(vec2(q.x * 0.8 + q.y * 0.3, q.y * 1.5 - q.x * 0.35)), n2 = fbm3(q * 2.7 + 31.0), ridge = 1.0 - abs(2.0 * fbm3(q * 1.5 + 57.0) - 1.0);
+      float t = smoothstep(0.3, 0.72, n + (n2 - 0.5) * 0.35 * (0.4 + rough)); t = mix(t, t * (0.45 + 0.75 * ridge), rough);
+      vec3 dc = mix(deckLo, deckHi, t); dc += cSun * pow(sd, 5.0) * 0.16 * (1.0 - dark) * (1.0 - night); // where the sun stands behind it
+      float scud = smoothstep(0.56, 0.74, fbm3(q * 1.9 + vec2(time * 0.02, 0.0) + 83.0)) * rough; dc = mix(dc, deckLo * 0.75, scud * 0.7);
+      dc = mix(dc, cNight * (0.3 + 1.6 * t), night * 0.97);
+      dc += vec3(0.8, 0.85, 1.0) * flash * 2.2 * pow(max(dot(d, bolt), 0.0), 9.0) * (0.35 + t); // lightning inside the cloud
+      col = mix(col, dc, deck * smoothstep(-0.02, 0.05, d.y));
+    }
+    if (shower > 0.0) { // curtains of rain hanging from the cloud in the distance
+      float az = atan(d.z, d.x), cu = smoothstep(0.42, 0.8, noise(vec2(az * 3.0 + time * 0.01, 2.0)) * 0.7 + noise(vec2(az * 17.0 + d.y * 5.0, 9.0)) * 0.3);
+      col = mix(col, mix(cHor, deckLo, 0.55), cu * shower * (1.0 - smoothstep(0.1, 0.42, d.y)) * (1.0 - night * 0.8)); }
+    // haze and fog: the sky goes over into the colour of the distance, and in thick fog only a pale disc of the sun is left
+    float vl = veil * (1.0 - 0.45 * smoothstep(0.0, 0.9, d.y) * (1.0 - veil)); vl = max(vl, clamp(veil * 1.6, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.16, d.y)));
+    vec3 fogc = cHor * (1.0 + 0.16 * d.y) + cSun * (1.0 - night) * (0.10 * pow(sd, 6.0) + 0.35 * smoothstep(0.9988, 0.9993, sd)) * veil; col = mix(col, fogc, vl);
   } else col = mix(col, cGround, envMode * smoothstep(0.0, -0.2, d.y));
-  col += vec3(0.75, 0.8, 1.0) * flash;
+  col += vec3(0.75, 0.8, 1.0) * flash * 0.45;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -111,13 +129,15 @@ function skyCPU(dir, sd, turb, ray, mie, mieG) {
   return { col: new THREE.Color(col[0], col[1], col[2]), fex: new THREE.Color(fex[0], fex[1], fex[2]) };
 }
 export const WEATHER = {
-  clear: { name: 'Clear', cloud: 0.34, fog: 1.0, rain: 0, snow: 0, light: 1, adhesion: 1, dark: 0 },
-  cloudy: { name: 'Cloudy', cloud: 0.62, fog: 1.4, rain: 0, snow: 0, light: 0.65, adhesion: 1, dark: 0.35 },
-  rain: { name: 'Light rain', cloud: 0.82, fog: 2.2, rain: 0.45, snow: 0, light: 0.45, adhesion: 0.8, dark: 0.6 },
-  snow: { name: 'Light snowfall', cloud: 0.74, fog: 1.9, rain: 0, snow: 0.65, light: 0.62, adhesion: 0.78, dark: 0.38 },
-  monsoon: { name: 'Monsoon', cloud: 0.95, fog: 3.2, rain: 1, snow: 0, light: 0.35, adhesion: 0.7, dark: 0.8 },
-  fog: { name: 'Dense fog', cloud: 0.55, fog: 9, rain: 0, snow: 0, light: 0.5, adhesion: 0.9, dark: 0.4 },
-  storm: { name: 'Thunderstorm', cloud: 1, fog: 3.6, rain: 1, snow: 0, light: 0.25, adhesion: 0.68, dark: 0.95, lightning: true },
+  // the look of the sky: scale of the heaps, deck = closed cloud layer (hi/lo: its light and dark parts against the overcast
+  // colour, blue: cold tint), rough = torn and turbulent, veil = fog over the sky, wind = how fast it drives, amb = daylight left
+  clear: { name: 'Clear', cloud: 0.3, scale: 1.75, deck: 0, veil: 0, wind: 1, amb: 1, fog: 1.0, rain: 0, snow: 0, light: 1, adhesion: 1, dark: 0 },
+  cloudy: { name: 'Cloudy', cloud: 0.72, scale: 1.15, deck: 0.62, hi: 1.55, lo: 0.8, blue: 0.1, deckScale: 1.0, rough: 0.15, veil: 0.1, wind: 1.4, amb: 1, fog: 1.4, rain: 0, snow: 0, light: 0.65, adhesion: 1, dark: 0.35 },
+  rain: { name: 'Light rain', cloud: 0.9, scale: 1.1, deck: 1, hi: 1.25, lo: 0.5, blue: 0.25, deckScale: 0.85, rough: 0.35, veil: 0.12, shower: 0.45, wind: 2, amb: 0.92, fog: 2.2, rain: 0.45, snow: 0, light: 0.45, adhesion: 0.8, dark: 0.6 },
+  snow: { name: 'Light snowfall', cloud: 0.9, scale: 1.1, deck: 1, hi: 1.85, lo: 1.15, blue: 0.15, deckScale: 0.6, rough: 0, veil: 0.25, wind: 0.8, amb: 1.1, fog: 1.9, rain: 0, snow: 0.65, light: 0.62, adhesion: 0.78, dark: 0.38 },
+  monsoon: { name: 'Monsoon', cloud: 1, scale: 1, deck: 1, hi: 1.0, lo: 0.28, blue: 0.5, deckScale: 0.8, rough: 0.7, veil: 0.14, shower: 0.85, wind: 3.2, amb: 0.8, fog: 3.2, rain: 1, snow: 0, light: 0.35, adhesion: 0.7, dark: 0.8 },
+  fog: { name: 'Dense fog', cloud: 0.3, scale: 1.2, deck: 0, veil: 0.97, wind: 0.5, amb: 1, fog: 9, rain: 0, snow: 0, light: 0.5, adhesion: 0.9, dark: 0.4 },
+  storm: { name: 'Thunderstorm', cloud: 1, scale: 1, deck: 1, hi: 0.7, lo: 0.13, blue: 0.6, deckScale: 0.62, rough: 1, veil: 0.12, shower: 1, wind: 4.5, amb: 0.58, fog: 3.6, rain: 1, snow: 0, light: 0.25, adhesion: 0.68, dark: 0.95, lightning: true },
 };
 export const TIMES = { sunrise: 6.3, morning: 9, afternoon: 14, sunset: 18.1, night: 22 };
 // shadows fade out towards the edge of the shadow map, so they grow in softly ahead of the train instead of appearing
@@ -125,7 +145,7 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 export class SkySystem {
   constructor(scene, renderer, region) {
     this.scene = scene; this.renderer = renderer; this.region = region;
-    this.uni = { sunDir: { value: new V3(0, 1, 0) }, cSun: { value: new THREE.Color(1, 0.9, 0.7) }, turb: { value: 6 }, ray: { value: 2 }, mie: { value: 0.005 }, mieG: { value: 0.8 }, gain: { value: 0.6 }, dust: { value: 0 }, cOver: { value: new THREE.Color(0.6, 0.62, 0.64) }, cNight: { value: new THREE.Color(0.01, 0.015, 0.03) }, cloud: { value: 0.3 }, time: { value: 0 }, night: { value: 0 }, dark: { value: 0 }, flash: { value: 0 }, envMode: { value: 0 }, cGround: { value: new THREE.Color(0.3, 0.32, 0.25) } };
+    this.uni = { sunDir: { value: new V3(0, 1, 0) }, cSun: { value: new THREE.Color(1, 0.9, 0.7) }, turb: { value: 6 }, ray: { value: 2 }, mie: { value: 0.005 }, mieG: { value: 0.8 }, gain: { value: 0.6 }, dust: { value: 0 }, cOver: { value: new THREE.Color(0.6, 0.62, 0.64) }, cNight: { value: new THREE.Color(0.01, 0.015, 0.03) }, cloud: { value: 0.3 }, time: { value: 0 }, night: { value: 0 }, dark: { value: 0 }, flash: { value: 0 }, envMode: { value: 0 }, cGround: { value: new THREE.Color(0.3, 0.32, 0.25) }, cHor: { value: new THREE.Color(0.7, 0.75, 0.8) }, deckHi: { value: new THREE.Color(0.7, 0.7, 0.7) }, deckLo: { value: new THREE.Color(0.4, 0.4, 0.4) }, bolt: { value: new V3(1, 0.3, 0).normalize() }, cScale: { value: 1.5 }, deck: { value: 0 }, deckScale: { value: 1 }, rough: { value: 0 }, veil: { value: 0 }, shower: { value: 0 } };
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: this.uni, side: THREE.BackSide, depthWrite: false }));
     this.dome.renderOrder = -10; this.dome.frustumCulled = false; scene.add(this.dome);
     // a second dome, rendered into a prefiltered environment map whenever time or weather changes:
@@ -213,14 +233,17 @@ export class SkySystem {
     for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; hor.add(sky(Math.cos(a), 0.06, Math.sin(a)).col.multiplyScalar(gain / 8)); }
     const over = new THREE.Color(this.region === 'rajasthan' ? '#c7bba6' : '#b9bfc3').multiplyScalar(lerp(0.25, 1, day) * lerp(1, 0.62, w.dark));
     U.cOver.value.copy(over); U.cNight.value.setRGB(0.012, 0.018, 0.04);
+    const cold = new THREE.Color(1, 1, 1).lerp(new THREE.Color(0.72, 0.9, 1.12), w.blue || 0); U.deckHi.value.copy(over).multiplyScalar(w.hi || 1).multiply(cold); U.deckLo.value.copy(over).multiplyScalar(w.lo || 1).multiply(cold);
+    U.cScale.value = w.scale || 1.5; U.deck.value = w.deck || 0; U.deckScale.value = w.deckScale || 1; U.rough.value = w.rough || 0; U.veil.value = w.veil || 0; U.shower.value = w.shower || 0;
     hor.lerp(over, clamp(dust * 0.5 + w.dark * 0.8, 0, 1)); top.lerp(over, w.dark * 0.85);
     hor.lerp(new THREE.Color(0.02, 0.03, 0.055), this.night); top.lerp(new THREE.Color(0.012, 0.018, 0.04), this.night);
-    this.horizon = hor; this.zenith = top;
+    if (w.deck > 0.9) hor.lerp(new THREE.Color().copy(U.deckHi.value).lerp(U.deckLo.value, 0.35), 0.6 * (1 - this.night));
+    U.cHor.value.copy(hor); this.horizon = hor; this.zenith = top;
     // sun: physically tinted by day, cool blue moonlight at night
     this.sun.intensity = 5.2 * day * w.light + this.night * 0.38 * (1 - w.dark * 0.6);
     this.sun.color.copy(sunCol).lerp(new THREE.Color(0.55, 0.68, 1.0), this.night);
     this.sun.castShadow = day * w.light > 0.15 || this.night > 0.5;
-    this.hemi.intensity = lerp(0.16, 0.6, day) * lerp(1, 1.12, w.dark);
+    this.hemi.intensity = lerp(0.16, 0.6, day) * lerp(1, 1.12, w.dark) * lerp(w.amb || 1, 1, this.night);
     const groundC = new THREE.Color(
       this.region === 'rajasthan' ? 0xa88d66
         : this.region === 'deccan' ? 0x8a6443
@@ -239,7 +262,7 @@ export class SkySystem {
     this.baseFogHorizon = hor.clone();
     this.baseFogDensity = base * (w.fog * (1 + morning * 0.5)) * (1 + this.night * 0.4);
     this.scene.fog.density = this.baseFogDensity;
-    this.scene.environmentIntensity = lerp(0.35, 1.0, day) * lerp(1, 0.8, w.dark);
+    this.scene.environmentIntensity = lerp(0.35, 1.0, day) * lerp(1, 0.8, w.dark) * lerp(w.amb || 1, 1, this.night);
     this.renderer.toneMappingExposure = lerp(1.6, 1.42, day) * (this.exposure || 1);
     this.refreshEnv();
     this.rain.visible = w.rain > 0;
@@ -254,7 +277,7 @@ export class SkySystem {
   dispose() { if (this.envRT) this.envRT.dispose(); this.pmrem.dispose(); if (this.scene.environment === (this.envRT && this.envRT.texture)) this.scene.environment = null; }
   get visibility() { return 1 / (this.weather.fog * (1 + this.night)); }
   update(dt, focus, camera) {
-    this.t += dt; this.uni.time.value = this.t;
+    this.t += dt; this.uni.time.value += dt * (this.weather.wind || 1);
     this.dome.position.copy(camera.position);
     const sd = this.uni.sunDir.value;
     // keep the shadow map centred just ahead of the view, snapped to whole shadow texels so edges don't shimmer
@@ -293,7 +316,7 @@ export class SkySystem {
     }
     if (this.weather.lightning) {
       this.nextFlash -= dt;
-      if (this.nextFlash < 0) { this.flashT = 0.35; this.nextFlash = 6 + Math.random() * 12; if (this.onThunder) setTimeout(() => this.onThunder && this.onThunder(), 700 + Math.random() * 1500); }
+      if (this.nextFlash < 0) { this.flashT = 0.35; { const a = Math.random() * 6.283; this.uni.bolt.value.set(Math.cos(a), 0.25 + Math.random() * 0.3, Math.sin(a)).normalize(); } this.nextFlash = 6 + Math.random() * 12; if (this.onThunder) setTimeout(() => this.onThunder && this.onThunder(), 700 + Math.random() * 1500); }
     }
     if (this.flashT > 0) { this.flashT -= dt; const f = this.flashT > 0.2 || (this.flashT > 0.05 && this.flashT < 0.12) ? 1 : 0; this.uni.flash.value = f * 0.6; this.hemi.intensity += f * 1.5; } else if (this.uni.flash.value) { this.uni.flash.value = 0; this.apply(); }
   }

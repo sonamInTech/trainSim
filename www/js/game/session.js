@@ -46,22 +46,28 @@ export class Session {
     this.extraLimits = (m && m.extraLimits) || [];
     const start = this.stations[this.fromIdx];
     this.s = this.attract ? 3320 : Math.max(this.train.length + 2, start.stop); this.prevS = this.s;
-    this.weather = opts.weather || (m ? m.weather : R.weather); this.hours = opts.time ?? (m ? m.time : R.time);
+    const back = opts.resume ? this.resumePoint(opts.resume) : null; if (back) this.s = this.prevS = back.s;
+    this.weather = opts.weather || (m ? m.weather : R.weather); this.hours = opts.time ?? (m ? m.time : R.time); if (opts.resume) this.hours = (opts.resume.clock / 3600) % 24;
     W.setTime(this.hours, this.weather);
     W.sky.onThunder = () => app.audio.thunder();
     this.clock = this.hours * 3600; this.elapsed = 0; this.departAt = 6;
     this.skipped = new Set();
     this.jumpCount = 0;
     this.stopState = new Map(); // station index -> {arrived, dwell, done, accuracy, time}
+    if (back) { // the drive goes on after the graphics were taken away: same clock, same stops made
+      const q = opts.resume; this.clock = q.clock; this.elapsed = q.elapsed; this.departAt = Math.min(q.elapsed, q.departAt); this.jumpCount = q.jumpCount || 0; for (const i of q.skipped || []) this.skipped.add(i);
+      for (const [i, ss] of q.stops || []) if (ss.done) this.stopState.set(i, ss); this.originAnnounced = this.startFlashed = true;
+    }
     this.holds = new Map(); this.events = []; this.violations = []; this.hornLog = new Set(); this.hornedLC = new Set(); this.passedLC = new Set();
     this.overspeedT = 0; this.ebUsed = 0; this.failed = null; this.finished = false; this.toast = []; this.announced = new Set();
     this.controls = { throttle: 0, brake: 0, eb: false, horn: false, reverser: 1, handbrake: false };
     this.rig = new CameraRig(app.camera, app.renderer.domElement); this.rig.setMode(this.attract ? 'side' : (app.save.data.settings.cam || 'follow'));
-    this.schedule = this.makeSchedule();
+    this.schedule = back && opts.resume.schedule || this.makeSchedule(); if (back && opts.resume.violations) this.violations = opts.resume.violations;
     if (m && m.obstacle) this.makeObstacle(m.obstacle);
     W.preload(this.s);
     // living railway: the network's dispatcher, AI trains and signalling (the player's train is one of the trains)
-    this.traffic = new TrainTrafficManager(this, opts);
+    this.traffic = new TrainTrafficManager(this, back ? { ...opts, approachIndex: back.next } : opts);
+    if (back) { this.traffic.player.holdsTaken = opts.resume.holds || 0; this.traffic.dispatcher.tick(); W.net.update(); this.computeAspects(); }
     this.train.lat = (s) => this.traffic.player.latAt(s);
     this.train.place(this.s, 0);
     this.train.setLights(true, W.night);
@@ -69,6 +75,23 @@ export class Session {
     this.attractT = 0;
     app.audio.init && null;
     this.audioSetup();
+  }
+  // What is needed to go on with this drive after the page had to be loaded again (see resume in main.js)
+  snapshot() {
+    const flat = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v === null || typeof v !== 'object' && typeof v !== 'function'));
+    return { s: this.s, clock: this.clock, elapsed: this.elapsed, departAt: this.departAt, jumpCount: this.jumpCount, skipped: [...this.skipped], stops: [...this.stopState].map(([i, ss]) => [i, flat(ss)]), schedule: this.schedule.map(flat), violations: this.violations.map((v) => v && typeof v === 'object' ? flat(v) : v), holds: this.traffic.player.holdsTaken, weather: this.weather };
+  }
+  // Where the train stands again: the same place on the open line. Inside a station the platform road it held is gone, so it
+  // waits before the home signal if it still has to call there, or stands clear beyond it. null: it had not left yet
+  resumePoint(q) {
+    const L = this.train.length, from = this.stations[this.fromIdx], done = new Map(q.stops || []); let s = q.s;
+    if (!(s > from.stop + 60)) return null; if (s < from.s1 + 60 + L) s = from.s1 + 60 + L;
+    for (let i = this.fromIdx + 1; i <= this.toIdx; i++) {
+      const st = this.stations[i], a = st.homeS - 160, b = st.s1 + 60 + L; if (s <= a || s >= b) continue;
+      const ss = done.get(i); if (i < this.toIdx && ((ss && ss.done) || !this.required.includes(i))) s = Math.min(b, Math.max(a, this.stations[i + 1].homeS - 160)); else s = Math.max(a, from.stop);
+      break;
+    }
+    const next = this.stations.findIndex((st, i) => i > this.fromIdx && i <= this.toIdx && st.stop > s); return { s, next: next < 0 ? this.toIdx : next };
   }
   // ground height under a world point (projects onto the line to get track-frame coordinates)
   groundAtWorld(p) {

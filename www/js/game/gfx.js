@@ -69,6 +69,11 @@ export function batteryCap(g) {
   c.adapt = true; c.shadowEvery = 2;
   return c;
 }
+// Memory saver: only after the device has taken the graphics away twice in half an hour (tablets short of memory). Every effect
+// stays; the buffers behind them get smaller.
+export function memoryCap(g) {
+  const c = { ...g, memory: true, samples: 2 }; c.dpr = Math.min(g.dpr || 1, 1.25); if (SH_ORDER.indexOf(c.shadows) > 2) c.shadows = 'medium'; return c;
+}
 export function detectPreset(renderer) { return detectProfile(renderer).preset; }
 // Resolve the stored settings into a full option set.
 export function resolve(st) {

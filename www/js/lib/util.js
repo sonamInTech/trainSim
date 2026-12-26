@@ -128,6 +128,13 @@ export function canvasTex(w, h, draw, srgb = true) {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  // Once the picture is on the graphics card its canvas is let go (over 100 MB on a tablet, where canvases live in graphics
+  // memory too). Whoever asks for it again, a second upload or a copy of the texture, gets it drawn anew.
+  if (w * h >= 65536) {
+    let cv = c; const src = t.source;
+    Object.defineProperty(src, 'data', { configurable: true, enumerable: true, get() { if (!cv) { cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); } return cv; }, set(v) { cv = v; } });
+    t.onUpdate = () => { const old = cv; cv = null; if (old && 'width' in old) old.width = old.height = 1; };
+  }
   return t;
 }
 export const FONT = {

@@ -14,22 +14,26 @@ export function initTrackMaterials(lite = false) {
   TRACK_MAT._off = {}; // polygon-offset clones for network tracks are rebuilt with the materials
   TRACK_MAT.lite = lite; // phones / Low: plain box sleepers (12 triangles) and no rail clips (sub-pixel at those resolutions)
   if (TRACK_MAT.rail) { TRACK_MAT.sleeperGeo = TRACK_MAT.sleepers[lite ? 1 : 0]; return TRACK_MAT; }
-  // ballast: crushed granite (assets/tex, 2.4 x 2.55 m). Sleepers sink out of the bed with distance, so the shader lays
-  // their bands into the stone from there on (8 per 4.8 m along u, 2.7 m wide across v)
+  TRACK_MAT.wirePx = { value: 0.001 };
+  // ballast: crushed granite (assets/tex, 2.4 x 2.55 m). Where sleepers come so close together on the screen that they would
+  // shimmer, they sink out of the bed and the shader goes on with their bands (8 per 4.8 m along u, 2.7 m wide across v). The
+  // band has the sleeper's own colour, laid on after the dirt of the stones, so the change cannot be seen
   TRACK_MAT.ballast = new THREE.MeshStandardMaterial({ map: photo('ballast', { repeat: 2 }), normalMap: photo('ballast-n', { srgb: false, repeat: 2 }), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.96, vertexColors: true });
   TRACK_MAT.ballast.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-  { vec2 bu = vMapUv * 0.5; float fw = fwidth(bu.x * 8.0), band = 1.0 - smoothstep(0.2 - fw, 0.2 + fw, abs(fract(bu.x * 8.0 + 0.5) - 0.5)); band = mix(band, 0.4, smoothstep(0.35, 0.9, fw));
-    band *= step(abs(bu.y - 0.5), 0.2647) * smoothstep(26.0, 50.0, length(vViewPosition)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.285, 0.26), band * 0.85); }`);
+    sh.fragmentShader = 'float slBand = 0.0;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  { vec2 bu = vMapUv * 0.5; float fw = fwidth(bu.x * 8.0), hw = mix(0.2, 0.27, smoothstep(0.1, 0.35, fw)), band = 1.0 - smoothstep(hw - fw, hw + fw, abs(fract(bu.x * 8.0 + 0.5) - 0.5)); band = mix(band, 0.6, smoothstep(0.35, 0.9, fw)); // low over the track the raised sleepers hide much of the stone between them
+    slBand = band * step(abs(bu.y - 0.5), 0.2647) * smoothstep(0.09, 0.17, fw); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.372, 0.359, 0.33), slBand); }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, slBand)); rX = mix(rX, vec3(1.0), slBand);');
   };
-  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast'; tunnelLit(TRACK_MAT.ballast); relief(TRACK_MAT.ballast, 'ballast', { repeat: 2, depth: 0.02, steps: 12, near: 7, far: 18, wet: 0.7 }); // stones stand about 5 cm proud
+  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast2'; tunnelLit(TRACK_MAT.ballast); relief(TRACK_MAT.ballast, 'ballast', { repeat: 2, depth: 0.02, steps: 12, near: 7, far: 18, wet: 0.7 }); // stones stand about 5 cm proud
   // rails: bright worn running band, steel head, rusty web and foot (colours per profile vertex)
   TRACK_MAT.rail = weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.25, side: THREE.DoubleSide }), { scale: 1.3, bump: 0 }); tunnelLit(TRACK_MAT.rail);
   TRACK_MAT.railTop = new THREE.MeshStandardMaterial({ color: 0xdfe2e4, roughness: 0.14, metalness: 1 }); tunnelLit(TRACK_MAT.railTop);
   // PSC sleepers: weathered concrete with aggregate speckle, normal map & smooth distance sink to prevent Moire aliasing
   TRACK_MAT.sleeper = new THREE.MeshStandardMaterial({ map: photo('grain'), normalMap: photo('grain-n', { srgb: false }), roughness: 0.93, vertexColors: true }); TRACK_MAT.sleeper.color.setRGB(1.75, 1.68, 1.55);
   TRACK_MAT.sleeper.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace(
+    sh.uniforms.uWirePx = TRACK_MAT.wirePx;
+    sh.vertexShader = 'uniform float uWirePx;\n' + sh.vertexShader.replace(
       '#include <project_vertex>',
       `vec4 trPos = vec4( transformed, 1.0 );
       #ifdef USE_BATCHING
@@ -39,7 +43,13 @@ export function initTrackMaterials(lite = false) {
         trPos = instanceMatrix * trPos;
       #endif
       vec4 mvCheck = modelViewMatrix * trPos;
-      transformed.y -= smoothstep(24.0, 52.0, length(mvCheck.xyz)) * 0.15;
+      { // pixels from one sleeper to the next, as seen from here
+        vec3 along = vec3(1.0, 0.0, 0.0);
+      #ifdef USE_INSTANCING
+        along = mat3(instanceMatrix) * along;
+      #endif
+        float dc = length(mvCheck.xyz), px = 0.6 * length(cross(mvCheck.xyz / dc, mat3(modelViewMatrix) * along)) / (dc * uWirePx);
+        transformed.y -= (1.0 - smoothstep(2.6, 4.6, px)) * 0.15; }
       vec4 mvPosition = vec4( transformed, 1.0 );
       #ifdef USE_BATCHING
         mvPosition = batchingMatrix * mvPosition;
@@ -51,11 +61,11 @@ export function initTrackMaterials(lite = false) {
       gl_Position = projectionMatrix * mvPosition;`
     );
   };
-  TRACK_MAT.sleeper.customProgramCacheKey = () => 'ir-sleeper-sink'; tunnelLit(TRACK_MAT.sleeper, { instanced: true });
+  TRACK_MAT.sleeper.customProgramCacheKey = () => 'ir-sleeper-sink2'; tunnelLit(TRACK_MAT.sleeper, { instanced: true });
   TRACK_MAT.clip = new THREE.MeshStandardMaterial({ color: 0x2b2e32, roughness: 0.55, metalness: 0.6 });
   TRACK_MAT.wire = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.4, metalness: 0.85 }); tunnelLit(TRACK_MAT.wire);
   // wires are thinner than a pixel from a few metres on: hold them near one pixel, so they stay lines instead of flickering dashes
-  { const w = TRACK_MAT.wire, prev = w.onBeforeCompile, key = w.customProgramCacheKey; TRACK_MAT.wirePx = { value: 0.001 };
+  { const w = TRACK_MAT.wire, prev = w.onBeforeCompile, key = w.customProgramCacheKey;
     w.onBeforeCompile = (sh, r) => { prev.call(w, sh, r); sh.uniforms.uWirePx = TRACK_MAT.wirePx; sh.vertexShader = 'uniform float uWirePx; attribute vec3 aOff;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   { float dw = length((modelViewMatrix * vec4(position, 1.0)).xyz); transformed += aOff * max(0.0, uWirePx * dw * mix(0.5, 0.2, smoothstep(90.0, 500.0, dw)) - 0.007); }`); };
     w.customProgramCacheKey = () => 'wire' + key.call(w); }
