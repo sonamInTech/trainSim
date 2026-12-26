@@ -5,6 +5,7 @@
 // and a lamp code are packed into attributes, the paint colour and lamp state are per instance, so all the
 // traffic of one model draws in a single instanced call. Wheels are separate instances so they can spin.
 // Vehicles face +X; Y up; +Z is the vehicle's right side.
+import { rimLight } from './surface.js';
 import { THREE, V3, PI, clamp } from '../lib/util.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -34,7 +35,7 @@ export function vehicleMat() {
   else if (vVE > 3.5) totalEmissiveRadiance += vec3(1.0, 0.72, 0.4) * uNight * 1.1;`);
   };
   m.customProgramCacheKey = () => (VLITE ? 'vehicle1lite' : 'vehicle1');
-  VMAT = m; return m;
+  VMAT = VLITE ? m : rimLight(m); return m;
 }
 
 /* ---------------- geometry kit ---------------- */

@@ -6,6 +6,7 @@
 //   pivot   the joint it rotates about, joint2.xyz the parent joint, joint2.w the knee direction
 // The vertex shader runs walk / idle / talk / wave / work / sit / graze / run / rest cycles per instance, so
 // hundreds of people and animals animate in a few instanced draws. Characters face +X, up +Y, left -Z.
+import { rimLight } from './surface.js';
 import { THREE, V3, PI, clamp } from '../lib/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -478,10 +479,15 @@ function buildRigMat(textured) {
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vec3 N0 = objectNormal;\n' + RIG + '\n objectNormal = N;')
       .replace('#include <begin_vertex>', 'vec3 transformed = P;');
     sh.fragmentShader = 'varying float vZone;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = vZone > 3.5 && vZone < 4.5 ? 0.45 : vZone > 2.5 && vZone < 3.5 ? 0.6 : vZone > 4.5 ? 0.7 : 0.88;`);
+  roughnessFactor = vZone > 3.5 && vZone < 4.5 ? 0.45 : vZone > 2.5 && vZone < 3.5 ? 0.6 : vZone > 4.5 ? 0.7 : 0.88;`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+  { // light under the skin: the edge of the shadow turns warm and soft, thin parts glow against the sun; cloth lets a little through
+    vec3 Ls = directionalLights[0].direction; float nl = dot(normal, Ls), skin = step(2.5, vZone) * step(vZone, 3.5), thru = pow(clamp(dot(-Ls, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+    reflectedLight.directDiffuse += directLight.color * RECIPROCAL_PI * diffuseColor.rgb * (skin * vec3(1.0, 0.36, 0.2) * (0.42 * smoothstep(-0.5, 0.05, nl) * (1.0 - smoothstep(0.05, 0.6, nl)) + 0.35 * thru) + (1.0 - skin) * 0.2 * thru * step(vZone, 2.5)); }
+  #endif`);
   };
-  m.customProgramCacheKey = () => textured && BLENDER_TEX ? 'creature2tex' : 'creature2';
-  return m;
+  m.customProgramCacheKey = () => textured && BLENDER_TEX ? 'creature3tex' : 'creature3';
+  return rimLight(m);
 }
 export function creatureMat(textured = false) {
   if (textured && BLENDER_TEX) return HMAT || (HMAT = buildRigMat(true));

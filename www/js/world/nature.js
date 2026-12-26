@@ -6,6 +6,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { shared } from './props.js';
 import { NATURAL_GREEN } from './look.js';
 import { photo, ready } from './photo.js';
+import { WET, FXU, MIRROR_GLSL, mirrorUniforms, reportMirror } from './surface.js';
 import { dominantRegionAt } from './route.js';
 import { sunThrough, selfGlow, LEAF_SHINE, leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, TREE_LOD, WOOD_LOD, COVER_K, DITHER } from './foliage.js';
 
@@ -30,10 +31,11 @@ export const cloudShade = { value: 0.3 };
 export const strawTone={value:0};
 export function upgradeGround(mat, region) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uTime = shared.time; sh.uniforms.uCloud = cloudShade; sh.uniforms.uWet = WET; sh.uniforms.uStraw=strawTone; sh.uniforms.uTurf = ready(photo('turf', { srgb: false })); sh.uniforms.uSoil = ready(photo('soil', { srgb: false }));
+    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uTime = shared.time; sh.uniforms.uCloud = cloudShade; sh.uniforms.uWet = WET; sh.uniforms.uStraw=strawTone; sh.uniforms.uTurf = ready(photo('turf', { srgb: false })); sh.uniforms.uSoil = ready(photo('soil', { srgb: false })); sh.uniforms.uSoilD = ready(photo('soil-d', { srgb: false })); sh.uniforms.uTurfD = ready(photo('turf-d', { srgb: false })); sh.uniforms.uRelief = FXU.relief;
     sh.vertexShader = 'attribute float aBeach; varying float vBeach; varying vec3 vWPos;\nvarying vec2 vGUv;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGUv = uv; vBeach=aBeach;');
-    sh.fragmentShader = 'varying float vBeach; uniform sampler2D uNoise, uTurf, uSoil; uniform float uTime, uCloud, uWet, uStraw;\nvec3 rel(vec3 c) { return dot(c, c) < 1e-4 ? vec3(1.0) : c * 2.0; } // a photo divided by its own average\n\nvarying vec3 vWPos;\nvarying vec2 vGUv;\nfloat gPuddle = 0.0;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = mix(roughnessFactor, mix(0.55, 0.04, gPuddle), uWet);`).replace('#include <map_fragment>', `#include <map_fragment>
+    sh.fragmentShader = 'varying float vBeach; uniform sampler2D uNoise, uTurf, uSoil, uSoilD, uTurfD; uniform float uTime, uCloud, uWet, uStraw, uRelief; vec3 gBump = vec3(0.0); float gHollow = 1.0;\nvec3 rel(vec3 c) { return dot(c, c) < 1e-4 ? vec3(1.0) : c * 2.0; } // a photo divided by its own average\n\nvarying vec3 vWPos;\nvarying vec2 vGUv;\nfloat gPuddle = 0.0;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, mix(0.55, 0.04, gPuddle), uWet);`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if (uRelief > 0.0) normal = normalize(normal + mat3(viewMatrix) * gBump * (1.0 - 0.7 * uWet) * (1.0 - gPuddle * uWet));`).replace('#include <map_fragment>', `#include <map_fragment>
   vec2 wp = vWPos.xz; float gTurf = 0.0, gEarth = 0.0; vec3 gSoil;
   vec4 n0 = texture2D(uNoise, wp * 1.9), n1 = texture2D(uNoise, wp * 0.29), n2 = texture2D(uNoise, wp * 0.041), n3 = texture2D(uNoise, wp * 0.0057);
   float det = n1.r * 0.42 + n2.g * 0.36 + n3.b * 0.22;
@@ -63,7 +65,11 @@ export function upgradeGround(mat, region) {
   // real turf and soil: two sizes of each photo, turned against each other so the repeat never shows
   { vec2 wr = vec2(wp.x * 0.8 - wp.y * 0.6, wp.x * 0.6 + wp.y * 0.8); vec3 tA = rel(texture2D(uTurf, wp * 0.42).rgb), tB = rel(texture2D(uTurf, wr * 0.093).rgb), fn = normalize(cross(dFdx(vWPos), dFdy(vWPos))), an = abs(fn);
     float steep = smoothstep(0.86, 0.66, an.y); vec2 su = an.y > 0.76 ? wr : an.x > an.z ? vWPos.zy : vWPos.xy; vec3 sA = rel(texture2D(uSoil, su * 0.47).rgb); gSoil = sA; // cuttings: the photo lies on the face, not stretched down it
-    float soil = clamp(max(gEarth, 1.0 - gTurf), 0.0, 1.0); diffuseColor.rgb *= mix(tA * tA * mix(vec3(1.0), tB, 0.8), sA * mix(vec3(0.7 + 0.6 * n1.b), sA * vec3(0.66, 0.53, 0.44), steep), soil); }
+    float soil = clamp(max(gEarth, 1.0 - gTurf), 0.0, 1.0);
+    // scanned relief of the same two photos: clods and tufts catch the light, hollows stay dark (gBump lies in the plane of the ground)
+    float gK = uRelief * (1.0 - smoothstep(14.0, 60.0, length(cameraPosition - vWPos))) * (1.0 - steep);
+    if (gK > 0.01) { vec3 dS = texture2D(uSoilD, wr * 0.47).rgb, dT = texture2D(uTurfD, wp * 0.42).rgb; if (dS.b + dT.b > 0.01) { vec2 bS = dS.xy * 2.0 - 1.0; bS = vec2(bS.x * 0.8 + bS.y * 0.6, -bS.x * 0.6 + bS.y * 0.8); vec2 bb = mix((dT.xy * 2.0 - 1.0) * 1.1, bS * 1.5, soil); gBump = vec3(bb.x, 0.0, bb.y) * gK; float gh = mix(dT.b, dS.b, soil); gHollow = mix(1.0, 0.72 + 0.5 * gh, gK); } }
+    diffuseColor.rgb *= gHollow; diffuseColor.rgb *= mix(tA * tA * mix(vec3(1.0), tB, 0.8), sA * mix(vec3(0.7 + 0.6 * n1.b), sA * vec3(0.66, 0.53, 0.44), steep), soil); }
   #if ${region === 'punjab' || region === 'gangetic' ? 1 : 0}
     // the painted map's alpha tells each field's row direction (1.0 along the line, ~0.84 across, ~0.69 none)
     float code = diffuseColor.a; diffuseColor.a = 1.0;
@@ -115,7 +121,7 @@ export function upgradeGround(mat, region) {
   #endif
 `);
   };
-  mat.customProgramCacheKey = () => 'ground-' + region;
+  mat.customProgramCacheKey = () => 'ground2-' + region;
   mat.needsUpdate = true;
   return mat;
 }
@@ -590,7 +596,7 @@ export function* detailChunk(path, ground, region, s0, s1, seed, avoidNear, qual
 }
 
 /* ---------------- surfaces: wetness, water, grime ---------------- */
-export const WET = { value: 0 };
+export { WET };
 let WNORM = null;
 // tileable normal map derived from the noise texture's fine channels (for water ripples and puddles)
 export function waterNormals() {
@@ -609,10 +615,10 @@ export function waterNormals() {
 // Fresnel-weighted sheen; murky river/pond water rather than a swimming pool.
 export function waterMaterial(color = 0x2f5a5c, { opacity = 0.94, scale = 0.18, flow = [0.02, 0.01] } = {}) {
   const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.05, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.08, transparent: opacity < 1, opacity, normalMap: waterNormals(), normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 1.25 });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = shared.time;
+  reportMirror(m); m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = shared.time; mirrorUniforms(sh);
     sh.vertexShader = 'varying vec3 vWW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform float uTime; varying vec3 vWW;\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform float uTime; varying vec3 vWW;\n' + MIRROR_GLSL + sh.fragmentShader
       .replace('#include <normal_fragment_maps>', `vec2 wuv = vWW.xz * ${scale.toFixed(3)};
   vec3 n1 = texture2D(normalMap, wuv + uTime * vec2(${flow[0].toFixed(3)}, ${flow[1].toFixed(3)})).xyz * 2.0 - 1.0;
   vec3 n2 = texture2D(normalMap, wuv * 2.3 - uTime * vec2(${(flow[1] * 1.3).toFixed(3)}, ${(flow[0] * 0.8).toFixed(3)})).xyz * 2.0 - 1.0;
@@ -628,9 +634,11 @@ export function waterMaterial(color = 0x2f5a5c, { opacity = 0.94, scale = 0.18, 
   #ifdef USE_FOG
     outgoingLight = mix(outgoingLight, fogColor * (.64 + .2 * mapN.z), fres * .68);
   #endif
+  { // the banks, bridge and sky really standing in it (planar reflection), broken by the ripples
+    vec4 mr = mirrorAt(vWW, mapN.xy * vec2(0.035, 0.06)); float ff = 0.05 + 0.95 * pow(1.0 - clamp(dot(normalize(vViewPosition), normalize(mix(nonPerturbedNormal, normal, 0.35))), 0.0, 1.0), 3.0); outgoingLight = mix(outgoingLight, mr.rgb * 0.94, mr.a * clamp(ff * 1.25, 0.12, 0.92)); }
   #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'water-' + scale + flow.join();
+  m.customProgramCacheKey = () => 'water2-' + scale + flow.join();
   return m;
 }
 // Fine grime / roughness variation for painted and metal train surfaces (kills the uniform plastic look).

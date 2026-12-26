@@ -9,6 +9,7 @@ import { setMode } from './creatures.js';
 import { platformKit, trainShed, grandBuilding } from './stationkit.js';
 import { DISTINCT_MAJOR_STYLES, distinctLength, buildDistinctStation, addSubwaysAndEscalators } from './StationGenerator.js';
 import { photo, weather } from './photo.js';
+import { relief } from './surface.js';
 import { architecture } from './StationArchitecture.js';
 import { getStationIdentity } from './StationIdentityManager.js';
 
@@ -16,13 +17,13 @@ let SM = null;
 export function stationMaterials() {
   if (SM) return SM;
   SM = {
-    plat: new THREE.MeshStandardMaterial({ map: photo('paver'), normalMap: photo('paver-n', { srgb: false }), roughness: 0.82 }),
+    plat: relief(new THREE.MeshStandardMaterial({ map: photo('paver'), normalMap: photo('paver-n', { srgb: false }), roughness: 0.9 }), 'paver', { depth: 0.004, steps: 5, near: 7, far: 16, wet: 1, pave: true }),
     edge: weather(new THREE.MeshStandardMaterial({ color: 0x9a968e, roughness: 0.85 })),
     yellow: weather(new THREE.MeshStandardMaterial({ color: 0xd9a514, roughness: 0.7 }), { scale: 0.8 }),
     roofTop: weather(new THREE.MeshStandardMaterial({ color: 0x3d6f5a, roughness: 0.6, metalness: 0.15, side: THREE.DoubleSide }), { bump: 0 }),
     steel: weather(new THREE.MeshStandardMaterial({ color: 0x7f868a, roughness: 0.6, metalness: 0.12 }), { k: 0.9 }),
     wall: weather(new THREE.MeshStandardMaterial({ vertexColors: true, map: wallTexture(), roughness: 0.88 })),
-    brick: new THREE.MeshStandardMaterial({ map: photo('brick', { repeat: 4 }), normalMap: photo('brick-n', { srgb: false, repeat: 4 }), roughness: 0.92 }),
+    brick: relief(new THREE.MeshStandardMaterial({ map: photo('brick', { repeat: 4 }), normalMap: photo('brick-n', { srgb: false, repeat: 4 }), roughness: 0.92 }), 'brick', { repeat: 4, depth: 0.014, steps: 7, near: 9, far: 22, hollow: 0.55 }),
     plain: weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })),
     tile: weather(new THREE.MeshStandardMaterial({ color: 0x8a4030, roughness: 0.85, side: THREE.DoubleSide })),
     glass: weather(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0, emissive: 0xffd9a0, emissiveIntensity: 0 }), { k: 0, bump: 0, frame: true }),

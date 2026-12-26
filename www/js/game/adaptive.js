@@ -1,16 +1,16 @@
 // Adaptive quality: watches real frame times and walks a ladder of runtime-cheap quality steps.
 //   L0 preset as chosen · L1 resolution 85% · L2 resolution 72% + nearer tree impostors · L3 shadows one step
-//   down · L4 bloom/AO off (colour grade kept) · L5 resolution 60% + shorter draw distance
+//   down, air light and reflections off (fx) · L4 bloom/AO off (colour grade kept) · L5 resolution 60% + shorter draw distance
 // It steps down when the 75th-percentile frame time stays above target for two 2-second windows, and steps
 // back up only after a long calm spell (or when the GPU timer shows clear headroom), with a cooldown after
 // every change so quality never flickers. The level that proved stable is remembered per preset.
 export const LADDER = [
-  { res: 1, lod: 1, shadow: 0, post: true, draw: 1 },
-  { res: 0.85, lod: 1, shadow: 0, post: true, draw: 1 },
-  { res: 0.72, lod: 0.75, shadow: 0, post: true, draw: 1 },
-  { res: 0.72, lod: 0.7, shadow: 1, post: true, draw: 1 },
-  { res: 0.72, lod: 0.65, shadow: 1, post: false, draw: 1 },
-  { res: 0.6, lod: 0.55, shadow: 2, post: false, draw: 0.75 },
+  { res: 1, lod: 1, shadow: 0, post: true, draw: 1, fx: true },
+  { res: 0.85, lod: 1, shadow: 0, post: true, draw: 1, fx: true },
+  { res: 0.72, lod: 0.75, shadow: 0, post: true, draw: 1, fx: true },
+  { res: 0.72, lod: 0.7, shadow: 1, post: true, draw: 1, fx: false },
+  { res: 0.72, lod: 0.65, shadow: 1, post: false, draw: 1, fx: false },
+  { res: 0.6, lod: 0.55, shadow: 2, post: false, draw: 0.75, fx: false },
 ];
 export class Adaptive {
   constructor(apply, { targetMs = 17.5, start = 0 } = {}) {

@@ -3,6 +3,7 @@
 import { THREE, V3, PI, Batch, box, canvasTex, FONT, lerp, clamp, smooth } from '../lib/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { photo, weather } from './photo.js';
+import { relief } from './surface.js';
 
 export const LAMP_GAP = 36, CREST = 10.2; // CREST: height of the hill over the rails right behind a portal
 // cross-section: c = centre line, R = half width, cy = springing, rise = height of the arch, lo / hi = edges of the cutting floor
@@ -68,6 +69,7 @@ function mats(region) {
   // the lining was limewashed once and has little of the stone's own colour left
   const lining = tunnelLit(new THREE.MeshStandardMaterial(o)), stone = weather(new THREE.MeshStandardMaterial(o), { k: 0.7, bump: 0 });
   lining.color.copy(col).lerp(new THREE.Color(0x8a8478), 0.72).multiplyScalar(4.6); lining.shadowSide = THREE.DoubleSide; stone.color.copy(col).multiplyScalar(4.2);
+  for (const m of [lining, stone]) relief(m, 'masonry', { depth: 0.022, steps: 8, near: 10, far: 26, wet: 0.4 });
   return (TM[key] = { lining, stone });
 }
 const UV = 1 / 2.1;

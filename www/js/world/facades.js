@@ -8,6 +8,7 @@
 import { THREE, rng, PI, FONT } from '../lib/util.js';
 import { NIGHT } from './life.js';
 import { weather } from './photo.js';
+import { FXU } from './surface.js';
 
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const rgb = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
@@ -298,14 +299,21 @@ export function facadeMat() {
   if (MAT) return MAT;
   MAT = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0 });
   MAT.onBeforeCompile = (sh) => {
-    sh.uniforms.uFac = uMap;
+    sh.uniforms.uFac = uMap; sh.uniforms.uRelief = FXU.relief;
     sh.vertexShader = 'attribute vec2 aF; attribute vec3 aCol; varying vec2 vF; varying vec2 vFu; varying vec3 vPaint;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vF = aF; vFu = uv; vPaint = aCol;');
-    sh.fragmentShader = `uniform highp sampler2DArray uFac; varying vec2 vF; varying vec2 vFu; varying vec3 vPaint; float fcGlass = 0.0; vec3 fcLit = vec3(0.0);
+    sh.fragmentShader = `uniform float uRelief; uniform highp sampler2DArray uFac; varying vec2 vF; varying vec2 vFu; varying vec3 vPaint; float fcGlass = 0.0; vec3 fcLit = vec3(0.0);
 float fcH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n` + sh.fragmentShader.replace('#include <map_fragment>', `
   { float lay = floor(vF.x + 0.5), num = floor(vF.y + 0.5); vec2 dx = dFdx(vFu), dy = dFdy(vFu), tuv = vFu; float h = 0.0;
     if (num >= 0.0) { vec2 c = floor(vFu), f = clamp(vFu - c, 0.004, 0.996);
       tuv = (vec2(floor(fcH(vec2(c.x + 7.0, num * 3.0 + 1.0)) * 3.999), floor(fcH(vec2(c.x + num * 5.0, c.y * 3.0 + num)) * 3.999)) + f) * 0.25; dx *= 0.25; dy *= 0.25; h = fcH(vec2(c.x * 1.7 + num, c.y * 2.3 + lay)); }
     vec4 t = textureGrad(uFac, vec3(tuv, lay), dx, dy);
+    // glass stands back in the wall: look for it where the line of sight meets that depth, and show the reveal in between
+    float nr = uRelief * (1.0 - smoothstep(45.0, 90.0, length(vViewPosition)));
+    if (num >= 0.0 && nr > 0.01) { vec3 q0 = -dFdx(vViewPosition), q1 = -dFdy(vViewPosition), fn = normalize(vNormal); vec2 s0 = dFdx(vFu), s1 = dFdy(vFu); vec3 c1 = cross(q1, fn), c0 = cross(fn, q0), Tu = c1 * s0.x + c0 * s1.x, Tv = c1 * s0.y + c0 * s1.y; float dt = dot(q0, c1);
+      if (abs(dt) > 1e-9) { Tu /= dt; Tv /= dt; vec3 vv = normalize(vViewPosition); vec2 of = vec2(dot(vv, Tu), dot(vv, Tv)) / max(dot(vv, fn), 0.3) * 0.17 * nr, c = floor(vFu), g1 = clamp(vFu - c - of, 0.004, 0.996), cell = tuv * 4.0 - clamp(vFu - c, 0.004, 0.996);
+        vec4 tb = textureGrad(uFac, vec3((cell + g1) * 0.25, lay), dx, dy); float top = textureGrad(uFac, vec3((cell + clamp(g1 + vec2(0.0, 0.045), 0.004, 0.996)) * 0.25, lay), dx, dy).a;
+        float gb = smoothstep(0.35, 0.65, tb.a), ga = smoothstep(0.35, 0.65, t.a); vec4 rev = vec4(vec3(0.46), 0.0);
+        t = mix(mix(t, rev, ga), vec4(tb.rgb * mix(0.62, 1.0, smoothstep(0.3, 0.7, top)), tb.a), gb * max(ga, step(0.5, ga))); } }
     float mx = max(t.r, max(t.g, t.b)), sat = (mx - min(t.r, min(t.g, t.b))) / max(mx, 0.02), own = smoothstep(0.12, 0.34, sat), lum = dot(vPaint, vec3(0.3, 0.6, 0.1));
     diffuseColor.rgb = t.rgb * mix(vPaint, vec3(0.55 + 0.5 * lum), own);
     fcGlass = num >= 0.0 ? t.a : 0.0;
@@ -315,7 +323,7 @@ float fcH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= fcLit;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.16, fcGlass);');
   };
-  MAT.customProgramCacheKey = () => 'facade1';
+  MAT.customProgramCacheKey = () => 'facade2';
   weather(MAT, { k: 0.75, scale: 0.4, bump: 0.6 });
   NIGHT.extra.add(MAT); return MAT;
 }

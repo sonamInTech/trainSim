@@ -11,5 +11,7 @@ All scans are CC0 (public domain) from Poly Haven, repackaged for the game.
 - leaves (sprays laid from single scanned leaves, and bark): "Island Tree 01", "Jacaranda Tree", Rob Tuytel and Rico Cilliers
 - turf: "Grass Ground", Charlotte Baglioni. soil: "Brown Mud Dry", Rob Tuytel. rock: "Rock 08", Rob Tuytel
 - ballast: crushed stones modelled for the game with the surface of "Rock 08", Rob Tuytel
+- height, roughness and shading of the same surfaces: brick-x and masonry-x from the maps of "Large Red Bricks" and "Medieval
+  Blocks 03"; soil-d from "Brown Mud Dry"; turf-d from "Grass Ground"; ballast-x and paver-x worked out from the game's own maps
 Each asset is at https://polyhaven.com/a/<name in lower case with underscores>. turf, soil and rock are divided by their
 own average colour (mid-grey = unchanged), so the game's regional ground colours stay in charge.

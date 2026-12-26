@@ -4,6 +4,7 @@ import { THREE, PI, canvasTex, rng } from '../lib/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PREFAB } from './props.js';
 import { photo, weather } from './photo.js';
+import { relief } from './surface.js';
 import { tunnelLight, tunnelLit } from './tunnel.js';
 
 const RAIL = [[-0.075, -0.172], [0.075, -0.172], [0.075, -0.160], [0.012, -0.140], [0.008, -0.06], [0.036, -0.045], [0.036, -0.006], [0.03, 0], [-0.03, 0], [-0.036, -0.006], [-0.036, -0.045], [-0.008, -0.06], [-0.012, -0.140], [-0.075, -0.160]];
@@ -21,7 +22,7 @@ export function initTrackMaterials(lite = false) {
   { vec2 bu = vMapUv * 0.5; float fw = fwidth(bu.x * 8.0), band = 1.0 - smoothstep(0.2 - fw, 0.2 + fw, abs(fract(bu.x * 8.0 + 0.5) - 0.5)); band = mix(band, 0.4, smoothstep(0.35, 0.9, fw));
     band *= step(abs(bu.y - 0.5), 0.2647) * smoothstep(26.0, 50.0, length(vViewPosition)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.285, 0.26), band * 0.85); }`);
   };
-  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast'; tunnelLit(TRACK_MAT.ballast);
+  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast'; tunnelLit(TRACK_MAT.ballast); relief(TRACK_MAT.ballast, 'ballast', { repeat: 2, depth: 0.02, steps: 12, near: 7, far: 18, wet: 0.7 }); // stones stand about 5 cm proud
   // rails: bright worn running band, steel head, rusty web and foot (colours per profile vertex)
   TRACK_MAT.rail = weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.25, side: THREE.DoubleSide }), { scale: 1.3, bump: 0 }); tunnelLit(TRACK_MAT.rail);
   TRACK_MAT.railTop = new THREE.MeshStandardMaterial({ color: 0xdfe2e4, roughness: 0.14, metalness: 1 }); tunnelLit(TRACK_MAT.railTop);

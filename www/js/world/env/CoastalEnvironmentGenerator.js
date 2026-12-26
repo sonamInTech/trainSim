@@ -6,6 +6,7 @@ import { biomeWeightsAt } from '../route.js';
 import { coastalInfoAt, SEA_DEPTH } from '../terrain.js';
 import { shared } from '../props.js';
 import { waterMaterial, waterNormals, initTrees, treeMesh } from '../nature.js';
+import { MIRROR_GLSL, mirrorUniforms, reportMirror } from '../surface.js';
 
 let OCEAN_MAT = null;
 let BACKWATER_MAT = null;
@@ -23,8 +24,8 @@ function mats() {
       normalScale: new THREE.Vector2(0.45, 0.45),
       envMapIntensity: 0.55,
     });
-    OCEAN_MAT.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = shared.time;
+    reportMirror(OCEAN_MAT); OCEAN_MAT.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = shared.time; mirrorUniforms(sh);
       sh.vertexShader = 'attribute float aShore;\nattribute float aAlong;\nuniform float uTime;\nvarying float vShore;\nvarying float vAlong;\nvarying vec3 vWorldPos;\n' +
         sh.vertexShader
           .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -36,7 +37,7 @@ function mats() {
   transformed.y += (swell1 + swell2) * damp;`)
           .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
 
-      sh.fragmentShader = 'uniform float uTime;\nvarying float vShore;\nvarying float vAlong;\nvarying vec3 vWorldPos;\n' +
+      sh.fragmentShader = MIRROR_GLSL + 'uniform float uTime;\nvarying float vShore;\nvarying float vAlong;\nvarying vec3 vWorldPos;\n' +
         sh.fragmentShader
           .replace('#include <normal_fragment_maps>', `vec2 wuv = vWorldPos.xz * 0.045;
   vec3 n1 = texture2D(normalMap, wuv + uTime * vec2(0.018, 0.011)).xyz * 2.0 - 1.0;

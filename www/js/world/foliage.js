@@ -235,10 +235,10 @@ export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0
     if (instanceColor.r > 3.0) { inWood = ${WOOD_LOD.toFixed(2)}; vColor.r -= 4.0 * color.r; } // forest trees carry a mark in their tint
   #endif
   vLod = 1.0 - smoothstep(uTreeLod.x * inWood, uTreeLod.y * inWood, distance(ip.xz, cameraPosition.xz)); if (vLod <= 0.0) transformed *= 0.0;` : ''}`);
-    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.mipmaps.length ? 0 : keep)).replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.6) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(glow));
+    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.mipmaps.length ? 0 : keep)).replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.8) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(glow));
     sh.fragmentShader = 'uniform float uNightL;\n' + (lod ? 'varying float vLod;\n' + DITHER : '') + fs;
   };
-  m.customProgramCacheKey = () => 'fol2-' + [key, amp, hMin, trans, glow, lod, keep].join();
+  m.customProgramCacheKey = () => 'fol3-' + [key, amp, hMin, trans, glow, lod, keep].join();
   return m;
 }
 // aCov per instance: tile, distance (m) at which it has dissolved completely, sway, foot shade
@@ -265,7 +265,7 @@ export function coverMaterial(night) {
     vPatch *= mix(aCov.w, 1.05, min(1.0, position.y * 1.3));
   }`);
     sh.fragmentShader = 'uniform float uNightL; varying vec3 vPatch; varying float vLod;\n' + DITHER + foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' + alphaKeep(map.image.width, map.image.height, map.mipmaps.length ? 0 : 0.22) + '\n  diffuseColor.rgb *= vPatch;').replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN)
-      .replace('#include <lights_fragment_end>', sunThrough(0.16)).replace('#include <emissivemap_fragment>', selfGlow(0.03));
+      .replace('#include <lights_fragment_end>', sunThrough(0.26)).replace('#include <emissivemap_fragment>', selfGlow(0.03));
   };
-  m.customProgramCacheKey = () => 'cover2'; return m;
+  m.customProgramCacheKey = () => 'cover3'; return m;
 }

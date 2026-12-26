@@ -3,6 +3,7 @@
 import { THREE, V3, PI, clamp, lerp } from '../lib/util.js';
 import { M, setHeadlights } from '../lib/materials.js';
 import { spinWheels } from '../trains/vehicle.js';
+import { rimLight } from '../world/surface.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Merge every static mesh of a vehicle body (shell, frames, grilles, handrails, windows...) into one mesh per
@@ -147,6 +148,7 @@ export class TrainOnTrack {
     if (!opts.noProxy) for (const v of this.vehicles) shadowProxy(v);
     bogieLOD.near = ['mobile', 'low'].includes((window.__gfx || {}).preset) ? 45 : 90;
     if (!opts.noProxy) for (const v of this.vehicles) for (const bg of v.bogies) bogieStandIn(bg); // clones copy the stand-in with the bogie // one shadow-casting proxy per vehicle instead of ~40 shadow draw calls
+    if (!['mobile', 'low'].includes((window.__gfx || {}).preset)) for (const v of this.vehicles) v.group.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) rimLight(m); });
     let off = 0; this.offsets = [];
     for (const v of this.vehicles) { this.offsets.push(off + v.length / 2); off += v.length; this.root.add(v.group); }
     this.length = off; this.dist = 0; this.sHead = 0; this.t = 0;

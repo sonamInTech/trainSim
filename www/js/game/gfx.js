@@ -2,11 +2,11 @@
 import { THREE } from '../lib/util.js';
 
 export const PRESETS = {
-  mobile: { shadows: 'low', scale: 0.9, draw: 'phone', veg: 0.45, tex: 'medium', aa: 'msaa', post: false, ao: false, weather: 'reduced', bright: 1, contrast: 1, adapt: true, dpr: 1.25 },
-  low: { shadows: 'off', scale: 0.75, draw: 'near', veg: 0.3, tex: 'low', aa: 'msaa', post: false, ao: false, weather: 'reduced', bright: 1, contrast: 1, adapt: true, dpr: 1 },
-  medium: { shadows: 'medium', scale: 1, draw: 'medium', veg: 0.6, tex: 'medium', aa: 'msaa', post: false, ao: false, weather: 'full', bright: 1, contrast: 1, adapt: true, dpr: 1.25 },
-  high: { shadows: 'high', scale: 1, draw: 'far', veg: 1, tex: 'high', aa: 'msaa', post: true, ao: false, weather: 'full', bright: 1, contrast: 1, adapt: true, dpr: 1.5 },
-  ultra: { shadows: 'ultra', scale: 1, draw: 'ultra', veg: 1.3, tex: 'high', aa: 'smaa', post: true, ao: true, weather: 'full', bright: 1, contrast: 1, adapt: false, dpr: 2 },
+  mobile: { shadows: 'low', scale: 0.9, draw: 'phone', veg: 0.45, tex: 'medium', aa: 'msaa', post: false, ao: false, fx: false, relief: false, weather: 'reduced', bright: 1, contrast: 1, adapt: true, dpr: 1.25 },
+  low: { shadows: 'off', scale: 0.75, draw: 'near', veg: 0.3, tex: 'low', aa: 'msaa', post: false, ao: false, fx: false, relief: false, weather: 'reduced', bright: 1, contrast: 1, adapt: true, dpr: 1 },
+  medium: { shadows: 'medium', scale: 1, draw: 'medium', veg: 0.6, tex: 'medium', aa: 'msaa', post: false, ao: false, fx: false, relief: true, weather: 'full', bright: 1, contrast: 1, adapt: true, dpr: 1.25 },
+  high: { shadows: 'high', scale: 1, draw: 'far', veg: 1, tex: 'high', aa: 'msaa', post: true, ao: true, fx: true, relief: true, weather: 'full', bright: 1, contrast: 1, adapt: true, dpr: 1.5 },
+  ultra: { shadows: 'ultra', scale: 1, draw: 'ultra', veg: 1.3, tex: 'high', aa: 'smaa', post: true, ao: true, fx: true, relief: true, weather: 'full', bright: 1, contrast: 1, adapt: false, dpr: 2 },
 };
 export const OPTIONS = {
   shadows: [['off', 'Off'], ['low', 'Low (1024)'], ['medium', 'Medium (2048)'], ['high', 'High (4096)'], ['ultra', 'Ultra (4096, wide)']],
@@ -16,14 +16,16 @@ export const OPTIONS = {
   tex: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
   aa: [['off', 'Off'], ['msaa', 'MSAA 4x'], ['smaa', 'MSAA + SMAA']],
   post: [[false, 'Off'], [true, 'Bloom + colour grading']],
-  ao: [[false, 'Off'], [true, 'GTAO']],
+  ao: [[false, 'Off'], [true, 'On']],
+  fx: [[false, 'Off'], [true, 'On']],
+  relief: [[false, 'Off'], [true, 'On']],
   weather: [['reduced', 'Reduced'], ['full', 'Full']],
   bright: [[0.85, 'Darker'], [1, 'Normal'], [1.15, 'Brighter'], [1.3, 'Brightest']],
   contrast: [[0.92, 'Soft'], [1, 'Normal'], [1.08, 'Strong']],
   adapt: [[false, 'Off'], [true, 'On (keeps frame rate)']],
   dpr: [[1, '1x'], [1.25, '1.25x'], [1.5, '1.5x'], [2, '2x (sharpest)']],
 };
-export const LABELS = { shadows: 'Shadow quality', scale: 'Render resolution', draw: 'Draw distance', veg: 'Vegetation density', tex: 'Texture quality', aa: 'Anti-aliasing', post: 'Post-processing', ao: 'Ambient occlusion', weather: 'Weather effects', bright: 'Brightness (exposure)', contrast: 'Contrast (with post-processing)', adapt: 'Adaptive quality', dpr: 'Max pixel ratio' };
+export const LABELS = { shadows: 'Shadow quality', scale: 'Render resolution', draw: 'Draw distance', veg: 'Vegetation density', tex: 'Texture quality', aa: 'Anti-aliasing', post: 'Post-processing', ao: 'Ambient occlusion', fx: 'Sunbeams, mist and reflections', relief: 'Surface depth (parallax)', weather: 'Weather effects', bright: 'Brightness (exposure)', contrast: 'Contrast (with post-processing)', adapt: 'Adaptive quality', dpr: 'Max pixel ratio' };
 export const DRAW = { phone: [200, 600], near: [300, 800], medium: [400, 1300], far: [500, 1900], ultra: [600, 2500] }; // metres behind / ahead
 export const SHADOW = { low: [1024, 48], medium: [2048, 70], high: [4096, 85], ultra: [4096, 120] };   // map size / half extent
 
@@ -56,12 +58,12 @@ export function detectProfile(renderer) {
 }
 // Battery saver: caps applied on top of any preset while the device runs on battery (or always, if chosen).
 // A laptop GPU on battery gets a small fraction of its plugged-in power, so the expensive full-screen work goes
-// first: pixel ratio 1, no AO/SMAA/bloom (no off-screen HDR chain at all), 2048 shadows refreshed every second
+// first: pixel ratio 1, no AO/air light/reflections/SMAA/bloom (no off-screen HDR chain at all), 2048 shadows refreshed every second
 // frame, medium draw distance, and adaptive quality always on. Vegetation and texture quality are left alone.
 const SH_ORDER = ['off', 'low', 'medium', 'high', 'ultra'], DR_ORDER = ['phone', 'near', 'medium', 'far', 'ultra'];
 export function batteryCap(g) {
   const c = { ...g, battery: true };
-  c.dpr = Math.min(g.dpr || 1, 1); c.post = false; c.ao = false; if (c.aa === 'smaa') c.aa = 'msaa';
+  c.dpr = Math.min(g.dpr || 1, 1); c.post = false; c.ao = false; c.fx = false; if (c.aa === 'smaa') c.aa = 'msaa';
   if (SH_ORDER.indexOf(c.shadows) > 2) c.shadows = 'medium';
   if (DR_ORDER.indexOf(c.draw) > 2) c.draw = 'medium';
   c.adapt = true; c.shadowEvery = 2;
@@ -77,15 +79,16 @@ export function resolve(st) {
 
 // Filmic grade applied after tone mapping: white balance, lift/gain, contrast, saturation, gentle vignette.
 export const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.05 }, uContrast: { value: 1.03 }, uLift: { value: new THREE.Vector3(0, 0, 0) }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uVignette: { value: 0.18 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
+  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.05 }, uContrast: { value: 1.03 }, uLift: { value: new THREE.Vector3(0, 0, 0) }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uVignette: { value: 0.18 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uGrain: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uContrast, uVignette; uniform vec3 uLift, uGain, uTint; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uContrast, uVignette, uGrain; uniform vec3 uLift, uGain, uTint; varying vec2 vUv;
     void main(){
       vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb * uTint;
       col = col * uGain + uLift * (1.0 - col);
       col = (col - 0.5) * uContrast + 0.5;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = mix(vec3(l), col, uSat);
       vec2 q = vUv - 0.5; col *= 1.0 - uVignette * smoothstep(0.25, 0.85, dot(q, q) * 2.2);
+      float gn = fract(sin(dot(gl_FragCoord.xy + uGrain, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; col += gn * (0.006 + 0.012 * (1.0 - smoothstep(0.0, 0.5, l))); // fine film grain: also keeps mist and night sky free of colour steps
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
     }`,
 };
