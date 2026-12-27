@@ -517,7 +517,7 @@ class Traffic {
       const n = this.cars.filter((c) => c.id === L.id).length; if (n >= L.max || this.cars.length >= this.cap) continue;
       const dir = r() < 0.5 ? 1 : -1, edge = focusS - dir * (500 + r() * 300);
       if (L.kind === 'fo') { const side = dir, pos = side * (flyoverFoot(L.zone, side) + 60); if (!this.cars.some((c) => c.id === L.id && c.side === side && Math.abs(c.pos - pos) < 25)) { const c = this.spawnOn(L, 0, 1, L.mix); Object.assign(c, { side, pos, end: flyoverFoot(L.zone, -side) + 80, two: c.two }); } continue; }
-      if (L.kind === 'real') { const s = clamp(L.x + (r() - 0.5) * 1100, 10, L.b - 10); if (!this.cars.some((c) => c.id === L.id && c.dir === dir && Math.abs(c.s - s) < 30)) this.spawnOn(L, s, dir, L.mix); continue; }
+      if (L.kind === 'real') { const s = clamp(L.x + (r() - 0.5) * 1100, 10, L.b - 10), way = L.one || dir; if (!this.cars.some((c) => c.id === L.id && c.dir === way && Math.abs(c.s - s) < 30)) this.spawnOn(L, s, way, L.mix); continue; }
       if (L.b - L.a < 80) continue;
       let s = clamp(edge, L.a + 25, L.b - 25); if (n < L.max * 0.4 && r() < 0.5) s = clamp(focusS + (r() - 0.3) * 600, L.a + 25, L.b - 25);
       if (this.cars.some((c) => c.id === L.id && c.dir === dir && Math.abs(c.s - s) < 30)) continue;
@@ -585,7 +585,7 @@ class Traffic {
           else {c.d=t.other;c.dir*=-1;c.id=c.id.split(':')[0]+':'+c.d;c.gk=null;c.turn=null;const rd=(c.town.userData.roads||[]).find((q)=>q[2]===c.d);if(rd){c.a=rd[0];c.b=rd[1]}}
         }
       } else if (c.kind === 'real') { // along a road of the map
-        c.s += c.dir * step; if (c.s < 6 || c.s > c.b - 6) { this.despawn(c); continue; } const o = W.land.onLane(c, c.s), lane = c.dir * ((c.two ? 2.3 : 1.75) - c.lat * 1.3), fp = this._fp ||= new V3(); P.world(focusS, 0, 0, fp); if ((o.x - fp.x) ** 2 + (o.z - fp.z) ** 2 > 1e6) { this.despawn(c); continue; }
+        c.s += c.dir * step; if (c.s < 6 || c.s > c.b - 6) { this.despawn(c); continue; } const o = W.land.roads.pose(c.road, c.s, this._o ||= {}), lane = c.dir * (c.one ? (c.two ? o.w * 0.5 : o.w * 0.12) : Math.max(c.two ? 1.4 : 1.15, o.w * (c.two ? 0.6 : 0.46))) - c.dir * c.lat * Math.min(1.3, o.w * 0.3), fp = this._fp ||= new V3(); P.world(focusS, 0, 0, fp); if (o.gone || (o.x - fp.x) ** 2 + (o.z - fp.z) ** 2 > 1e6) { this.despawn(c); continue; }
         x = o.x + o.tz * lane; z = o.z - o.tx * lane; y = o.y + 0.03; yaw = -Math.atan2(o.tz, o.tx) + (c.dir < 0 ? PI : 0); c.grade = o.grade * c.dir;
       } else if (c.kind === 'fo') { // over the railway on a flyover
         c.pos -= c.side * step; if (Math.sign(c.pos) === -c.side && Math.abs(c.pos) > c.end) { this.despawn(c); continue; }

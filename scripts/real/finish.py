@@ -118,6 +118,15 @@ def route(line):
             h=np.interp(s,S,Z['h'])
             if abs(np.sin(a-h))<.42: continue
             lc[int(s)]=dict(k=k,a=a)
+    under=sorted((int(s),k,a) for d in sec for s,k,how,x,z,a in d['cross'] if how==1) # a road that goes below the line where the map has no bridge of the railway: a small one
+    for s,k,a in under:
+        if s<600 or s>S[-1]-600 or any(t['s0']-60<s<t['s1']+60 for t in tun) or any(abs(s-o)<60 for o in lc) or any(q['s']-q['platLen']/2-430<s<q['s']+q['platLen']/2+430 for q in st): continue
+        w=int(np.ceil([9,8,7,6.5,6.5][k]/max(.45,abs(np.sin(a-np.interp(s,S,Z['h']))))))
+        if any(abs(s-b['s'])<b['len']/2-3 for b in br): continue
+        n=next((b for b in br if abs(s-b['s'])<b['len']/2+w+5),None)
+        if n and n.get('road'): e0=min(n['s']-n['len']/2,s-w);e1=max(n['s']+n['len']/2,s+w);n['s']=round((e0+e1)/2);n['len']=int(e1-e0)
+        elif not n: br.append(dict(s=s,len=2*w,type='girder',depth=5.6,road=1))
+    br.sort(key=lambda b:b['s'])
     la=[q[0] for q in __import__('make_lines').LINES[line]['way']];lo=[q[1] for q in __import__('make_lines').LINES[line]['way']];LA0,LO0=round((min(la)+max(la))/2,3),round((min(lo)+max(lo))/2,3);KX=np.cos(np.radians(LA0))*111320
     ic=[dict(kind=k,x=round((o-LO0)*KX),z=round(-(a-LA0)*110650)) for k,a,o in c.get('icons',[])]
     L=int((len(S[::2])-1)*20);o=dict(id=c['id'],name=c['name'],region=c['region'],**({'biomes':c['biomes']} if 'biomes' in c else {}),real=c['id'],**{'from':c['a'],'to':c['b']},electrified=True,double=bool(c.get('double')),hilly=bool(c.get('hilly')),lineSpeed=c['v'],**({'tunnelV':c['tv']} if 'tv' in c else {}),unlock=dict(rank=0),desc=c['desc'],difficulty=c['dif'],weather=c['weather'],time=c['time'],segs=[[L,0]],grades=[[L,0]],stations=st,crossings=sorted(lc),lc=lc,bridges=br,tunnels=tun,limits=m,**({'bankers':c['bankers']} if 'bankers' in c else {}),roads=[],villages=[],landmarks=[],icons=ic)

@@ -113,7 +113,7 @@ export function platformKit(path, st, specs, big, region, seed, covered, avoid =
   for (const p of specs) {
     const n = big >= 1 ? 2 : big >= 0.7 ? 1 : 0;
     for (let k = 0; k < n; k++) {
-      let s = st.s + (k === 0 ? 0.06 : -0.3) * st.platLen; for (const a of avoid) if (Math.abs(s - a) < 21) s = a + (s < a ? -21 : 21); const F = frame(path, s, p.lo !== null && p.hi !== null ? mid(p) : p.b < 0 ? p.b - 1.6 : p.a + 1.6, 0), y = PH + 3.75;
+      let s = st.s + (k === 0 ? 0.06 : -0.3) * st.platLen; for (const a of avoid) if (Math.abs(s - a) < 21) s = a + (s < a ? -21 : 21); const F = frame(path, s, p.lo !== null && p.hi !== null ? mid(p) : p.b < 0 ? p.b - 2.7 : p.a + 2.7, 0), y = PH + 3.75; // the board is 4.5 m wide: it ends well before the edge
       const rows = [p.lo, p.hi].filter((x) => x !== null);
       put(b, F, box(0.16, 1.05, 4.5), S.steel, 0, y, 0);
       rows.forEach((ln, j) => { const r = (ln - 1) % 6, q = cellQuad('d' + r, () => quad(4, r * 85 + 4, AW - 4, r * 85 + 81, 4.3, 0.82)); const sd = rows.length === 1 ? [1, -1] : [j ? -1 : 1]; for (const sg of sd) put(b, F, q, A, sg * 0.085, y, 0, 0, sg * PI / 2); });
