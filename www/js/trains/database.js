@@ -33,12 +33,12 @@ const SRC = {
 
 export const TRAINS = {
   wap7: {
-    id: 'wap7', name: 'WAP-7', category: 'electric', builder: (lv) => buildWAP7(lv), liveries: WAP7_LIVERIES, defaultLivery: 'gzb',
+    id: 'wap7', name: 'WAP-7', category: 'electric', builder: (lv) => buildWAP7(lv), liveries: WAP7_LIVERIES, defaultLivery: 'bza',
     desc: 'Three-phase 25 kV AC passenger workhorse built by CLW since 2000; the passenger sibling of the WAG-9.',
     specs: [['Axle arrangement', 'Co-Co'], ['Length over buffers', '20,562 mm'], ['Width', '3,152 mm'], ['Height (pantograph locked)', '4,255 mm'], ['Wheel diameter', '1,092 mm new'], ['Bogie wheelbase', '1,850 + 1,850 mm'], ['Weight', '123 t'], ['Power', '6,350 hp (4,740 kW) max'], ['Starting tractive effort', '322.4 kN'], ['Max speed', '140 km/h in game (WAP-7HS: 160)'], ['Traction', '25 kV AC, 3-phase IGBT']],
     phys: { powerKW: 4740, teKN: 322, vmax: 140, mass: 123, service: 0.55, emergency: 1.0, sound: 'electric', horn: [311, 370, 466] },
     unlock: { rank: 0, coins: 0 }, sources: [SRC.wap7wiki, SRC.wap7info, SRC.irfcaE],
-    notes: 'Visual baseline from the user-supplied GZB 30201 photo. Bogie, length and width from Wikipedia/loco-info.',
+    notes: 'Built from published dimensions and photographs of 39342 (Vijayawada) and others on Wikimedia Commons.',
   },
   wap7ad: {
     id: 'wap7ad', name: 'WAP-7 AD', category: 'electric', builder: buildWAP7AD, liveries: WAP7AD_LIVERIES, defaultLivery: 'tkd',
