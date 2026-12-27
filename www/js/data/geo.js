@@ -35,6 +35,7 @@ export const STATION_GEO = {
 export const GEO_SOURCES = [
   { what: 'Real map lines (track, roads, water, buildings)', who: '© OpenStreetMap contributors, Overture Maps Foundation', url: 'https://www.openstreetmap.org/copyright', licence: 'ODbL' },
   { what: 'Real map lines (heights)', who: 'Copernicus DEM GLO-30, © DLR e.V., © Airbus Defence and Space', url: 'https://doi.org/10.5270/ESA-c5d3d65', licence: 'provided under COPERNICUS by the European Union and ESA' },
+  { what: 'Real map lines (colours of the ground)', who: 'modified Copernicus Sentinel data 2023-2025', url: 'https://sentinels.copernicus.eu', licence: 'free, full and open' },
   { what: 'Real map lines (land cover)', who: '© ESA WorldCover project 2021, modified Copernicus Sentinel data', url: 'https://esa-worldcover.org', licence: 'CC BY 4.0' },
   { what: 'Station coordinates', who: 'datameet Indian Railways data', licence: 'CC0 1.0', url: 'https://github.com/datameet/railways' },
   { what: 'Imported maps (optional)', who: 'OpenStreetMap contributors', licence: 'ODbL 1.0', url: 'https://www.openstreetmap.org/copyright' },

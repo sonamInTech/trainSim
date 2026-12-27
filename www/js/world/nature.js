@@ -531,6 +531,7 @@ export function* detailChunk(path, ground, region, s0, s1, seed, avoidNear, qual
   const q = typeof quality === 'number' ? quality : quality === 'high' ? 1 : quality === 'medium' ? 0.45 : 0.16;
   const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), v = new V3(), sc = new V3(), p = {};
   // every plant gets its own vanishing distance: the stand thins out gradually over a long stretch instead of ending at a line
+  const land = ground.route && ground.route.land; // real country: the crops stand where the satellite saw them
   const RG = COVER_RANGE[(window.__gfx || {}).preset] || COVER_RANGE.high, CL = 40, nc = Math.max(1, Math.round((s1 - s0) / CL)), cells = Array.from({ length: nc }, () => ({ low: [], crop: [], tall: [] })), rocks = [], tintC = COVER_TINT[regEff] || [1, 1, 1];
   const place = (s, d) => { const y = ground.height(s, d); path.at(s, p); return v.set(p.x - Math.sin(p.h) * d, y - 0.03, p.z + Math.cos(p.h) * d); };
   const push = (key, s, d, k, yaw = r() * PI * 2, sy = k) => {
@@ -548,17 +549,20 @@ export function* detailChunk(path, ground, region, s0, s1, seed, avoidNear, qual
       if (clump && noise2(s / 9 + dens * 7, d / 7) < 0.12) continue; // these grow in stands, not as an even sprinkle
       if (kind === 'kans' && Math.abs(d) < 7.5) continue;
       if (avoidNear(s, d)) continue;
-      if ((regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17 && (kind === 'kans' || r() < 0.85)) { const f = fieldAt(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; }
+      if (!land && (regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17 && (kind === 'kans' || r() < 0.85)) { const f = fieldAt(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; }
       { const near = 1 - 0.3 * smooth(9, 5, Math.abs(d)); push(kind, s, d, (0.8 + r() * 0.55) * near, r() * PI * 2, (0.6 + r() * 0.6) * near); }
     }
   }
   yield;
   { const [kind, dens] = cfg.carpet, n = Math.round(len * 38 * 2 * dens * 0.17 * q);
-    for (let i = 0; i < n; i++) { if ((i & 191) === 191) yield; const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (4.85 + Math.pow(r(), 1.3) * 38); if (avoidNear(s, d)) continue; if ((regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17) { const f = fieldAt(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; } push(kind, s, d, .9+r()*.5,r()*PI*2,.6+r()*.6); } }
+    for (let i = 0; i < n; i++) { if ((i & 191) === 191) yield; const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (4.85 + Math.pow(r(), 1.3) * 38); if (avoidNear(s, d)) continue; if (!land && (regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17) { const f = fieldAt(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; } push(kind, s, d, .9+r()*.5,r()*PI*2,.6+r()*.6); } }
   for (const [kind, dens] of cfg.flowers) { const n = Math.round(area(60) * 2 * dens * 0.11 * q); yield; for (let i = 0; i < n; i++) { const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (5.2 + Math.pow(r(), 1.5) * 60); if (!avoidNear(s, d)) push(kind, s, d, 0.8 + r() * 0.5); } }
   yield;
+  if (land && q > 0.15) { const dmax = q >= 0.9 ? 62 : 40; let n = 0;
+    for (const side of [-1, 1]) for (let s = Math.ceil(s0 / 1.55) * 1.55; s < s1; s += 1.55) { if ((++n % 10) === 0) yield;
+      for (let ad = 17.5; ad < dmax; ad += 1.15) { const d = side * ad, w = path.world(s, d, 0), c = land.crop(w.x, w.z); if (typeof c !== 'string' || land.taking(s, d, w.x, w.z)) continue; if (r() > q * (c === 'cane' ? 0.8 : c === 'wheatGold' ? 0.5 : 1)) continue; const ky = 0.85 + r() * 0.3; push(c, s + (r() - 0.5) * 0.7, d + (r() - 0.5) * 0.5, ky * clamp(1 / Math.sqrt(q), 1, 1.6), r() * PI * 2, ky); } } }
   // crops in rows, matching the painted fields (Punjab & Gangetic plains)
-  if ((regEff === 'punjab' || regEff === 'gangetic') && q > 0.15) {
+  if (!land && (regEff === 'punjab' || regEff === 'gangetic') && q > 0.15) {
     const dmax = q >= 0.9 ? 62 : 40, stepS = 1.55, stepD = 1.15;
     let rows = 0;
     for (const side of [-1, 1]) for (let s = Math.ceil(s0 / stepS) * stepS; s < s1; s += stepS) {

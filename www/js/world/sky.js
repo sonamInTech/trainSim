@@ -290,6 +290,7 @@ export class SkySystem {
     c.addScaledVector(right, Math.round(u / texel) * texel - u).addScaledVector(up, Math.round(v / texel) * texel - v);
     this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(ld, 200);
     if (this.rain.visible) {
+      this.rain.material.opacity = 0.36 * (1 - 0.62 * this.night); // drops do not shine of themselves
       const p = this.rain.geometry.attributes.position.array, cp = camera.position, w = this.weather.rain, N = this.drops.length / 3;
       const active = Math.floor(N * Math.min(1,w*(this.climate?.rain??1)));
       this.rain.geometry.setDrawRange(0,active*2);

@@ -48,7 +48,7 @@ export function* forestGen(ground, region, s0, s1, avoid, density, plant) {
   const route = ground.route, P = {}, NEAR = 38, FAR = 116, q = clamp(0.5 + 0.5 * density, 0.6, 1.1); let steps = 0;
   const regs = new Set(); for (const s of [s0, (s0 + s1) / 2, s1]) for (const k in weights(route, region, s)) regs.add(k);
   for (const reg of regs) {
-    const F = FORESTS[reg]; if (!F) continue; const total = F.stands.reduce((a, b) => a + b[0], 0);
+    const F = FORESTS[route.land && reg === 'punjab' ? 'gangetic' : reg]; if (!F) continue; const total = F.stands.reduce((a, b) => a + b[0], 0);
     for (const [si, [, gap0, mix, rows, under]] of F.stands.entries()) {
       const gap = gap0 / Math.sqrt(q), kinds = Object.keys(mix), sum = kinds.reduce((a, k) => a + mix[k], 0), n = Math.ceil(FAR / gap);
       const lo = F.stands.slice(0, si).reduce((a, b) => a + b[0], 0) / total, hi = lo + F.stands[si][0] / total;
@@ -58,7 +58,7 @@ export function* forestGen(ground, region, s0, s1, avoid, density, plant) {
         const s = (i + (h - 0.5) * jit) * gap, d = (j + (h2 - 0.5) * jit) * gap, ad = Math.abs(d); if (ad < 14.5 || ad > FAR || s < s0 || s >= s1) continue;
         if (regs.size > 1 && dominantRegionAt(route, s + (h3 - 0.5) * 500) !== reg) continue; // one region's forest thins into the next
         // which stand rules this spot: broad patches
-        let pick; if (F.fields) { const f = fieldAt(reg, s, d); if (!f || f.crop !== 5 || ad < f.d0 + 2 || ad > f.d1 - 2 || s < f.s0 + 2 || s > f.s1 - 2) continue; pick = hash2(Math.round(f.s0), Math.round(f.d0) * f.side); if (hash2(Math.round(f.d0), Math.round(f.s0)) > 0.6) continue; }
+        let pick; if (F.fields && !route.land) { const f = fieldAt(reg, s, d); if (!f || f.crop !== 5 || ad < f.d0 + 2 || ad > f.d1 - 2 || s < f.s0 + 2 || s > f.s1 - 2) continue; pick = hash2(Math.round(f.s0), Math.round(f.d0) * f.side); if (hash2(Math.round(f.d0), Math.round(f.s0)) > 0.6) continue; }
         else { steps += 4; pick = clamp(0.5 + 0.78 * noise2(s / 170 + 31.7, d / 110 + 5.3), 0, 0.999); if (forestAt(route, region, s, d) < 0.35 + 0.4 * h3) continue; }
         if (pick < lo || pick >= hi) continue; steps += 12; if (avoid(s, d)) continue;
         steps += 24; let rel = 0;
@@ -66,7 +66,7 @@ export function* forestGen(ground, region, s0, s1, avoid, density, plant) {
         let t = hash2(i * 3 + 11, j * 19 + si) * sum, kind = kinds[0]; for (const k of kinds) { t -= mix[k]; if (t < 0) { kind = k; break; } }
         if (kind === 'pine' && rel > 34) kind = 'snowpine';
         const edge = smooth(0.35, 0.8, forestAt(route, region, s, d)); // lower at the margin of the wood
-        const size = rows ? 0.92 + h3 * 0.16 : (0.72 + h3 * 0.55) * (F.fields ? 1 : 0.8 + 0.2 * edge);
+        const size = rows ? 0.92 + h3 * 0.16 : (0.72 + h3 * 0.55) * (F.fields && !route.land ? 1 : 0.8 + 0.2 * edge);
         plant(kind, s, d, size, rows ? h * 0.6 : h * 6.283, ad < NEAR);
         if (under && ad < NEAR && hash2(i * 23, j * 31 + 7) < under * q) plant(reg === 'rajasthan' || reg === 'deccan' ? 'dryshrub' : 'shrub', s + (h2 - 0.5) * gap * 0.9, d + (h - 0.5) * gap * 0.9, 0.8 + h3 * 0.8, h2 * 6.283, true);
       }
@@ -75,4 +75,4 @@ export function* forestGen(ground, region, s0, s1, avoid, density, plant) {
   }
 }
 // trees of the woods beyond, drawn from the same stands
-export function farMix(reg) { const F = FORESTS[reg]; if (!F || F.fields) return null; const out = []; for (const [w, , mix] of F.stands) { const sum = Object.values(mix).reduce((a, b) => a + b, 0); for (const k in mix) out.push([k, w * mix[k] / sum]); } const t = out.reduce((a, b) => a + b[1], 0); return (x) => { x *= t; for (const [k, w] of out) { x -= w; if (x < 0) return k; } return out[0][0]; }; }
+export function farMix(reg, real) { const F = FORESTS[reg]; if (!F || (F.fields && !real)) return null; const out = []; for (const [w, , mix] of F.stands) { const sum = Object.values(mix).reduce((a, b) => a + b, 0); for (const k in mix) out.push([k, w * mix[k] / sum]); } const t = out.reduce((a, b) => a + b[1], 0); return (x) => { x *= t; for (const [k, w] of out) { x -= w; if (x < 0) return k; } return out[0][0]; }; }

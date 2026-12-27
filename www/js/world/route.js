@@ -1,5 +1,6 @@
 import { synthesizeCorridorRoute } from '../game/RoutePlanner.js';
-import { BHOR } from '../data/real/bhor.js';
+import { REAL } from '../data/real/lines.js';
+export { REAL };
 import { planCities } from './cityPlan.js';
 // Route definitions and continuous track alignment. The alignment is integrated from
 // straights and constant-radius curves joined by linear curvature transitions (clothoid-like),
@@ -110,7 +111,6 @@ export const ROUTES = {
   },
   grand: { ...synthesizeCorridorRoute({ fromCode: 'NDLS', toCode: 'SDAH' }),
     id: 'grand', name: 'Delhi – Sealdah via Kanpur' },
-  bhor: BHOR,
 };
 
 const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -242,7 +242,7 @@ export function buildLayout(route, path) {
   signals.sort((p, q) => p.s - q.s);
   signals.forEach((sg, i) => { sg.id = i; sg.number = (sg.type === 'auto' ? 'A' : sg.type === 'home' ? 'H' : 'S') + (100 + i); });
   const limits = route.limits.map((l) => ({ ...l }));
-  for (const t of route.tunnels || []) limits.push({ s0: t.s0 - 50, s1: t.s1 + 50, v: Math.min(route.lineSpeed, 60) });
+  for (const t of route.tunnels || []) limits.push({ s0: t.s0 - 50, s1: t.s1 + 50, v: Math.min(route.lineSpeed, route.tunnelV || 60) });
   const boards = [];
   for (const l of limits) { boards.push({ s: l.s0 - 800, type: 'warn', v: l.v }); boards.push({ s: l.s0, type: 'limit', v: l.v }); boards.push({ s: l.s1, type: 'term' }); }
   for (const c of route.crossings) boards.push({ s: c - 600, type: 'whistle' });
@@ -263,5 +263,5 @@ export function registerRoute(route) {
 export function resolveRoute(routeOrId) {
   if (!routeOrId) return ROUTES.grand;
   if (typeof routeOrId === 'object') return routeOrId;
-  return DYNAMIC_ROUTES.get(routeOrId) || ROUTES[routeOrId] || ROUTES.grand;
+  return DYNAMIC_ROUTES.get(routeOrId) || REAL[routeOrId] || ROUTES[routeOrId] || ROUTES.grand;
 }

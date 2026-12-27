@@ -43,6 +43,7 @@ export function coastalSeaFactor(s, reg) {
 
 // Authoritative shoreline query shared across terrain, vegetation, cities and the animated ocean shader.
 export function coastalInfoAt(route, region, s, stations = null) {
+  if (route && route.real) return null; // real lines have the water where the map has it
   let maxReg = null, cw = 0;
   if (route && route.biomes && route.biomes.length) {
     const bw = biomeWeightsAt(route, s);

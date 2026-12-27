@@ -1,3 +1,4 @@
+import { loadReal } from '../world/real.js';
 import { soundVehicles, railBridges } from './railSound.js';
 import { setDestination, disposeDestination } from '../trains/coachBoards.js';
 // A driving session: world + train + physics + railway rules (signals with Kavach SPAD protection,
@@ -216,6 +217,7 @@ export class Session {
     const target = this.skipOptions().find(x => x.i === index);
     if (!target) return false;
     const W = this.world, before = this.s, oldTraffic = this.traffic;
+    if (W.land && !W.land.ready(target.s)) { if (this.fetching) return true; this.fetching = true; this.flash('Reading the map of ' + target.name + '…', 'info'); loadReal(W.route, target.s).then(() => { this.fetching = false; if (this.world === W && !W.disposed) this.skipToStation(index); }, () => { this.fetching = false; this.flash('The map there could not be loaded. Try again.', 'bad'); }); return true; }
     // Rebuild the dispatcher's view at the new time. Reusing reservations
     // could put an AI train on top of the player or keep a starter locked.
     W.preload(target.s);

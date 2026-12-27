@@ -1,12 +1,14 @@
-# Real map data (bhor.json, js/data/real/bhor.js)
+# Real map data (this folder and js/data/real/lines.js)
 
 - Track, tunnels, stations, roads, rivers, lakes, power lines: © OpenStreetMap contributors, Open Database License (ODbL),
   https://www.openstreetmap.org/copyright, taken from the Overture Maps Foundation release 2026-12-16.0 (https://overturemaps.org)
+- Places (schools, temples, hospitals, works): Overture Maps Foundation, https://docs.overturemaps.org/attribution (CDLA Permissive 2.0)
 - Building outlines: Overture Maps Foundation, which joins OpenStreetMap (ODbL), Google Open Buildings and Microsoft footprints (ODbL)
 - Heights: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by
   the European Union and ESA; all rights reserved
 - Land cover: © ESA WorldCover project 2021 / contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover
   consortium, CC BY 4.0
+- Colours of the ground: contains modified Copernicus Sentinel data 2023-2025 (Sentinel-2 L2A, from the Element 84 archive on AWS)
 
-The data were cut to the surroundings of the line, simplified and repacked. bhor.json, as a database derived from OpenStreetMap, is
+The data were cut to the surroundings of the line, simplified and repacked. The files, as databases derived from OpenStreetMap, are
 available under the ODbL.

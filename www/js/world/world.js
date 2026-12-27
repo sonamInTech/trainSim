@@ -6,7 +6,8 @@ import {strawTone} from './nature.js';
 // roads, stations, signals, crossings, bridges, tunnels, landmarks), plus sky, traffic and birds.
 import { THREE, V3, PI, rng, canvasTex, lerp, clamp, smooth } from '../lib/util.js';
 import { ROUTES, Path, buildLayout, biomeWeightsAt, dominantRegionAt, resolveRoute } from './route.js';
-import { RealLand, RealGround, realData, realGround } from './real.js';
+import { RealLand, RealGround, realData, realGround, realCrossing } from './real.js';
+import { buildGreatBridge } from './greatBridges.js';
 import { Ground, terrainChunkGen, REGION_CFG, coastalShoreDist } from './terrain.js';
 import { initTrackMaterials, trackChunk, netTrackGen } from './track.js';
 import { RailwayNetworkManager, LINE_D, offsetPath } from '../rail/network.js';
@@ -28,6 +29,7 @@ import { TREE_LOD, COVER_K } from './foliage.js';
 import { TRACK_MAT } from './track.js';
 import { buildTunnelGen } from './tunnel.js';
 import { horizonMesh } from './horizon.js';
+import { Splash } from './splash.js';
 import { Wild } from './wild.js';
 import { buildTown, buildOSM, osmLoad } from './city.js';
 import { prepareFacades } from './facades.js';
@@ -47,10 +49,10 @@ export class World {
     initPrefabs(lite); initTrackMaterials(lite); setCreatureLite(lite); setVehicleLite(lite); stationMaterials();
     this.region = this.route.region;
     this.month=new Date().getMonth()+1;
-    this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.region), vertexColors: true, roughness: 1 }), this.region); if (this.land) { this.land.mat = realGround(this.groundMat); this.land.lite = lite; }
+    this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.land ? 'ghats' : this.region), vertexColors: true, roughness: 1 }), this.land ? 'ghats' : this.region); if (this.land) { this.land.mat = realGround(this.groundMat, this.land); this.land.lite = lite; }
     setTreeRenderer(renderer); initTrees(); { const t = prepareFacades({ lite, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); if (renderer.initTexture) renderer.initTexture(t); } this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
     this.root = new THREE.Group(); scene.add(this.root); if (this.land) this.root.add(this.land.group);
-    this.sky = new SkySystem(scene, renderer, this.region);
+    this.sky = new SkySystem(scene, renderer, this.region); if (this.land) this.land.uni.uSunW = this.sky.uni.sunDir;
     this.chunks = new Map(); this.signals = new Map(); this.crossings = new Map(); this.stations = new Map(); this.anim = [];
     this.horizon = this.makeHorizon();
     if (this.horizons) { for (const hm of Object.values(this.horizons)) scene.add(hm); }
@@ -62,7 +64,7 @@ export class World {
     this.hubs = this.townZones.map((z) => { const g = new THREE.Group(); g.userData = { roads: [], turns: new Set(), junctions: [], centerS: z.st.s, activity: 1, zone: z }; this.root.add(g); return g; }); // what the traffic knows of each city
     // a Punjab distributary leaves each main canal and runs beside the line for a couple of km
     this.canals = [];
-    if (this.region === 'punjab' || this.region === 'gangetic' || this.region === 'grand') for (const br of this.route.bridges) if (br.type === 'canal') {
+    if (!this.route.real && (this.region === 'punjab' || this.region === 'gangetic' || this.region === 'grand')) for (const br of this.route.bridges) if (br.type === 'canal') {
       const d = -38, a = br.s + 25, b = Math.min(br.s + 2600, this.path.length - 50), gaps = [];
       for (const z of this.townZones) gaps.push([z.s0 - 40, z.s1 + 40]);
       for (const c of this.route.crossings) gaps.push([c - 14, c + 14]);
@@ -101,8 +103,8 @@ export class World {
     for (const st of this.layout.stations) osmLoad(this.route.id + ':' + st.id).then((d) => { if (d && !this.disposed) { this.osm[st.id] = d; if (this.towns.has(st.index)) this.disposeTown(st.index); } });
     this.traffic = new Traffic(this); this.birds = new LifeBirds(this);
     this.walkers = new Walkers(this, this.quality === 'low' ? 12 : this.quality === 'medium' ? 24 : 40);
-    this.smoke = new Smoke(scene, this.quality === 'low' ? 600 : 1800);
-    this.wild = new Wild(this);
+    this.smoke = new Smoke(scene, this.quality === 'low' ? 600 : 1800); if (this.land) this.land.smoke = this.smoke;
+    this.wild = new Wild(this); if (!lite) this.splash = new Splash(scene);
     this.night = false;
   }
   // Distant backdrop (horizon.js): one layered range per region, blended where regions meet.
@@ -188,15 +190,16 @@ export class World {
     for (const st of this.layout.stations) if (inside(st.s)) { yield; const api = yield* buildStationGen(P, st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS }); yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); g.add(api.group); this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
     for (const sg of this.net.signals) if (inside(sg.s)) { const api = buildSignal(P, sg); g.add(api.group); this.signals.set(sg.id, api); dyn.push(['sig', sg.id]); }
     for (const bd of this.layout.boards) if (inside(bd.s)) g.add(buildBoard(P, bd));
-    for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
+    for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = this.land ? realCrossing(P, lc, this.net.double) : buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
     yield;
-    for (const br of R.bridges) if (inside(br.s)) { g.add(crossingWater(P,br,featureMats().river),buildBridge(P, this.ground, br)); if (this.net.double) g.add(buildBridge(offsetPath(P, LINE_D.L2), this.ground, br)); }
+    for (const br of R.bridges) if (R.real && inside(br.s)) { const G = buildGreatBridge(P, this.ground, br); if (G) { g.add(G); continue; } g.add(buildBridge(P, this.ground, br)); if (this.net.double) g.add(buildBridge(offsetPath(P, LINE_D.L2), this.ground, br)); }
+    for (const br of R.bridges) if (!R.real && inside(br.s)) { g.add(crossingWater(P,br,featureMats().river),buildBridge(P, this.ground, br)); if (this.net.double) g.add(buildBridge(offsetPath(P, LINE_D.L2), this.ground, br)); }
     for (const [k, t] of (R.tunnels || []).entries()) if (t.s1 + 1.2 > s0 && t.s0 - 1.2 < s1) { g.add(yield* buildTunnelGen(P, t, k, s0, s1, { region: R.biomes?.length ? dominantRegionAt(R, t.s0) : R.region, double: !!R.double, electrified: R.electrified })); yield; }
     const towns = [];
     for (let k = 0; k < R.villages.length; k++) { const [s, d] = R.villages[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 31 + 5, { kind: villageKind(this.layout.stations, s, dominantRegionAt(this.route, s)), lite: this.lite }); this.nearParts(vg, i); g.add(vg); towns.push([vg, s, d, false]); } }
     for (let k = 0; k < this.hamlets.length; k++) { const [s, d, n] = this.hamlets[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 97 + 3, { n, spread: 0.55, kind: villageKind(this.layout.stations, s, dominantRegionAt(this.route, s)), lite: this.lite }); this.nearParts(vg, i); g.add(vg); towns.push([vg, s, d, true]); } }
     yield;
-    for (const rg of buildRegionalEnvironmentChunk(this, s0, s1, i * 9719 + 41, (s, d) => this.avoid(s, d), dyn)) g.add(rg);
+    if (!R.real) for (const rg of buildRegionalEnvironmentChunk(this, s0, s1, i * 9719 + 41, (s, d) => this.avoid(s, d), dyn)) g.add(rg);
     yield;
     yield* this.lifeChunk(i, s0, s1, g, dyn, towns); yield;
     R.landmarks.forEach((lm, k) => { if (lm.type === 'waterfall') return; if (inside(lm.s) || (lm.type === 'pylons' && i === 0)) { const lg = buildLandmark(P, this.ground, lm, this.region === 'grand' ? dominantRegionAt(R, lm.s) : this.region, k + 3); g.add(lg);
@@ -336,10 +339,15 @@ export class World {
     for (const g of this.detail.values()) if (g.userData.rocks) for (const s of g.userData.rocks) s.update(cp.x, cp.z, 26);
   }
   parkFar() { setParkFar(({ mobile: 45, low: 60, medium: 100, high: 120, ultra: 150 }[this.gfx.preset] || 120) * (this.lodScale || 1)); }
-  preload(focusS) { if (this.land) this.land.preload(this.path.world(focusS)); this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
+  // forests and undergrowth by stretches of the line, for the test whether a hill or a tunnel hides them
+  *landGroups() {
+    const at = (g, i) => (g.userData.mid ||= (() => { const s = (i + 0.5) * CH, w = this.path.world(s); return [w.x, w.z, Math.max(w.y, this.land.raw(w.x, w.z)) + 26]; })());
+    if (this.vegLod) for (const [i, g] of this.vegLod) if (typeof i === 'number') { const m = at(g, i); yield [g, ...m]; } for (const [i, g] of this.detail) { const m = at(g, i); yield [g, ...m]; }
+  }
+  preload(focusS) { if (this.land) this.land.preload(this.path.world(focusS), focusS); this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
   update(dt, focusS, focusPos, camera, train) {
     if (camera) TRACK_MAT.wirePx.value = 2 * Math.tan(camera.fov * PI / 360) / Math.max(200, this.renderer.domElement.height);
-    shared.time.value += dt; if (this.land && camera) this.land.update(dt, camera.position, this.lite ? 1.6 : 2.4);
+    shared.time.value += dt; if (this.land && camera) this.land.update(dt, camera.position, this.lite ? 1.6 : 2.4, focusS, this.landGroups());
     { const far = this.land ? 9500 : 4000; if (camera && camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } }
     const [a, b] = this.wanted(focusS);
     this.jobs = this.jobs || [];
@@ -407,6 +415,7 @@ export class World {
     if (train) { train.headWorld(trainSeg.a.value); const lv = train.vehicles[train.vehicles.length - 1]; trainSeg.b.value.setFromMatrixPosition(lv.group.matrixWorld); }
     this.walkers.update(dt, focusS);
     this.wild.update(dt, focusS, camera, train);
+    if (this.splash) { const P = this.path, p = P.at(focusS, {}), ch = Math.cos(p.h), sh = Math.sin(p.h); this.splash.update(dt, this.weatherFx === 'reduced' ? 0 : this.sky.weather.rain, camera, (x, z) => { const s = focusS + (x - p.x) * ch + (z - p.z) * sh; if (s < 5 || s > P.length - 5) return null; const q = P.at(s, {}), d = -(x - q.x) * Math.sin(q.h) + (z - q.z) * Math.cos(q.h); if (Math.abs(s - focusS) > 700 || this.layout.stations.some((st) => s > st.s0 - 5 && s < st.s1 + 5 && Math.abs(d) < 48) || (this.route.tunnels || []).some((t) => s > t.s0 && s < t.s1) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2) || (d > -2.2 && d < 7.6)) return null; return this.ground.height(s, d); }, this.sky.night); }
     const dbs = this._db || (this._db = new THREE.Vector2()); this.renderer.getDrawingBufferSize(dbs); this.smoke.setScale(dbs.y);
     this.smoke.update(dt, this.wind, this.sky, this.scene);
   }
@@ -429,7 +438,7 @@ export class World {
     for (const i of [...this.detail.keys()]) this.disposeDetail(i);
     for (const i of [...this.towns.keys()]) this.disposeTown(i); this.disposed = true;
     this.scene.remove(this.root, this.sky.dome, this.sky.hemi, this.sky.sun, this.sky.sun.target, this.sky.rain, this.sky.snow, this.traffic.group); this.traffic.fleet.dispose();
-    this.birds.dispose(); this.walkers.dispose(); this.wild.dispose(); this.smoke.dispose();
+    this.birds.dispose(); this.walkers.dispose(); this.wild.dispose(); this.smoke.dispose(); if (this.splash) this.splash.dispose();
     const hList = this.horizons ? Object.values(this.horizons) : this.horizon ? [this.horizon] : [];
     for (const hm of hList) { this.scene.remove(hm); hm.geometry.dispose(); if (hm.material.map) hm.material.map.dispose(); hm.material.dispose(); }
     // crowds that live outside the world root (riders, walkers) and the sky meshes
@@ -515,7 +524,7 @@ class Traffic {
       this.spawnOn(L, s, dir, L.mix);
     }
     // level-crossing queues spawn/despawn far beyond visible hillsides (420 m)
-    for (const lc of W.layout.crossings) {
+    if (!W.route.real) for (const lc of W.layout.crossings) {
       if (Math.abs(lc.s - focusS) > 900) continue; const api = W.crossings.get(lc.id); if (!api) continue;
       for (const side of [-1, 1]) if (this.cars.filter((c) => c.kind === 'lc' && c.lc === lc.id && c.side === side).length < 4 && r() < dt * 0.6) {
         const pos = side * 420; if (this.cars.some((c) => c.kind === 'lc' && c.lc === lc.id && c.side === side && Math.abs(c.pos - pos) < 25)) continue;
@@ -534,6 +543,7 @@ class Traffic {
         if (gap > 30 || !c.two) c.latT = 0;
         // red signal at a town junction / closed gates at a level crossing act as a stopped leader
         if (c.kind === 'town' && !c.el && c.junctions.length) { const red = this.signalRed(c.town); if (red) for (const sj of c.junctions) { const ahead = (sj - c.s) * c.dir; if (ahead > 4 && ahead < 45) { const g2 = ahead - 7 - c.len / 2; if (g2 < gap) { gap = g2; vl = 0; } } } }
+        if (c.gates) for (const G of c.gates) { const api = W.crossings.get(G.id); if (!api || !api.down) continue; const e = (G.at - c.s) * c.dir - 11 - c.len / 2; if (e > -4 && e < gap) { gap = Math.max(0.5, e); vl = 0; } }
         if (lc && c.api && c.api.down) { const ahead = -c.side * c.pos - (-c.side * c.side * 11); const stopGap = c.side * c.pos - 11 - c.len / 2; if (c.side * c.pos > 9 && stopGap < gap) { gap = stopGap; vl = 0; } }
         const a = c.two ? 2.2 : c.type === 'bus' || c.type === 'truck' ? 1.0 : 1.6, b = 2.6, s0 = c.two ? 1.2 : 2.2, T = c.two ? 0.9 : 1.4;
         const sS = s0 + Math.max(0, c.v * T + (c.v * (c.v - vl)) / (2 * Math.sqrt(a * b)));

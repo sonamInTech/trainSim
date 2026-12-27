@@ -548,8 +548,8 @@ const WOODS = { // trees per 200 m, how much of the land stays open (-1..1), and
   gangetic: [170, 0.2, ['mango', 'neem', 'mango', 'tall']], punjab: [130, 0.25, ['neem', 'tall', 'mango']], rajasthan: [46, 0.05, ['khejri', 'babool', 'khejri']],
 };
 export function* farWoods(path, ground, region, s0, s1, seed, avoid, density, out) {
-  const r = rng(seed), reg0 = ground.route?.biomes?.length ? dominantRegionAt(ground.route, (s0 + s1) / 2) : region, [count, open, mix] = WOODS[reg0] || WOODS.gangetic, lists = {}, forest = farMix(reg0);
-  const farm = reg0 === 'punjab' || reg0 === 'gangetic', n = Math.round((count * (s1 - s0) / 200) * clampN(0.35 + 0.65 * density, 0.4, 1.2)), P = {}, eu = new THREE.Euler(), qt = new THREE.Quaternion(), sc = new V3(), at = new V3(), add = (s, d, kind) => {
+  const r = rng(seed), reg0 = ground.route?.biomes?.length ? dominantRegionAt(ground.route, (s0 + s1) / 2) : region, [count0, open, mix] = WOODS[reg0] || WOODS.gangetic, real = !!(ground.route && ground.route.land), count = real ? Math.max(count0, 420) : count0, lists = {}, forest = farMix(reg0, real);
+  const farm = !real && (reg0 === 'punjab' || reg0 === 'gangetic'), n = Math.round((count * (s1 - s0) / 200) * clampN(0.35 + 0.65 * density, 0.4, 1.2)), P = {}, eu = new THREE.Euler(), qt = new THREE.Quaternion(), sc = new V3(), at = new V3(), add = (s, d, kind) => {
     if (avoid(s, d)) return; const y = ground.height(s, d); path.at(s, P); if (reg0 === 'himalaya' && y - P.y > 84) return;
     const k = 0.78 + r() * 0.6; eu.set(0, r() * PI * 2, 0); (lists[kind] ||= []).push(new THREE.Matrix4().compose(at.set(P.x - Math.sin(P.h) * d, y - 0.25, P.z + Math.cos(P.h) * d), qt.setFromEuler(eu), sc.set(k * (0.9 + r() * 0.25), k, k * (0.9 + r() * 0.25)))); };
   for (let i = 0; i < n; i++) {

@@ -1,14 +1,19 @@
 # Real lines from map data
 
-How `www/assets/real/bhor.json` and `www/js/data/real/bhor.js` were made, for doing the next line. Needs Python with
-`pyarrow rasterio shapely scipy pillow requests`; work in an empty folder with a `dl/` folder in it.
+Makes `www/assets/real/<id>/*.json` and `www/js/data/real/lines.js`. Needs Python with
+`pyarrow rasterio shapely scipy numpy pillow requests mgrs`. Work in an empty folder; everything half-done is kept in `work/<line>/`,
+so a run that broke off goes on where it stopped.
 
-1. `overture.py <type> <theme> <west,south,east,north> dl/<name>.parquet <columns>` fetches one kind of map object for a box:
-   `segment transportation` (track and roads) to `dl/seg.parquet`, `water base` to `dl/water.parquet`, `building buildings` to
-   `dl/bld.parquet`, `infrastructure base` to `dl/infra.parquet`. It takes seconds: only the needed parts of the files are read.
-2. `line.py` finds the way through the track pieces from start to end and prints length, tunnels, bridges and where the stations
-   lie. Start, end and the pieces to avoid (`ban`) are at the top. Writes `dl/line.npz`, `dl/line.json`, `dl/dem.npy`.
-3. `bake.py` works out the level of the rails (never steeper than the ruling grade), reads heights and land cover, turns buildings
-   into rectangles and writes the file the game loads, plus `dl/final.json` with the line itself for `js/data/real/<id>.js`.
+1. Add the line to `make_lines.py`: points the way goes through (first and last station, others where a branch could mislead it),
+   metres it runs on beyond the ends, ruling grade per mille, two months for the satellite picture.
+2. `python make.py <line> rail` joins the track pieces of OpenStreetMap into one line and prints length, tightest curve, grade,
+   tunnels, bridges and stations. Read this output: a wrong turn shows at once.
+3. `python make.py <line> land far`, then `python make.py <line> land` (or `land <k>` for one section). About 40 s a section of
+   12 km: heights (Copernicus 30 m), land cover (ESA WorldCover 10 m), satellite colours (Sentinel-2 10 m), buildings, places,
+   industrial areas, roads, water and how each road meets the railway.
+4. `python make.py <line> sat all` fetches the pictures again in better quality (needed where they were hazy).
+5. Add names (Hindi, language of the state), sizes and texts to `finish.py`, then `python finish.py ../../www/ <line>`: removes the
+   haze picture by picture, evens out pictures of different days, writes the sections and `lines.js` (always for all lines, so keep
+   every `work/<line>` folder, or restore them by running the steps again). `notone` rewrites only `lines.js`.
 
-The game side is `www/js/world/real.js`. A route becomes real with `real: '<id>'` and `line: { step, x, z, y }` instead of `segs`.
+The game side is `www/js/world/real.js`; `industry.js` builds the factories, `greatBridges.js` the Chenab and Anji Khad bridges.

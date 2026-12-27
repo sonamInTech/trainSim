@@ -7,7 +7,8 @@ import { AudioEngine } from './game/audio.js';
 import { Save } from './game/save.js';
 import { MISSIONS, RANKS, rankFor, ACHIEVEMENTS, dailyChallenge, OPTIONAL_TEXT } from './game/missions.js';
 import { TRAINS, FORMATIONS, COACH_LIBRARY, REFERENCE_MANIFEST, RESEARCH_LIMITS, COACH_LIVERIES } from './trains/database.js';
-import { ROUTES, registerRoute, resolveRoute } from './world/route.js';
+import { ROUTES as CLASSIC, REAL, registerRoute, resolveRoute } from './world/route.js';
+const ROUTES = { ...CLASSIC, ...REAL }; // both worlds; Settings > World decides which one Free Roam offers
 import { STATIONS, getStation } from './data/StationDatabase.js';
 import { TRAIN_SERVICES } from './data/TrainServiceDatabase.js';
 import { planJourney, synthesizeCorridorRoute } from './game/RoutePlanner.js';
@@ -419,19 +420,22 @@ function openPlanner(fromCode = plFrom, toCode = plTo) {
 }
 
 /* ---------------- free roam ---------------- */
+// Real lines from map data or the classic short ones: the player's choice (also the way back, should the real ones not please)
+const realWorld = () => (save.settings.world || 'real') === 'real', freeList = () => (realWorld() ? [...Object.values(REAL), CLASSIC.himalaya, CLASSIC.grand] : Object.values(CLASSIC));
 let freeRoute = 'india', freeIndiaFrom = 'NDLS', freeIndiaTo = 'SDAH';
 let preferredFormation = null;
 let customPlan = null, customEdited = false, editorOpen = false;
 const owns = (id) => save.owned.includes(id);
 function openFree() {
   show('free');
+  { let bar = $('#worldBar'); if (!bar) { bar = document.createElement('div'); bar.id = 'worldBar'; bar.style.cssText = 'display:flex;gap:8px;align-items:center;margin:0 0 10px;font-size:14px;flex-wrap:wrap'; $('#routeCards').before(bar); } bar.innerHTML = `<b>World</b>${[['real', 'Real map'], ['classic', 'Classic']].map(([k, t]) => `<button class="${(k === 'real') === realWorld() ? 'pri' : ''}" data-w="${k}" aria-pressed="${(k === 'real') === realWorld()}">${t}</button>`).join('')}<span class="muted">${realWorld() ? 'True-length lines from map data' : 'The short routes as before'}</span>`; bar.querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => { save.settings.world = b.dataset.w; Save.save(); if (freeRoute !== 'india' && !freeList().some((r) => r.id === freeRoute)) freeRoute = freeList()[0].id; openFree(); })); }
   const routeCards = [
-    ...Object.values(ROUTES),
+    ...freeList(),
     { id: 'india', name: 'All-India Rail Network', from: getStation(freeIndiaFrom)?.name || 'New Delhi', to: getStation(freeIndiaTo)?.name || 'Sealdah', difficulty: 'Custom', unlock: { rank: 0 }, stations: [] },
   ];
   $('#routeCards').innerHTML = routeCards.map((r) => {
     const locked = r.unlock.rank > rankFor(save.xp);
-    const bg = {
+    const tint = {
       india: 'linear-gradient(160deg,#ffb900,#2b5d7e 55%,#13263a)',
       grand: 'linear-gradient(160deg,#e0b865,#6d9444 45%,#4b6852 78%,#2e5754)',
       punjab: 'linear-gradient(160deg,#c9a64a,#6f9a3a 55%,#3d5a2a)',
@@ -441,7 +445,7 @@ function openFree() {
       himalaya: 'linear-gradient(160deg,#9ec0de,#4e7054 55%,#2b3d32)',
       gangetic: 'linear-gradient(160deg,#e0b865,#6d9444 55%,#2e5754)',
       bhor: 'linear-gradient(160deg,#8fb0c4,#4c7a3e 50%,#2a3b2c)',
-    }[r.id] || 'linear-gradient(160deg,#6f8fa8,#3c5a3e)';
+    }; const bg = tint[r.id] || tint[r.region] || 'linear-gradient(160deg,#6f8fa8,#3c5a3e)';
     return `<button class="routecard ${freeRoute === r.id ? 'sel' : ''}" data-r="${r.id}" style="--land:${bg}" ${locked ? 'disabled' : ''}><b style="font:700 21px 'Barlow Condensed'">${esc(r.name)}</b><span>${esc(r.from)} to ${esc(r.to)} · ${esc(r.difficulty)}</span><span style="font-size:13px">${locked ? 'Unlocks at ' + esc(RANKS[r.unlock.rank].name) : ''}</span></button>`;
   }).join('');
   $$('#routeCards [data-r]').forEach((b) => (b.onclick = () => { freeRoute = b.dataset.r; openFree(); }));
@@ -750,8 +754,10 @@ function renderGfxSettings() {
     `<label>Battery saver${sel('gBattery', [['auto', 'Auto (when unplugged)' + (app.onBattery ? ' · on battery now' : '')], ['on', 'Always on'], ['off', 'Off']], st.batterySaver || 'auto')}</label>` +
     `<label>FPS counter (F3)${sel('gFpsCounter', [['true', 'On'], ['false', 'Off']], String(st.fpsCounter === true))}</label>` +
     `<label>Frame-rate limit${sel('gFps', [['auto', 'Auto (60 on battery)'], ['0', 'Off'], ['30', '30 fps'], ['45', '45 fps'], ['60', '60 fps'], ['90', '90 fps']], String(st.fpsCap ?? 'auto'))}</label>` +
+    `<label>World${sel('gWorld', [['real', 'Real map (true length, from map data)'], ['classic', 'Classic (short routes, as before)']], realWorld() ? 'real' : 'classic')}</label>` +
     `<label>Railway traffic${sel('gTraffic', [['low', 'Low (few trains)'], ['normal', 'Normal'], ['busy', 'Busy'], ['vbusy', 'Very busy']], st.traffic || 'normal')}</label>` +
     `<p class="help" style="grid-column:1/-1">Draw distance, shadows, resolution, anti-aliasing and post-processing apply immediately. Vegetation density and texture quality apply from the next run. Ultra is meant for strong desktop GPUs. Battery saver (while unplugged) caps these: pixel ratio 1x, shadows Medium refreshed every other frame, draw distance Medium, no post-processing or AO, nearer grass and tree detail, adaptive quality on.</p>`;
+  $('#gWorld').onchange = (e) => { st.world = e.target.value; Save.save(); if (!freeList().some((r) => r.id === freeRoute) && freeRoute !== 'india') freeRoute = freeList()[0].id; };
   $('#gTraffic').onchange = (e) => { st.traffic = e.target.value; Save.save(); };
   $('#gBattery').onchange = (e) => { st.batterySaver = e.target.value; Save.save(); applyQuality(); renderGfxSettings(); };
   $('#gFpsCounter').onchange = (e) => { st.fpsCounter = e.target.value === 'true'; Save.save(); fpsShow(); };
@@ -769,7 +775,7 @@ function renderGfxSettings() {
 async function renderOsm() {
   const box = $('#osmBox'); if (!box) return;
   const keys = new Set(await osmKeys());
-  const rows = Object.values(ROUTES).map((R) => `<div style="margin:6px 0"><b>${esc(R.name)}</b>${R.stations.map((st) => { const g = STATION_GEO[st.id], k = R.id + ':' + st.id, has = keys.has(k);
+  const rows = Object.values(CLASSIC).map((R) => `<div style="margin:6px 0"><b>${esc(R.name)}</b>${R.stations.map((st) => { const g = STATION_GEO[st.id], k = R.id + ':' + st.id, has = keys.has(k);
     return `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin:3px 0"><span style="min-width:150px">${esc(st.name)} <span class="muted">(${esc(g ? g.code : st.id)}${g ? ' · ' + g.lat.toFixed(4) + ', ' + g.lon.toFixed(4) : ''})</span></span>${has ? '<span style="color:#7bd88f">Real OSM data imported</span> <button data-osmdel="' + k + '">Remove</button>' : '<span class="muted">Generated town</span>'}${g ? ` <a href="https://www.openstreetmap.org/export#map=16/${g.lat.toFixed(5)}/${g.lon.toFixed(5)}" target="_blank" rel="noopener">Export area</a>` : ''}</div>`; }).join('')}</div>`).join('');
   box.innerHTML = `<p>Stations show a <b>generated</b> town unless you import real OpenStreetMap data for them. To import: open <i>Export area</i> next to a station, choose <i>Manually select a different area</i> and drag a box of about 1.5 × 1.5 km around the station, press <i>Export</i>, then pick the downloaded <code>map.osm</code> here. For larger areas use <a href="https://overpass-turbo.eu/" target="_blank" rel="noopener">overpass-turbo</a> and export GeoJSON. Buildings use real footprints and heights (or building:levels); missing heights are estimated. Data stays in this browser.</p>
     <div class="row" style="gap:8px;align-items:center"><label class="pri" style="display:inline-block;padding:8px 12px;border-radius:8px;cursor:pointer">Import .osm / .geojson<input id="osmFile" type="file" accept=".osm,.xml,.geojson,.json" style="display:none"></label><span id="osmMsg" class="muted"></span></div>${rows}
@@ -777,7 +783,7 @@ async function renderOsm() {
   $('#osmFile').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return; const msg = $('#osmMsg'); msg.textContent = 'Reading ' + f.name + '…';
     try {
-      const data = parseOSM(await f.text()), m = matchStation(data, Object.values(ROUTES));
+      const data = parseOSM(await f.text()), m = matchStation(data, Object.values(CLASSIC));
       if (!m) { msg.textContent = 'This file is not within 6 km of any route station.'; return; }
       data.file = f.name; data.imported = new Date().toISOString(); await osmSave(m.route + ':' + m.station, data);
       msg.textContent = `Imported for ${m.name}: ${data.buildings.length} buildings, ${data.roads.length} roads, ${data.water.length + data.waterways.length} water features. It appears on your next run on that route.`;
@@ -872,7 +878,7 @@ function startSession(opts) {
   lastOpts = { ...opts, routeObj: routeRef, resume: undefined }; loadEl.classList.remove('done'); loadMsg.textContent = `Building ${routeRef.name}…`;
   app.audio.init();
   setTimeout(async () => {
-    if (routeRef.real) { loadMsg.textContent = 'Reading the real map… © OpenStreetMap contributors · Copernicus · ESA WorldCover'; try { await loadReal(routeRef.real); } catch (e) { console.warn('map not loaded', e); loadMsg.textContent = 'The map of this line could not be loaded. Check the connection and try again.'; setTimeout(() => { loadEl.classList.add('done'); goMenu(); }, 3500); return; } loadMsg.textContent = `Building ${routeRef.name}…`; }
+    if (routeRef.real) { loadMsg.textContent = 'Reading the real map… © OpenStreetMap contributors · Copernicus · ESA WorldCover'; const st0 = routeRef.stations[(opts.mission ? opts.mission.from : opts.from) || 0]; try { await loadReal(routeRef, opts.resume ? opts.resume.s : st0 ? st0.s : 0); } catch (e) { console.warn('map not loaded', e); loadMsg.textContent = 'The map of this line could not be loaded. Check the connection and try again.'; setTimeout(() => { loadEl.classList.add('done'); goMenu(); }, 3500); return; } loadMsg.textContent = `Building ${routeRef.name}…`; }
     disposeSession(); if (app.showroom) app.showroom.leave();
     dropShowroomAA(); const tb = performance.now(); app.session = new Session(app, { ...opts, route: routeRef }); app.session.daily = opts.daily; startAdaptive(); applyWorldGfx(app.session.world);
     const p0 = renderer.info.programs ? renderer.info.programs.length : 0, buildMs = Math.round(performance.now() - tb);
