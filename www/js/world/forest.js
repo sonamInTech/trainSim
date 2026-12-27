@@ -36,6 +36,7 @@ const FORESTS = {
 const weights = (route, region, s) => (route?.biomes?.length ? biomeWeightsAt(route, s) : { [region]: 1 });
 // how much of a forest stands at (s, d): 0 open land .. 1 inside it
 export function forestAt(route, region, s, d) {
+  if (route && route.land) return route.land.woods(s, d); // real land: what the satellite saw
   let cover = 0; const w = weights(route, region, s); for (const k in w) cover += w[k] * (FORESTS[k]?.cover || 0);
   if (cover < 0.02) return 0;
   const n = noise2(s / 210 + 11.3, d / 130 - 4.7) * 0.66 + noise2(s / 64 + 2.1, d / 46 + 8.9) * 0.34, th = (0.5 - cover) * 0.95;

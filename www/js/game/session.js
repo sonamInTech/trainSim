@@ -324,6 +324,8 @@ export class Session {
     ph.eb = c.eb;
     const adhesion = (WEATHER[this.weather] || WEATHER.clear).adhesion;
     const grade = W.path.at(this.s - this.train.length / 2, {}).g;
+    { const B = this.world.route.bankers, on = B && this.s > B[0] && this.s < B[1]; ph.help = (ph.help || 1) + ((on ? 2.7 : 1) - (ph.help || 1)) * Math.min(1, dt * 0.4); // engines pushing at the rear on the ghat, as every train has there
+      if (on && !this.banked && !this.attract && !this.bench) { this.banked = true; this.flash('Ghat section: banking engines are pushing at the rear', 'info'); } }
     ph.step(dt, grade, adhesion);
     if (this.benchV !== undefined) ph.v = this.benchV; // benchmark: hold a constant speed
     this.prevS = this.s;

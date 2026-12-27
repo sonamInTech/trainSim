@@ -1,4 +1,5 @@
 import { synthesizeCorridorRoute } from '../game/RoutePlanner.js';
+import { BHOR } from '../data/real/bhor.js';
 import { planCities } from './cityPlan.js';
 // Route definitions and continuous track alignment. The alignment is integrated from
 // straights and constant-radius curves joined by linear curvature transitions (clothoid-like),
@@ -109,6 +110,7 @@ export const ROUTES = {
   },
   grand: { ...synthesizeCorridorRoute({ fromCode: 'NDLS', toCode: 'SDAH' }),
     id: 'grand', name: 'Delhi – Sealdah via Kanpur' },
+  bhor: BHOR,
 };
 
 const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -137,7 +139,7 @@ export function dominantRegionAt(route, s) {
 
 export class Path {
   constructor(route) {
-    this.route = route;
+    this.route = route; this.out = { x: 0, y: 0, z: 0, h: 0, g: 0, k: 0 }; if (route.line) { this.fromMap(route.line); return; }
     const total = route.segs.reduce((a, s) => a + s[0], 0);
     this.length = Math.floor(total);
     const N = this.length + 1;
@@ -159,6 +161,15 @@ export class Path {
     this.G = gs; let y = 0;
     for (let i = 0; i < N; i++) { this.Y[i] = y; y += gs[i]; }
     this.out = { x: 0, y: 0, z: 0, h: 0, g: 0, k: 0 };
+  }
+  // a line taken from the map: points every few metres, drawn through smoothly and freed of their rounding
+  fromMap(L) {
+    const n = L.x.length, N = (n - 1) * L.step + 1; this.length = N - 1; const soft = (A, w, passes) => { for (let q = 0; q < passes; q++) { const S = new Float64Array(N + 1); for (let i = 0; i < N; i++) S[i + 1] = S[i] + A[i]; const B = new Float64Array(N); for (let i = 0; i < N; i++) { const r = Math.min(w, i, N - 1 - i); B[i] = (S[i + r + 1] - S[i - r]) / (2 * r + 1); } A = B; } return A; };
+    const line = (P) => { const A = new Float64Array(N); for (let i = 0; i < N; i++) { const k = Math.min(n - 2, Math.floor(i / L.step)), t = i / L.step - k, a = P[Math.max(0, k - 1)], b = P[k], c = P[k + 1], d = P[Math.min(n - 1, k + 2)]; A[i] = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); } return A; };
+    const X = soft(line(L.x), 13, 3), Z = soft(line(L.z), 13, 3), Y = soft(line(L.y), 40, 2), H = new Float64Array(N); let h = Math.atan2(Z[1] - Z[0], X[1] - X[0]);
+    for (let i = 0; i < N; i++) { const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1), v = Math.atan2(Z[b] - Z[a], X[b] - X[a]); h += Math.atan2(Math.sin(v - h), Math.cos(v - h)); H[i] = h; }
+    const K = soft(H.map((v, i) => (H[Math.min(N - 1, i + 1)] - H[Math.max(0, i - 1)]) / 2), 12, 2), G = Y.map((v, i) => (Y[Math.min(N - 1, i + 1)] - Y[Math.max(0, i - 1)]) / 2);
+    this.X = Float32Array.from(X); this.Z = Float32Array.from(Z); this.Y = Float32Array.from(Y); this.H = Float32Array.from(H); this.K = Float32Array.from(K); this.G = Float32Array.from(G);
   }
   at(s, o = this.out) {
     s = clamp(s, 0, this.length - 1.0001);

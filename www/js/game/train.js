@@ -113,8 +113,8 @@ export class TrainPhysics {
     const thr = this.notched ? this.notch / 8 : this.throttle;
     let f = 0;
     if (this.reverser !== 0 && !this.eb && thr > 0 && this.brakeApplied < 0.15) {
-      const teMax = tr.teKN * 1000, adh = teMax * adhesion;
-      f = Math.min(teMax, tr.powerKW * 1000 / Math.max(va, 1.2)) * thr;
+      const help = this.help || 1, teMax = tr.teKN * 1000 * help, adh = teMax * adhesion;
+      f = Math.min(teMax, tr.powerKW * 1000 * help / Math.max(va, 1.2)) * thr;
       this.slip = f > adh * 0.98 && adhesion < 0.95; f = Math.min(f, adh);
       const vcap = tr.vmax / 3.6; if (va > vcap) f *= clamp(1 - (va - vcap) / 1.5, 0, 1);
     }

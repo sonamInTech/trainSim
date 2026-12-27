@@ -19,6 +19,7 @@ const code = (st) => String(st.code || st.id || '').toUpperCase();
 const mast = (s) => (Math.round(s / SPAN - 0.5) + 0.5) * SPAN; // halfway between two overhead-wire masts
 
 export function planCities(route, stations, length) {
+  if (route.real) { for (const st of stations) st.zone = { st, s0: st.s0 - 30, s1: st.s1 + 30, c0: st.s0 - 30, c1: st.s1 + 30, maxD: (st.rightMax || 9.5) + 2, k: 0.3, slope: true, cross: [], flyovers: [], elevated: null }; return stations.map((st) => st.zone); } // the houses stand where the map has them (real.js)
   const O = (route._open ||= { crossings: route.crossings, roads: route.roads, villages: route.villages, landmarks: route.landmarks });
   const tk = { mobile: 0.55, low: 0.75 }[globalThis.window && window.__gfx && window.__gfx.preset] || 1;
   // how far a bridge, river or tunnel lets the town go on this side

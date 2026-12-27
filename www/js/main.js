@@ -23,6 +23,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { LightPass } from './game/fx.js';
 import { Mirror } from './game/mirror.js';
 import { FXU } from './world/surface.js';
+import { loadReal } from './world/real.js';
 import { PerfMonitor } from './game/perf.js';
 import { Adaptive, LADDER } from './game/adaptive.js';
 import { PRESETS, OPTIONS, LABELS, DRAW, SHADOW, detectPreset, detectProfile, resolve, GradeShader, gradeFor, batteryCap, memoryCap } from './game/gfx.js';
@@ -439,6 +440,7 @@ function openFree() {
       konkan: 'linear-gradient(160deg,#5b9bd5,#3a7d5c 55%,#7e3d29)',
       himalaya: 'linear-gradient(160deg,#9ec0de,#4e7054 55%,#2b3d32)',
       gangetic: 'linear-gradient(160deg,#e0b865,#6d9444 55%,#2e5754)',
+      bhor: 'linear-gradient(160deg,#8fb0c4,#4c7a3e 50%,#2a3b2c)',
     }[r.id] || 'linear-gradient(160deg,#6f8fa8,#3c5a3e)';
     return `<button class="routecard ${freeRoute === r.id ? 'sel' : ''}" data-r="${r.id}" style="--land:${bg}" ${locked ? 'disabled' : ''}><b style="font:700 21px 'Barlow Condensed'">${esc(r.name)}</b><span>${esc(r.from)} to ${esc(r.to)} · ${esc(r.difficulty)}</span><span style="font-size:13px">${locked ? 'Unlocks at ' + esc(RANKS[r.unlock.rank].name) : ''}</span></button>`;
   }).join('');
@@ -870,6 +872,7 @@ function startSession(opts) {
   lastOpts = { ...opts, routeObj: routeRef, resume: undefined }; loadEl.classList.remove('done'); loadMsg.textContent = `Building ${routeRef.name}…`;
   app.audio.init();
   setTimeout(async () => {
+    if (routeRef.real) { loadMsg.textContent = 'Reading the real map… © OpenStreetMap contributors · Copernicus · ESA WorldCover'; try { await loadReal(routeRef.real); } catch (e) { console.warn('map not loaded', e); loadMsg.textContent = 'The map of this line could not be loaded. Check the connection and try again.'; setTimeout(() => { loadEl.classList.add('done'); goMenu(); }, 3500); return; } loadMsg.textContent = `Building ${routeRef.name}…`; }
     disposeSession(); if (app.showroom) app.showroom.leave();
     dropShowroomAA(); const tb = performance.now(); app.session = new Session(app, { ...opts, route: routeRef }); app.session.daily = opts.daily; startAdaptive(); applyWorldGfx(app.session.world);
     const p0 = renderer.info.programs ? renderer.info.programs.length : 0, buildMs = Math.round(performance.now() - tb);
