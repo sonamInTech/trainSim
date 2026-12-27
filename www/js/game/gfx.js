@@ -107,5 +107,5 @@ export function gradeFor(sky) {
   if (w === 'fog') { sat = 0.82; con = 0.94; lift = [0.02, 0.02, 0.025]; }
   if (w === 'cloudy') { sat = 0.95; con = 1.0; }
   sat = sat * (1 - n * 0.28); tint = tint.map((t, i) => t * (1 - n * [0.1, 0.04, -0.06][i]));
-  return { sat, con, tint, lift, vig: 0.16 + n * 0.12 };
+  return { sat, con, tint, lift, vig: 0.08 + n * 0.18 };
 }

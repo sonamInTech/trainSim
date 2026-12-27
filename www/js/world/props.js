@@ -36,9 +36,8 @@ const blob = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
 function jitter(geo, amt, seed) { const r = rng(seed), p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + (r() - 0.5) * amt; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } geo.computeVertexNormals(); return geo; }
 
 export const PREFAB = {};
-// phones / Low: OHE insulators with 6 lathe segments and 3 sheds (about 600 triangles per mast instead of 2,100)
 export function initPrefabs(lite = false) {
-  if (PREFAB.round) { PREFAB.ohe = lite ? (PREFAB._oheLo ||= oheMast(true)) : PREFAB._oheHi; return PREFAB; }
+  if (PREFAB.round) return PREFAB;
   const bark = C('#5b4632'), pale = C('#b9ab92');
   PREFAB.round = prefab((b, m) => {
     b.add(cyl(0.16, 3.2, 7, 0.24), m, 0, 1.6, 0, 0, 0, 0, 1, 1, 1, bark);
@@ -121,7 +120,6 @@ export function initPrefabs(lite = false) {
   };
   PREFAB.vehicles = [['car', vehicle('car', '#d8d8d4')], ['car', vehicle('car', '#b22d2d')], ['car', vehicle('car', '#2d4f8a')], ['bus', vehicle('bus', '#c43b2c')], ['bus', vehicle('bus', '#2a6db3')], ['truck', vehicle('truck', '#3d7bb5')], ['auto', vehicle('auto', '#2f8a3a')], ['tractor', vehicle('tractor', '#c0392b')], ['bike', vehicle('bike', '#1f1f22')], ['bike', vehicle('bike', '#b82a2a')], ['bike', vehicle('bike', '#2a4f9a')], ['cycle', vehicle('cycle', '#2a2a2a')], ['lorry', vehicle('lorry', '#2e86c1')], ['auto', vehicle('auto', '#2f8a3a')], ['car', vehicle('car', '#f2f2f0')]];
   // OHE mast + cantilever, local frame: x along track, z lateral (right positive), mast at z = 3.4
-  PREFAB._oheHi = oheMast(false);
   PREFAB.pylon = prefab((b, m) => {
     const s = C('#8d939a');
     const legs = [[-2, -2], [2, -2], [2, 2], [-2, 2]];
@@ -130,24 +128,7 @@ export function initPrefabs(lite = false) {
     for (const y of [22, 27]) b.rod(new V3(0, y, -7), new V3(0, y, 7), 0.12, m, 4, s);
     for (const y of [22, 27]) for (const z of [-6.5, 6.5]) b.add(insulatorGeo(1.2, 8, 0.05, 0.12), m, 0, y - 1.2, z, 0, 0, 0, 1, 1, 1, C('#c8cdd2'));
   });
-  PREFAB.ohe = lite ? (PREFAB._oheLo ||= oheMast(true)) : PREFAB._oheHi;
   return PREFAB;
-}
-
-function oheMast(lite) {
-  return prefab((b, m) => {
-    const steel = C('#8a9097'), ins = C('#7b4630'), mz = 3.4;
-    const ib = new THREE.Shape([[-0.12, -0.15], [0.12, -0.15], [0.12, -0.13], [0.012, -0.13], [0.012, 0.13], [0.12, 0.13], [0.12, 0.15], [-0.12, 0.15], [-0.12, 0.13], [-0.012, 0.13], [-0.012, -0.13], [-0.12, -0.13]].map(([a, c]) => new THREE.Vector2(a, c)));
-    b.add(new THREE.ExtrudeGeometry(ib, { depth: 8.6, bevelEnabled: false }), m, 0, -0.6, mz, -PI / 2, 0, 0, 1, 1, 1, steel);
-    b.add(box(0.9, 0.5, 0.9), m, 0, -0.45, mz, 0, 0, 0, 1, 1, 1, C('#a9a7a0'));
-    b.rod(new V3(0, 7.25, mz), new V3(0, 7.0, -0.4), 0.035, m, 6, steel);
-    b.rod(new V3(0, 6.0, mz), new V3(0, 6.95, -0.2), 0.035, m, 6, steel);
-    b.rod(new V3(0, 6.0, 0.6), new V3(0, 6.35, mz - 0.4), 0.03, m, 6, steel);
-    b.add((lite ? insulatorGeo(0.5, 3, 0.03, 0.07, 6) : insulatorGeo(0.5, 6, 0.03, 0.07)), m, 0, 7.18, mz - 0.25, PI / 2 * 0.98, 0, 0, 1, 1, 1, ins);
-    b.add((lite ? insulatorGeo(0.5, 3, 0.03, 0.07, 6) : insulatorGeo(0.5, 6, 0.03, 0.07)), m, 0, 6.0, mz - 0.25, PI / 2 * 0.98, 0, 0, 1, 1, 1, ins);
-    b.rod(new V3(0, 6.3, 0.35), new V3(0.6, 5.58, 0), 0.018, m, 5, steel);
-    b.add(box(0.2, 0.18, 0.24), m, 0, 8.1, mz, 0, 0, 0, 1, 1, 1, C('#2b2e32'));
-  });
 }
 
 // Ground textures per region. u runs along the track (repeat 400 m), v across it (-620..620 m).

@@ -210,7 +210,7 @@ export class SkySystem {
     this.night = 1 - smooth(-0.2, 0.02, elev);
     // atmosphere per region, weather and time: winter-morning haze on the plains, dust over the Thar,
     // clean air in the Ghats; haze is thickest after sunrise and thins towards noon
-    const wid = this.weatherId, morning = smooth(5.8, 7.0, h) * (1 - smooth(8.5, 11.5, h));
+    const wid = this.weatherId, morning = smooth(5.8, 7.0, h) * (1 - smooth(7.5, 9.8, h));
     const R = {
       punjab: [4.2, 2.4, 0.005, 0.08], rajasthan: [6.5, 1.9, 0.008, 0.32], foothill: [3.2, 2.6, 0.0045, 0.04],
       ghats: [3.2, 2.6, 0.0045, 0.03], konkan: [3.6, 2.5, 0.005, 0.05], kerala: [3.5, 2.5, 0.0048, 0.04],
@@ -243,7 +243,7 @@ export class SkySystem {
     this.sun.intensity = 5.2 * day * w.light + this.night * 0.38 * (1 - w.dark * 0.6);
     this.sun.color.copy(sunCol).lerp(new THREE.Color(0.55, 0.68, 1.0), this.night);
     this.sun.castShadow = day * w.light > 0.15 || this.night > 0.5;
-    this.hemi.intensity = lerp(0.16, 0.6, day) * lerp(1, 1.12, w.dark) * lerp(w.amb || 1, 1, this.night);
+    this.hemi.intensity = lerp(0.16, 0.98, day) * lerp(1, 1.12, w.dark) * lerp(w.amb || 1, 1, this.night);
     const groundC = new THREE.Color(
       this.region === 'rajasthan' ? 0xa88d66
         : this.region === 'deccan' ? 0x8a6443
@@ -252,7 +252,7 @@ export class SkySystem {
               : this.region === 'himalaya' ? 0x7b8c98
                 : 0x6e7a4c
     );
-    this.hemi.color.copy(top).lerp(new THREE.Color(1, 1, 1), 0.3); this.hemi.groundColor.copy(groundC).multiplyScalar(lerp(0.15, 0.74, day));
+    this.hemi.color.copy(top).lerp(new THREE.Color(1, 1, 1), 0.3); this.hemi.groundColor.copy(groundC).lerp(new THREE.Color(0.42, 0.38, 0.32), 0.35 * day).multiplyScalar(lerp(0.15, 0.85, day)); // light thrown back by a sunlit land fills the shade
     this.uni.cGround.value.copy(groundC).multiplyScalar(lerp(0.04, 0.55, day) * lerp(1, 0.7, w.dark));
     this.scene.fog.color.copy(hor);
     const base = ({
@@ -262,8 +262,8 @@ export class SkySystem {
     this.baseFogHorizon = hor.clone();
     this.baseFogDensity = base * (w.fog * (1 + morning * 0.5)) * (1 + this.night * 0.4);
     this.scene.fog.density = this.baseFogDensity;
-    this.scene.environmentIntensity = lerp(0.35, 1.0, day) * lerp(1, 0.8, w.dark) * lerp(w.amb || 1, 1, this.night);
-    this.renderer.toneMappingExposure = lerp(1.6, 1.42, day) * (this.exposure || 1);
+    this.scene.environmentIntensity = lerp(0.35, 1.2, day) * lerp(1, 0.8, w.dark) * lerp(w.amb || 1, 1, this.night);
+    this.renderer.toneMappingExposure = lerp(1.6, 1.66, day) * (this.exposure || 1);
     this.refreshEnv();
     this.rain.visible = w.rain > 0;
     this.snow.visible = (w.snow || 0) > 0;
