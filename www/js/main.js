@@ -17,17 +17,15 @@ import { CAM_MODES } from './game/camera.js';
 import { DEV } from './build.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { LightPass } from './game/fx.js';
+import { Post } from './game/post.js';
 import { Mirror } from './game/mirror.js';
 import { FXU } from './world/surface.js';
 import { loadReal } from './world/real.js';
 import { PerfMonitor } from './game/perf.js';
 import { Adaptive, LADDER } from './game/adaptive.js';
-import { PRESETS, OPTIONS, LABELS, DRAW, SHADOW, detectPreset, detectProfile, resolve, GradeShader, gradeFor, batteryCap, memoryCap } from './game/gfx.js';
+import { PRESETS, OPTIONS, LABELS, DRAW, SHADOW, detectPreset, detectProfile, resolve, gradeFor, batteryCap, memoryCap } from './game/gfx.js';
 import { applyGrime } from './lib/materials.js';
 import { grimeMaps } from './world/nature.js';
 import { parseOSM, matchStation, osmSave, osmKeys, osmDelete } from './world/city.js';
@@ -67,8 +65,8 @@ addEventListener('keydown', (e) => { if (e.key === 'F2') { perf.toggle(); e.prev
 app.start = (o) => startSession(o);
 app.setGfx = (preset, custom) => { save.settings.gfx = custom ? { preset: 'custom', custom: { ...PRESETS[preset], ...custom } } : { preset }; Save.save(); applyQuality(); return resolve(save.settings.gfx); };
 // Rendering pipeline driven by the graphics settings. With post-processing, AO or SMAA on, the scene goes
-// through: multisampled HDR render -> [ambient occlusion + light in the air, game/fx.js] -> [bloom] -> ACES tone map + sRGB -> colour grade -> [SMAA].
-let composer = null, bloom = null, grade = null, light = null, gfx = null; const mirror = new Mirror();
+// through: multisampled HDR render -> [ambient occlusion + light in the air, game/fx.js] -> glow, film curve, sRGB and colour grade in one step -> [SMAA] (game/post.js).
+let post = null, light = null, gfx = null; const mirror = new Mirror();
 let baseRatio = 1, adaptStep = LADDER[0], adaptStable = 0;
 let coarsePointer = false; try { coarsePointer = matchMedia('(pointer: coarse)').matches; } catch (e) {}
 // runtime quality ladder driven by measured frame times (see game/adaptive.js)
@@ -91,23 +89,13 @@ function batteryActive() { const m = save.settings.batterySaver || 'auto'; retur
 // Frame-rate limit: 'auto' = 60 fps on battery, unlimited when plugged in. A 120-165 Hz laptop panel otherwise
 // makes the GPU draw two to three times more frames than a train simulator needs, which is what drains a battery.
 function fpsCap() { const c = save.settings.fpsCap ?? 'auto'; return c === 'auto' ? (batteryActive() ? 60 : 0) : +c || 0; }
-// One invalid pixel (NaN or infinity from any shader) is spread by the blur of the bloom into a big black square. The
-// bloom therefore reads the picture through this guard; it looks at the bits, because GPUs may optimise isnan() away.
-const SAFE = 'vec4 safeTexel(sampler2D t, vec2 uv) { vec4 c = texture2D(t, uv); uvec4 e = floatBitsToUint(c) & uvec4(0x7f800000u); return any(equal(e, uvec4(0x7f800000u))) ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 200.0); }\n';
-function guard(mat) { if (!mat || mat.userData.safe) return; mat.userData.safe = true; const src = mat.fragmentShader; mat.fragmentShader = src.replace('void main()', SAFE + 'void main()').replace(/texture2D\(\s*tDiffuse,\s*vUv\s*\)/, 'safeTexel(tDiffuse, vUv)'); mat.needsUpdate = true; }
 function setupComposer() {
-  if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); composer = null; bloom = grade = light = null; }
+  if (post) { post.dispose(); post = light = null; }
   const useBloom = gfx.post && (!gfx.adapt || adaptStep.post), useLight = (gfx.ao || gfx.fx) && (!gfx.adapt || adaptStep.post), ms = gfx.aa === 'off' ? 0 : gfx.samples || 4;
   FXU.relief.value = gfx.relief === false || gfx.adapt && gfx.post && !adaptStep.post ? 0 : 1; if (!gfx.fx) mirror.off();
   if (!gfx.post && !gfx.ao && !gfx.fx && gfx.aa !== 'smaa' && (canvasAA || gfx.aa === 'off')) return;
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: useLight ? 0 : ms, depthBuffer: !useLight }); // the light pass multisamples its own target and keeps the depth
-  composer = new EffectComposer(renderer, rt);
-  if (useLight) { const top = gfx.preset === 'ultra' || gfx.shadows === 'ultra'; light = new LightPass(scene, camera, { samples: ms, aoN: top ? 16 : 9, fogN: top ? 16 : 9, maxD: top ? 170 : 120 }); light.aoK = gfx.ao ? 0.9 : 0; composer.addPass(light); }
-  else composer.addPass(new RenderPass(scene, camera));
-  if (useBloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 0.94); guard(bloom.materialHighPassFilter); for (const t of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) t.depthBuffer = false; composer.addPass(bloom); }
-  composer.addPass(new OutputPass());
-  if (gfx.post) { grade = new ShaderPass(GradeShader); composer.addPass(grade); }
-  if (gfx.aa === 'smaa') composer.addPass(new SMAAPass(1, 1));
+  if (useLight) { const top = gfx.preset === 'ultra' || gfx.shadows === 'ultra'; light = new LightPass(scene, camera, { samples: ms, ao: gfx.ao, aoN: top ? 16 : 8, fogN: top ? 16 : 9, maxD: top ? 170 : 120 }); }
+  post = new Post(renderer, scene, camera, { light, samples: ms, bloom: useBloom, grade: gfx.post, smaa: gfx.aa === 'smaa' });
 }
 function applyQuality() {
   gfx = currentGfx(); window.__gfx = gfx;
@@ -143,7 +131,7 @@ function applyWorldGfx(w) {
   const dd = DRAW[gfx.draw], dk = gfx.adapt ? adaptStep.draw : 1; w.setDrawDistance(Math.round(dd[0] * dk), Math.round(dd[1] * dk)); w.weatherFx = gfx.weather; w.lodScale = gfx.adapt ? adaptStep.lod : 1;
   if (w.sky.exposure !== (gfx.bright || 1)) { w.sky.exposure = gfx.bright || 1; w.sky.apply(); }
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); } { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); mirror.size(v.x, v.y); } }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (post) post.setSize(innerWidth, innerHeight); { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); mirror.size(v.x, v.y); } }
 let shadowTick = 0, shownAt = performance.now();
 function drawScene() {
   // battery saver: the shadow map (a second render of everything that casts) is refreshed every Nth frame; the
@@ -152,12 +140,7 @@ function drawScene() {
   const live = app.session && app.session.world, fx = gfx && gfx.fx && (!gfx.adapt || adaptStep.fx) && live, tr = live && app.session.train;
   if (fx) mirror.update(renderer, scene, camera, () => [...live.detail.values(), live.sky.rain, live.sky.snow, tr && tr.cone, tr && tr.cabOn && tr.cabin.root]); else mirror.off();
   if (light && live) { light.fog = !!fx; const s = app.session.s; light.tune(live.sky, tr, live.ground.height(s, -9), live.sky.t, (live.route.tunnels || []).reduce((k, q) => Math.max(k, clamp(Math.min(s - q.s0, q.s1 - s) / 20 + 0.5, 0, 1)), 0)); } if (tr && tr.cone) tr.cone.visible = !(light && light.fog && tr.beam); // the air itself is lit instead
-  if (composer) {
-    const w = app.session && app.session.world, night = w ? w.sky.night : 0;
-    if (bloom) { bloom.strength = 0.16 + night * 0.2; bloom.threshold = 0.95 - night * 0.12; }
-    if (grade && w) { const g = gradeFor(w.sky), u = grade.uniforms, k = 0.06; u.uSat.value += (g.sat - u.uSat.value) * k; u.uContrast.value += (g.con * (gfx.contrast || 1) - u.uContrast.value) * k; u.uVignette.value += (g.vig - u.uVignette.value) * k; u.uTint.value.lerp(new THREE.Vector3(...g.tint), k); u.uLift.value.lerp(new THREE.Vector3(...g.lift), k); u.uGrain.value = (performance.now() * 0.06) % 97; }
-    composer.render();
-  } else renderer.render(scene, camera);
+  if (post) { const w = app.session && app.session.world; post.tune(w ? w.sky.night : 0, w && gradeFor(w.sky), gfx.contrast || 1); post.render(); } else renderer.render(scene, camera);
 }
 // A tablet reports many sizes while its bars slide or it is turned; every one would build all the picture buffers anew.
 let resizeT = 0, seenW = innerWidth, seenH = innerHeight; addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (innerWidth === seenW && innerHeight === seenH) return; seenW = innerWidth; seenH = innerHeight; resize(); }, 160); });

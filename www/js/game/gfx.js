@@ -1,4 +1,4 @@
-// Graphics settings: presets, device auto-detection, and the colour-grading pass used by the post chain.
+// Graphics settings: presets, device auto-detection, and the targets of the colour grade (post.js).
 import { THREE } from '../lib/util.js';
 
 export const PRESETS = {
@@ -82,21 +82,6 @@ export function resolve(st) {
   return st.preset === 'custom' ? { ...base, ...(st.custom || {}), preset: 'custom' } : { ...base, preset };
 }
 
-// Filmic grade applied after tone mapping: white balance, lift/gain, contrast, saturation, gentle vignette.
-export const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.05 }, uContrast: { value: 1.03 }, uLift: { value: new THREE.Vector3(0, 0, 0) }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uVignette: { value: 0.18 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uGrain: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uContrast, uVignette, uGrain; uniform vec3 uLift, uGain, uTint; varying vec2 vUv;
-    void main(){
-      vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb * uTint;
-      col = col * uGain + uLift * (1.0 - col);
-      col = (col - 0.5) * uContrast + 0.5;
-      float l = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = mix(vec3(l), col, uSat);
-      vec2 q = vUv - 0.5; col *= 1.0 - uVignette * smoothstep(0.25, 0.85, dot(q, q) * 2.2);
-      float gn = fract(sin(dot(gl_FragCoord.xy + uGrain, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; col += gn * (0.006 + 0.012 * (1.0 - smoothstep(0.0, 0.5, l))); // fine film grain: also keeps mist and night sky free of colour steps
-      gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
-    }`,
-};
 // Grade targets by time of day and weather (night: cool and desaturated; golden hour: warm; rain: cool, flat).
 export function gradeFor(sky) {
   const n = sky.night, w = sky.weatherId || 'clear', h = sky.hours;

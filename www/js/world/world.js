@@ -370,6 +370,7 @@ export class World {
     const climate=weatherAt(weights,localClimate(this.route,focusS),this.month);
     this.sky.climate=climate;
     strawTone.value=climate.straw;
+    this.sky.lamps = this.layout.stations.reduce((k, st) => Math.max(k, 1 - clamp(Math.max(st.s0 - focusS, focusS - st.s1, 0) / 140, 0, 1)), 0) * (camera ? clamp(1.3 - Math.hypot(camera.position.x - focusPos.x, camera.position.z - focusPos.z) / 500, 0, 1) : 1);
     this.sky.update(dt, focusPos, camera);
     if (this.horizons) {
       const bw = weights;

@@ -1,10 +1,12 @@
 // The light pass of High and Ultra. The scene is drawn once (multisampled, with depth); from that depth, at half resolution:
-//   ambient occlusion  creases, eaves, the ground under trains and trees lose sky light
+//   contact shadows    creases, eaves, the ground under trains and trees lose sky light: N8AO (vendor/n8ao, CC0 1.0). It works on our own
+//                      depth and hands over its shadow alone; laying it over the picture stays here
 //   volumetric fog     each line of sight is walked through the air; sunlight counts only where the shadow map says it arrives, so
 //                      beams fall between trees, roofs and coaches; low mist drifts in banks; the headlight lights the air at night
 // Both are smoothed along surfaces and laid over the picture before bloom and the film curve.
 import { THREE, lerp, clamp, smooth } from '../lib/util.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { N8AOPass } from 'n8ao';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const COMMON = `precision highp float; precision highp sampler2D; varying vec2 vUv; uniform sampler2D tDepth; uniform vec4 uProj; // x, y: scale of view position; z, w: depth to distance
@@ -15,19 +17,13 @@ float depthAt(vec2 uv) { return texelFetch(tDepth, texel(uv), 0).r; }
 vec3 viewPos(vec2 uv) { ivec2 q = texel(uv); float z = dist(texelFetch(tDepth, q, 0).r); return vec3(((vec2(q) + 0.5) / vec2(textureSize(tDepth, 0)) * 2.0 - 1.0) * uProj.xy * z, -z); }\n`;
 const LIGHT = COMMON + `
 #include <packing>
-uniform vec2 uTexel; uniform mat4 uCam, uSunM; uniform sampler2D uShadow; uniform float uHasShadow, uAO, uTime, uG, uAir, uMist, uFloor, uHead; uniform vec3 uSunDir, uHeadPos, uHeadDir;
+uniform vec2 uTexel; uniform mat4 uCam, uSunM; uniform sampler2D uShadow; uniform float uHasShadow, uTime, uG, uAir, uMist, uFloor, uHead; uniform vec3 uSunDir, uHeadPos, uHeadDir;
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float lit(vec3 w) { vec4 s = uSunM * vec4(w, 1.0); vec3 c = s.xyz / s.w; vec2 q = min(c.xy, 1.0 - c.xy); float e = min(q.x, q.y); if (e < 0.0 || c.z > 1.0) return 1.0; return mix(1.0, step(c.z - 0.0012, unpackRGBAToDepth(texture2D(uShadow, c.xy))), smoothstep(0.0, 0.06, e)); }
 void main() {
-  float d0 = depthAt(vUv), z = dist(d0); bool sky = d0 >= 0.99999; vec3 P = viewPos(vUv); float jit = ign(gl_FragCoord.xy), ao = 1.0;
-  if (!sky && uAO > 0.0 && z < 110.0) {
-    vec3 r = viewPos(vUv + vec2(uTexel.x, 0.0)) - P, l = P - viewPos(vUv - vec2(uTexel.x, 0.0)), t = viewPos(vUv + vec2(0.0, uTexel.y)) - P, b = P - viewPos(vUv - vec2(0.0, uTexel.y));
-    vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b)); float R = mix(0.28, 1.35, smoothstep(1.0, 7.0, z)), sr = clamp(R / (uProj.y * 2.0 * z), uTexel.y * 2.5, 0.12), sum = 0.0, asp = uTexel.x / uTexel.y;
-    for (int i = 0; i < AO_N; i++) { float a = (float(i) + jit) / float(AO_N), th = a * 14.4513 + jit * 6.2832; vec2 o = vec2(cos(th) * asp, sin(th)) * sr * (0.12 + 0.88 * a); vec3 v = viewPos(vUv + o) - P; float vv = dot(v, v), f = max(R * R - vv, 0.0); sum += f * f * f * max((dot(v, N) - 0.012 - 0.0022 * z) / (0.01 + vv), 0.0); }
-    float r2 = R * R; ao = max(0.0, 1.0 - sum * 4.2 / (r2 * r2 * r2 / R * float(AO_N))); ao = 0.34 + 0.66 * ao; ao = mix(ao, 1.0, smoothstep(60.0, 110.0, z));
-  }
+  float d0 = depthAt(vUv), z = dist(d0); bool sky = d0 >= 0.99999; vec3 P = viewPos(vUv); float jit = ign(gl_FragCoord.xy);
   // walk through the air, steps closer together near the camera
   vec3 org = uCam[3].xyz, dir = (uCam * vec4(P / z, 0.0)).xyz; float dl = length(dir), end = min(sky ? 1e5 : z * dl, MAXD), beam = 0.0, mist = 0.0, head = 0.0; dir /= dl;
   float mu = dot(dir, uSunDir), hg = (1.0 - uG * uG) / pow(max(1.0 + uG * uG - 2.0 * uG * mu, 1e-3), 1.5), ph = 0.08 + 0.1 * hg, pt = 0.0;
@@ -37,31 +33,34 @@ void main() {
     float den = uAir * exp(-max(h, 0.0) / 45.0) + bank, li = uHasShadow > 0.5 ? lit(w) : 1.0; beam += den * dt * li; mist += bank * dt;
     if (uHead > 0.0) { vec3 hv = w - uHeadPos; float hd = length(hv), c = dot(hv / max(hd, 0.01), uHeadDir); head += (min(den, 0.0045) + 0.0022) * dt * (0.12 * smoothstep(0.955, 0.995, c) + 0.88 * smoothstep(0.988, 0.9994, c)) * smoothstep(0.0, 3.0, hd) / (1.0 + hd * hd * 0.0009); }
   }
-  gl_FragColor = vec4(ao, min(beam * ph, 8.0), min(mist, 6.0), min(head, 8.0));
+  gl_FragColor = vec4(1.0, min(beam * ph, 8.0), min(mist, 6.0), min(head, 8.0));
 }`;
 const BLUR = COMMON + `uniform sampler2D tL; uniform vec2 uTexel; void main() { float z = dist(depthAt(vUv)), wt = 0.0; vec4 s = vec4(0.0);
   for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) { vec2 uv = vUv + (vec2(float(x), float(y)) - 0.5) * uTexel; float zz = dist(depthAt(uv)), w = 1.0 / (0.02 + abs(zz - z) / (0.05 * z + 0.02)); s += texture2D(tL, uv) * w; wt += w; } gl_FragColor = s / wt; }`;
-const MIX = COMMON + `uniform sampler2D tScene, tL; uniform vec2 uTexel; uniform vec3 uSunCol, uFog, uHeadCol; uniform float uAO;
+const MIX = COMMON + `uniform sampler2D tScene, tL, tAO; uniform vec2 uTexel; uniform vec3 uSunCol, uFog, uHeadCol; uniform float uAO;
 void main() {
   vec4 c = texture2D(tScene, vUv); float z = dist(depthAt(vUv)); vec2 p = vUv / uTexel - 0.5, f = fract(p), b = (floor(p) + 0.5) * uTexel; vec4 L = vec4(0.0); float wt = 0.0;
-  for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), uv = b + o * uTexel, w2 = mix(1.0 - f, f, o); float zz = dist(depthAt(uv)), w = (w2.x * w2.y + 0.01) / (0.02 + abs(zz - z) / (0.04 * z + 0.02)); L += texture2D(tL, uv) * w; wt += w; } L /= wt;
-  float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), ao = mix(1.0, L.r, uAO * (1.0 - 0.75 * smoothstep(0.5, 2.5, lum))); vec3 col = c.rgb * mix(vec3(ao), vec3(1.0), 0.06 * vec3(1.6, 1.0, 0.7) * (1.0 - ao)); // light left in a crease has bounced and is warmer
+  for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), uv = b + o * uTexel, w2 = mix(1.0 - f, f, o); float zz = dist(depthAt(uv)), w = (w2.x * w2.y + 0.01) / (0.02 + abs(zz - z) / (0.04 * z + 0.02)); L += vec4(texture2D(tAO, uv).r, texture2D(tL, uv).gba) * w; wt += w; } L /= wt;
+  float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), ao = mix(1.0, 0.25 + 0.75 * pow(clamp(L.r, 0.0, 1.0), AO_POW), uAO * (1.0 - smoothstep(60.0, 130.0, z)) * (1.0 - 0.75 * smoothstep(0.5, 2.5, lum))); vec3 col = c.rgb * mix(vec3(ao), vec3(1.0), 0.06 * vec3(1.6, 1.0, 0.7) * (1.0 - ao)); // light left in a crease has bounced and is warmer
   col = mix(col, uFog, 1.0 - exp(-L.b)); col += uSunCol * L.g + uHeadCol * L.a; gl_FragColor = vec4(col, c.a);
 }`;
 
 export class LightPass extends Pass {
-  // q: { samples, ao, steps } ; far view distance of the fog walk in metres
-  constructor(scene, camera, { samples = 4, aoN = 9, fogN = 9, maxD = 120 } = {}) {
-    super(); Object.assign(this, { scene, camera }); this.needsSwap = false; this.fog = true; this.aoK = 0.9;
+  // ao: contact shadows on; aoN, fogN: samples; maxD: how far the walk through the air goes, in metres
+  constructor(scene, camera, { samples = 4, ao: shade = true, aoN = 10, fogN = 9, maxD = 120 } = {}) {
+    super(); Object.assign(this, { scene, camera }); this.needsSwap = false; this.fog = true; this.aoK = shade ? 1 : 0;
     this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(1, 1) });
     const half = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); this.a = half(); this.b = half();
     const depth = { value: this.rt.depthTexture }, proj = { value: new THREE.Vector4() }, texel = { value: new THREE.Vector2() }, ao = { value: 1 };
     const mk = (frag, uniforms, defines) => new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: { tDepth: depth, uProj: proj, uTexel: texel, uAO: ao, ...uniforms }, defines: defines || {}, depthTest: false, depthWrite: false }));
     this.u = { uCam: { value: new THREE.Matrix4() }, uSunM: { value: new THREE.Matrix4() }, uShadow: { value: null }, uHasShadow: { value: 0 }, uTime: { value: 0 }, uG: { value: 0.72 }, uAir: { value: 0 }, uMist: { value: 0 }, uFloor: { value: 0 }, uHead: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uHeadPos: { value: new THREE.Vector3() }, uHeadDir: { value: new THREE.Vector3(1, 0, 0) } };
     this.m = { uSunCol: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uHeadCol: { value: new THREE.Color(1, 0.92, 0.76) } }; this.ao = ao; this.proj = proj; this.texel = texel;
-    this.light = mk(LIGHT, this.u, { AO_N: aoN, FOG_N: fogN, MAXD: maxD.toFixed(1) }); this.blur = mk(BLUR, { tL: { value: this.a.texture } }); this.mix = mk(MIX, { tScene: { value: this.rt.texture }, tL: { value: this.b.texture }, ...this.m });
+    this.n8 = null; this.white = { value: null };
+    if (shade) { const n = this.n8 = new N8AOPass(scene, camera, 1, 1), q = n.configuration; n.autoDetectTransparency = false; q.transparencyAware = false; q.autoRenderBeauty = false; q.gammaCorrection = false; n.beautyRenderTarget.dispose(); n.beautyRenderTarget = this.rt; n.effectCompositerQuad.render = () => {}; // only its shadow is wanted, not its finished picture
+      q.halfRes = true; q.aoRadius = 2.2; q.distanceFalloff = 1; q.aoSamples = aoN; q.denoiseSamples = 4; q.denoiseRadius = 12; q.denoiseIterations = 2; }
+    this.light = mk(LIGHT, this.u, { FOG_N: fogN, MAXD: maxD.toFixed(1) }); this.blur = mk(BLUR, { tL: { value: this.a.texture } }); this.mix = mk(MIX, { tScene: { value: this.rt.texture }, tL: { value: this.b.texture }, tAO: this.white, ...this.m }, { AO_POW: '3.1' });
   }
-  setSize(w, h) { this.rt.setSize(w, h); const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1); this.a.setSize(W, H); this.b.setSize(W, H); this.texel.value.set(1 / W, 1 / H); }
+  setSize(w, h) { this.rt.setSize(w, h); if (this.n8) this.n8.setSize(w, h); const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1); this.a.setSize(W, H); this.b.setSize(W, H); this.texel.value.set(1 / W, 1 / H); }
   // air of the moment: sky (sun, weather, hour), the player's train (headlight), floor = height of the ground here
   tune(sky, train, floor, t, deep = 0) { // deep: how far inside a tunnel (0..1), where neither sun nor mist gets in
     this.deep = this.deep == null ? deep : this.deep + (deep - this.deep) * 0.12;
@@ -78,8 +77,11 @@ export class LightPass extends Pass {
     { const sh = this.sh, on = sh && sh.map && renderer.shadowMap.enabled; this.u.uHasShadow.value = on ? 1 : 0; this.u.uShadow.value = on ? sh.map.texture : null; if (on) this.u.uSunM.value.copy(sh.matrix); }
     // depth d in 0..1 -> distance = B / (d - A)
     const n = c.near, f = c.far; this.proj.value.set(1 / p[0], 1 / p[5], f / (f - n), -f * n / (f - n)); this.u.uCam.value.copy(c.matrixWorld); this.ao.value = this.aoK; if (!this.fog) this.u.uAir.value = this.u.uMist.value = this.u.uHead.value = 0;
+    if (this.n8) { if (this.floats == null) { this.floats = renderer.extensions.has('EXT_color_buffer_float'); if (!this.floats) { this.n8.configuration.aoSamples = 8; this.n8.configuration.halfRes = false; } } // its small depth needs float buffers; without them it reads the full one
+      this.n8.render(renderer, null, null); this.white.value = this.n8.writeTargetInternal.texture; }
     renderer.setRenderTarget(this.a); this.light.render(renderer); renderer.setRenderTarget(this.b); this.blur.render(renderer);
     renderer.setRenderTarget(this.renderToScreen ? null : readBuffer); this.mix.render(renderer);
   }
-  dispose() { this.rt.dispose(); this.a.dispose(); this.b.dispose(); for (const q of [this.light, this.blur, this.mix]) { q.material.dispose(); q.dispose(); } }
+  dispose() { this.rt.dispose(); this.a.dispose(); this.b.dispose(); if (this.n8) { const n = this.n8; for (const t of [n.writeTargetInternal, n.readTargetInternal, n.accumulationRenderTarget, n.depthDownsampleTarget, n.bluenoise, n.effectShaderQuad.material, n.standardDenoiseMaterial, n.standardCompositerMaterial, n.accumulationQuad.material, n.depthDownsampleQuad && n.depthDownsampleQuad.material]) if (t) t.dispose(); n.depthMipAtlas.releaseTarget(); this.n8 = null; } // the library has no clean-up of its own
+    for (const q of [this.light, this.blur, this.mix]) { q.material.dispose(); q.dispose(); } }
 }

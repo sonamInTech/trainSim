@@ -137,4 +137,4 @@ assets/              icon and splash sources for Android (used by @capacitor/ass
 build/               icon.png / icon.ico for the EXE
 ```
 
-three.js is MIT-licensed (`www/vendor/three/LICENSE`). The fonts are Barlow, Barlow Condensed, Noto Sans Devanagari and Noto Sans Gurmukhi, under the SIL Open Font License (`www/fonts/OFL-LICENSE.txt`).
+three.js is MIT-licensed (`www/vendor/three/LICENSE`). The picture on High and Ultra also uses postprocessing (Zlib, `www/vendor/postprocessing/LICENSE.md`) and N8AO (CC0 1.0, `www/vendor/n8ao/LICENSE`). The fonts are Barlow, Barlow Condensed, Noto Sans Devanagari and Noto Sans Gurmukhi, under the SIL Open Font License (`www/fonts/OFL-LICENSE.txt`).

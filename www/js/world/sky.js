@@ -140,6 +140,7 @@ export const WEATHER = {
   fog: { name: 'Dense fog', cloud: 0.3, scale: 1.2, deck: 0, veil: 0.97, wind: 0.5, amb: 1, fog: 9, rain: 0, snow: 0, light: 0.5, adhesion: 0.9, dark: 0.4 },
   storm: { name: 'Thunderstorm', cloud: 1, scale: 1, deck: 1, hi: 0.7, lo: 0.13, blue: 0.6, deckScale: 0.62, rough: 1, veil: 0.12, shower: 1, wind: 4.5, amb: 0.58, fog: 3.6, rain: 1, snow: 0, light: 0.25, adhesion: 0.68, dark: 0.95, lightning: true },
 };
+const LAMP = new THREE.Color(1, 0.88, 0.68), LAMP_LOW = new THREE.Color(0.34, 0.29, 0.23);
 export const TIMES = { sunrise: 6.3, morning: 9, afternoon: 14, sunset: 18.1, night: 22 };
 // shadows fade out towards the edge of the shadow map, so they grow in softly ahead of the train instead of appearing
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('return shadow;', 'vec2 rim = abs(shadowCoord.xy * 2.0 - 1.0); return mix(shadow, 1.0, smoothstep(0.7, 0.98, max(rim.x, rim.y)));');
@@ -255,6 +256,7 @@ export class SkySystem {
                 : 0x6e7a4c
     );
     this.hemi.color.copy(top).lerp(new THREE.Color(1, 1, 1), lerp(0.3, 0.6, day)); this.hemi.groundColor.copy(groundC).lerp(new THREE.Color(0.42, 0.38, 0.32), 0.35 * day).multiplyScalar(lerp(0.15, 0.85, day)); // light thrown back by a sunlit land fills the shade
+    (this.hemi0 ||= { c: new THREE.Color(), g: new THREE.Color(), k: 0 }).c.copy(this.hemi.color); this.hemi0.g.copy(this.hemi.groundColor); this.hemi0.k = this.hemi.intensity; this.lit = -1;
     this.uni.cGround.value.copy(groundC).multiplyScalar(lerp(0.04, 0.55, day) * lerp(1, 0.7, w.dark));
     this.scene.fog.color.copy(hor);
     const base = ({
@@ -265,7 +267,7 @@ export class SkySystem {
     this.baseFogDensity = base * (w.fog * (1 + morning * 0.5)) * (1 + this.night * 0.4);
     this.scene.fog.density = this.baseFogDensity;
     this.scene.environmentIntensity = lerp(0.35, 1.2, day) * lerp(1, 0.8, w.dark) * lerp(w.amb || 1, 1, this.night);
-    this.renderer.toneMappingExposure = lerp(2.0, 1.52, day) * (this.exposure || 1);
+    this.renderer.toneMappingExposure = lerp(2.9, 1.52, day) * (this.exposure || 1);
     this.refreshEnv();
     this.rain.visible = w.rain > 0;
     this.snow.visible = (w.snow || 0) > 0;
@@ -321,6 +323,8 @@ export class SkySystem {
       this.nextFlash -= dt;
       if (this.nextFlash < 0) { this.flashT = 0.35; { const a = Math.random() * 6.283; this.uni.bolt.value.set(Math.cos(a), 0.25 + Math.random() * 0.3, Math.sin(a)).normalize(); } this.nextFlash = 6 + Math.random() * 12; if (this.onThunder) setTimeout(() => this.onThunder && this.onThunder(), 700 + Math.random() * 1500); }
     }
+    { // the lamps of a station light its platforms, trains and roofs after dark. lamps: 0 on the open line, 1 between the platforms (world.js)
+      this.lampK = lerp(this.lampK || 0, this.lamps || 0, Math.min(1, dt * 1.5)); const k = Math.round(this.lampK * this.night * 100) / 100; if (k !== this.lit && this.hemi0) { this.lit = k; this.hemi.intensity = this.hemi0.k + 1.35 * k; this.hemi.color.copy(this.hemi0.c).lerp(LAMP, k * 0.85); this.hemi.groundColor.copy(this.hemi0.g).lerp(LAMP_LOW, k * 0.85); } }
     if (this.flashT > 0) { this.flashT -= dt; const f = this.flashT > 0.2 || (this.flashT > 0.05 && this.flashT < 0.12) ? 1 : 0; this.uni.flash.value = f * 0.6; this.hemi.intensity += f * 1.5; } else if (this.uni.flash.value) { this.uni.flash.value = 0; this.apply(); }
   }
 }
