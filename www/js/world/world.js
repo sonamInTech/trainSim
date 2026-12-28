@@ -50,7 +50,7 @@ export class World {
     initPrefabs(lite); initTrackMaterials(lite); setCreatureLite(lite); setVehicleLite(lite); stationMaterials();
     this.region = this.route.region;
     this.month=new Date().getMonth()+1;
-    this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.land ? 'ghats' : this.region), vertexColors: true, roughness: 1 }), this.land ? 'ghats' : this.region); if (this.land) { this.land.mat = realGround(this.groundMat, this.land); this.land.lite = lite; }
+    this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.land ? 'ghats' : this.region), vertexColors: true, roughness: 1 }), this.land ? 'ghats' : this.region, this.region); if (this.land) { this.land.mat = realGround(this.groundMat, this.land); this.land.lite = lite; }
     setTreeRenderer(renderer); initTrees(); { const t = prepareFacades({ lite, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); if (renderer.initTexture) renderer.initTexture(t); } this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
     this.root = new THREE.Group(); scene.add(this.root); if (this.land) this.root.add(this.land.group);
     this.sky = new SkySystem(scene, renderer, this.region); if (this.land) this.land.uni.uSunW = this.sky.uni.sunDir;

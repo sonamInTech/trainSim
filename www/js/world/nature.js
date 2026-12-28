@@ -29,11 +29,22 @@ export const cloudShade = { value: 0.3 };
 
 /* ---------------- ground material: detail + crop rows + cloud shadows ---------------- */
 export const strawTone={value:0};
-export function upgradeGround(mat, region) {
+// the earth of each region, from scans (assets/tex): what shows wherever no grass grows
+const EARTH = { rajasthan: 'sand', konkan: 'laterite', kerala: 'laterite', ghats: 'stony', deccan: 'stony', himalaya: 'stony', foothill: 'stony' };
+const EARTH_HUE = { earth: '1.25, 0.95, 0.59', sand: '1.55, 0.83, 0.41', laterite: '1.83, 0.69, 0.39', stony: '1.25, 0.94, 0.63' }; // their own colour at brightness 1
+// region: whose painted map lies below; land: where it really is (real lines paint with one map and take earth and rock of their own region)
+export function upgradeGround(mat, region, land = region) {
+  const earth = EARTH[land] || 'earth';
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uTime = shared.time; sh.uniforms.uCloud = cloudShade; sh.uniforms.uWet = WET; sh.uniforms.uStraw=strawTone; sh.uniforms.uTurf = ready(photo('turf', { srgb: false })); sh.uniforms.uSoil = ready(photo('soil', { srgb: false })); sh.uniforms.uSoilD = ready(photo('soil-d', { srgb: false })); sh.uniforms.uTurfD = ready(photo('turf-d', { srgb: false })); sh.uniforms.uRelief = FXU.relief;
+    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uTime = shared.time; sh.uniforms.uCloud = cloudShade; sh.uniforms.uWet = WET; sh.uniforms.uStraw=strawTone; sh.uniforms.uTurf = ready(photo('turf', { srgb: false })); sh.uniforms.uSoil = ready(photo(earth, { srgb: false })); sh.uniforms.uSoilD = ready(photo(earth + '-d', { srgb: false })); sh.uniforms.uAerial = ready(photo('aerial', { srgb: false })); sh.uniforms.uLitter = ready(photo('litter', { srgb: false })); sh.uniforms.uTurfD = ready(photo('turf-d', { srgb: false })); sh.uniforms.uRelief = FXU.relief;
     sh.vertexShader = 'attribute float aBeach; varying float vBeach; varying vec3 vWPos;\nvarying vec2 vGUv;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGUv = uv; vBeach=aBeach;');
-    sh.fragmentShader = 'varying float vBeach; uniform sampler2D uNoise, uTurf, uSoil, uSoilD, uTurfD; uniform float uTime, uCloud, uWet, uStraw, uRelief; vec3 gBump = vec3(0.0); float gHollow = 1.0;\nvec3 rel(vec3 c) { return dot(c, c) < 1e-4 ? vec3(1.0) : c * 2.0; } // a photo divided by its own average\n\nvarying vec3 vWPos;\nvarying vec2 vGUv;\nfloat gPuddle = 0.0;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    sh.fragmentShader = `varying float vBeach; uniform sampler2D uNoise, uTurf, uSoil, uSoilD, uTurfD, uAerial, uLitter; vec3 gPhoto = vec3(1.0), gHue = vec3(${EARTH_HUE[earth]}); float gBare = 0.0, gFall = ${earth === 'sand' ? '0.0' : '0.75'}, gLight = ${{ sand: '0.23', laterite: '0.085', stony: '0.1' }[earth] || '0.1'}; uniform float uTime, uCloud, uWet, uStraw, uRelief; vec3 gBump = vec3(0.0); float gHollow = 1.0;
+vec3 rel(vec3 c) { return dot(c, c) < 1e-4 ? vec3(1.0) : c * 2.0; } // a photo divided by its own average
+
+varying vec3 vWPos;
+varying vec2 vGUv;
+float gPuddle = 0.0;
+` + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, mix(0.55, 0.04, gPuddle), uWet);`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (uRelief > 0.0) normal = normalize(normal + mat3(viewMatrix) * gBump * (1.0 - 0.7 * uWet) * (1.0 - gPuddle * uWet));`).replace('#include <map_fragment>', `#include <map_fragment>
   vec2 wp = vWPos.xz; float gTurf = 0.0, gEarth = 0.0; vec3 gSoil;
@@ -65,11 +76,13 @@ export function upgradeGround(mat, region) {
   // real turf and soil: two sizes of each photo, turned against each other so the repeat never shows
   { vec2 wr = vec2(wp.x * 0.8 - wp.y * 0.6, wp.x * 0.6 + wp.y * 0.8); vec3 tA = rel(texture2D(uTurf, wp * 0.42).rgb), tB = rel(texture2D(uTurf, wr * 0.093).rgb), fn = normalize(cross(dFdx(vWPos), dFdy(vWPos))), an = abs(fn);
     float steep = smoothstep(0.86, 0.66, an.y); vec2 su = an.y > 0.76 ? wr : an.x > an.z ? vWPos.zy : vWPos.xy; vec3 sA = rel(texture2D(uSoil, su * 0.47).rgb); gSoil = sA; // cuttings: the photo lies on the face, not stretched down it
-    float soil = clamp(max(gEarth, 1.0 - gTurf), 0.0, 1.0);
+    float patchy = smoothstep(0.44, 0.6, n2.r * 0.55 + n1.g * 0.2 + n3.g * 0.25), soil = clamp(max(gEarth, (1.0 - gTurf * ${{ rajasthan: '0.2', konkan: '0.15', ghats: '0.6', deccan: '0.5', himalaya: '0.7', punjab: '0.8', gangetic: '0.75' }[land] || '1.0'}) * (1.0 - ${land === 'rajasthan' ? '0.3' : '0.85'} * patchy)), 0.0, 1.0); // dry grass spreads over bare earth in patches
+    float dc = length(cameraPosition - vWPos); vec3 aA = rel(texture2D(uAerial, wp * 0.047).rgb), aB = rel(texture2D(uAerial, wr * 0.0113).rgb), wide = mix(vec3(1.0), aA * mix(vec3(1.0), aA, 0.5), 0.85) * mix(vec3(1.0), aB, 0.6 * smoothstep(20.0, 90.0, dc)); // the same land from the air, for what lies further off
     // scanned relief of the same two photos: clods and tufts catch the light, hollows stay dark (gBump lies in the plane of the ground)
     float gK = uRelief * (1.0 - smoothstep(14.0, 60.0, length(cameraPosition - vWPos))) * (1.0 - steep);
     if (gK > 0.01) { vec3 dS = texture2D(uSoilD, wr * 0.47).rgb, dT = texture2D(uTurfD, wp * 0.42).rgb; if (dS.b + dT.b > 0.01) { vec2 bS = dS.xy * 2.0 - 1.0; bS = vec2(bS.x * 0.8 + bS.y * 0.6, -bS.x * 0.6 + bS.y * 0.8); vec2 bb = mix((dT.xy * 2.0 - 1.0) * 1.1, bS * 1.5, soil); gBump = vec3(bb.x, 0.0, bb.y) * gK; float gh = mix(dT.b, dS.b, soil); gHollow = mix(1.0, 0.72 + 0.5 * gh, gK); } }
-    diffuseColor.rgb *= gHollow; diffuseColor.rgb *= mix(tA * tA * mix(vec3(1.0), tB, 0.8), sA * mix(vec3(0.7 + 0.6 * n1.b), sA * vec3(0.66, 0.53, 0.44), steep), soil); }
+    diffuseColor.rgb *= gHollow; diffuseColor.rgb *= mix(tA * tA * mix(vec3(1.0), tB, 0.8), sA * mix(vec3(0.7 + 0.6 * n1.b), sA * vec3(0.66, 0.53, 0.44), steep), soil);
+    gPhoto = mix(tA * tA * mix(vec3(1.0), tB, 0.8), sA * sA * mix(vec3(1.0), sA, 0.5), soil) * wide * gHollow; gBare = soil; diffuseColor.rgb *= mix(vec3(1.0), wide, 0.7 * (1.0 - steep)); }
   #if ${region === 'punjab' || region === 'gangetic' ? 1 : 0}
     // the painted map's alpha tells each field's row direction (1.0 along the line, ~0.84 across, ~0.69 none)
     float code = diffuseColor.a; diffuseColor.a = 1.0;
@@ -100,11 +113,11 @@ export function upgradeGround(mat, region) {
   vec3 dune=vec3(.57,.45,.27)*(.8+n1.r*.35+n0.r*.08)*(1.-.31*uWet);
   diffuseColor.rgb = mix(diffuseColor.rgb,dune,vBeach);
   // exposed rock on steep slopes: dark layered Deccan basalt in the Ghats, red laterite in Konkan, slate in Himalaya, sandstone in Rajasthan
-  #if ${region === 'punjab' || region === 'gangetic' ? 0 : 1}
+  #if ${land === 'punjab' || land === 'gangetic' ? 0 : 1}
   { vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix); float slope = 1.0 - wn.y;
-    float rk = smoothstep(${region === 'ghats' || region === 'himalaya' ? '0.012, 0.035' : region === 'grand' || region === 'foothill' ? '0.03, 0.075' : '0.01, 0.03'}, slope + (n2.g - 0.5) * 0.015) * smoothstep(0.38, 0.6, n3.b * 0.6 + n2.r * 0.4);
-    float strata = 0.92 + 0.08 * sin(vWPos.y * ${region === 'ghats' || region === 'himalaya' ? '1.1' : '0.9'} + n2.g * 6.0) + 0.16 * (n1.r - 0.5);
-    vec3 rockC = ${region === 'ghats' ? 'vec3(0.2, 0.19, 0.17)' : region === 'konkan' ? 'vec3(0.48, 0.22, 0.14)' : region === 'himalaya' ? 'vec3(0.30, 0.33, 0.38)' : region === 'grand' ? 'vec3(0.36, 0.37, 0.38)' : region === 'foothill' ? 'vec3(0.36, 0.36, 0.32)' : 'vec3(0.6, 0.42, 0.29)'} * (0.8 + 0.4 * n0.r) * strata;
+    float rk = smoothstep(${land === 'ghats' || land === 'himalaya' ? '0.012, 0.035' : land === 'grand' || land === 'foothill' ? '0.03, 0.075' : '0.01, 0.03'}, slope + (n2.g - 0.5) * 0.015) * smoothstep(0.38, 0.6, n3.b * 0.6 + n2.r * 0.4);
+    float strata = 0.92 + 0.08 * sin(vWPos.y * ${land === 'ghats' || land === 'himalaya' ? '1.1' : '0.9'} + n2.g * 6.0) + 0.16 * (n1.r - 0.5);
+    vec3 rockC = ${land === 'ghats' ? 'vec3(0.2, 0.19, 0.17)' : land === 'konkan' ? 'vec3(0.48, 0.22, 0.14)' : land === 'himalaya' ? 'vec3(0.21, 0.205, 0.195)' : land === 'grand' ? 'vec3(0.36, 0.37, 0.38)' : land === 'foothill' ? 'vec3(0.36, 0.36, 0.32)' : 'vec3(0.6, 0.42, 0.29)'} * (0.8 + 0.4 * n0.r) * strata;
     diffuseColor.rgb = mix(diffuseColor.rgb, rockC * gSoil * mix(gSoil, vec3(1.0), 0.35) * mix(0.72, 0.5, uWet), rk * 0.85);
     #if ${region === 'himalaya' || region === 'grand' ? 1 : 0}
       // Alpine snow blankets upward-facing high cold ridges & cold gullies, while vertical granite cliffs shed snow
@@ -121,7 +134,7 @@ export function upgradeGround(mat, region) {
   #endif
 `);
   };
-  mat.customProgramCacheKey = () => 'ground2-' + region;
+  mat.customProgramCacheKey = () => 'ground3-' + region + '-' + land;
   mat.needsUpdate = true;
   return mat;
 }

@@ -59,8 +59,18 @@ if (!THREE.ShaderChunk.__irRim) {
   THREE.ShaderChunk.lights_fragment_end += `
 #if defined( USE_RIM ) && NUM_DIR_LIGHTS > 0 && defined( RE_IndirectDiffuse )
   { vec3 rmV = normalize(vViewPosition), rmL = directionalLights[0].direction; float rmF = pow(1.0 - clamp(dot(rmV, normal), 0.0, 1.0), 3.5), rmB = smoothstep(0.45, -0.75, dot(rmL, rmV));
-    reflectedLight.directSpecular += directLight.color * rmF * (0.03 + 0.3 * rmB) * smoothstep(-0.55, 0.35, dot(normal, rmL));
-    reflectedLight.indirectSpecular += irradiance * rmF * 0.07; }
+    reflectedLight.directSpecular += directLight.color * rmF * (0.012 + 0.1 * rmB) * smoothstep(-0.55, 0.35, dot(normal, rmL));
+    reflectedLight.indirectSpecular += irradiance * rmF * 0.02; }
+#endif
+#if defined( USE_RIM ) && defined( STANDARD )
+  // paint on a train is dusty: seen along its side it must stay red, not turn into a mirror of the bright sky. Glass and bare metal keep their shine
+  { float pnt = (1.0 - smoothstep(0.2, 0.5, metalnessFactor)) * smoothstep(0.12, 0.3, roughnessFactor), away = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), hold = pnt * mix(0.45, 0.85, away * away);
+    reflectedLight.indirectSpecular *= 1.0 - hold; reflectedLight.directSpecular *= 1.0 - 0.7 * hold; reflectedLight.directDiffuse *= 1.0 - 0.26 * pnt; // full sun keeps the colour of the paint instead of running into white
+    { float a = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)), b = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)), s = 1.0 + 0.3 * pnt; reflectedLight.directDiffuse = max(mix(vec3(a), reflectedLight.directDiffuse, s), 0.0); reflectedLight.indirectDiffuse = max(mix(vec3(b), reflectedLight.indirectDiffuse, s), 0.0); }
+    #ifdef USE_CLEARCOAT
+    clearcoatSpecularIndirect *= 1.0 - hold; clearcoatSpecularDirect *= 1.0 - 0.7 * hold; material.clearcoat *= 1.0 - 0.8 * hold;
+    #endif
+  }
 #endif`;
 }
 export function rimLight(m) { if (m && m.isMeshStandardMaterial && !m.transparent && !(m.defines && 'USE_RIM' in m.defines)) { m.defines = { ...(m.defines || {}), USE_RIM: '' }; m.needsUpdate = true; } return m; }

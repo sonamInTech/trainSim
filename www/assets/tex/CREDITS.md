@@ -9,9 +9,10 @@ All scans are CC0 (public domain) from Poly Haven, repackaged for the game.
   "Grass Bermuda 01", "Shrub 03" by Rico Cilliers; "Flower Heliophila" by Jenelle van Heerden; "Periwinkle Plant"
   by Amal Kumar. Ears of wheat, mustard petals, cane stems and kans plumes were modelled for the game.
 - leaves (sprays laid from single scanned leaves, and bark): "Island Tree 01", "Jacaranda Tree", Rob Tuytel and Rico Cilliers
-- turf: "Grass Ground", Charlotte Baglioni. soil: "Brown Mud Dry", Rob Tuytel. rock: "Rock 08", Rob Tuytel
+- ground (made by scripts/ground/build.py; authors on each page): turf "Forest Ground 01" (forrest_ground_01), earth "Dry Mud Field 001", laterite "Red Laterite Soil
+  Stones", sand "Sandy Gravel 02", stony "Rocky Trail", aerial "Aerial Ground Rock", litter "Forest Leaves 03". rock: "Rock 08", Rob Tuytel
 - ballast: crushed stones modelled for the game with the surface of "Rock 08", Rob Tuytel
 - height, roughness and shading of the same surfaces: brick-x and masonry-x from the maps of "Large Red Bricks" and "Medieval
-  Blocks 03"; soil-d from "Brown Mud Dry"; turf-d from "Grass Ground"; ballast-x and paver-x worked out from the game's own maps
-Each asset is at https://polyhaven.com/a/<name in lower case with underscores>. turf, soil and rock are divided by their
+  Blocks 03"; earth-d, laterite-d, sand-d, stony-d and turf-d from the maps of the same ground scans; ballast-x and paver-x worked out from the game's own maps
+Each asset is at https://polyhaven.com/a/<name in lower case with underscores>. The ground scans and rock are divided by their
 own average colour (mid-grey = unchanged), so the game's regional ground colours stay in charge.

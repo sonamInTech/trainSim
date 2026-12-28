@@ -15,7 +15,7 @@ export function photo(name, { srgb = true, repeat = 1 } = {}) {
 // game waits for these at start-up. Without them the painted versions in foliage.js are used.
 const ATLAS = {};
 export function preloadPhotos() {
-  for (const n of ['turf', 'soil', 'rock']) photo(n, { srgb: false }); photo('ballast', { repeat: 2 }); // on their way early, not waited for
+  for (const n of ['turf', 'aerial', 'rock']) photo(n, { srgb: false }); photo('ballast', { repeat: 2 }); // on their way early, not waited for
   return Promise.all(['leaves', 'cover'].map((n) => new Promise((done) => { const im = new Image(); im.onload = () => { ATLAS[n] = im; done(); }; im.onerror = done; im.src = 'assets/tex/' + n + '.webp'; })));
 }
 export const atlasImage = (n) => ATLAS[n] || null;

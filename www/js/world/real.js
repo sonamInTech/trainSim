@@ -35,7 +35,7 @@ class RealData {
   load(k) { if (!this.sec.has(k)) { const p = this.read(k).then((d) => { p.data = d; return d; }, (e) => { this.sec.delete(k); throw e; }); this.sec.set(k, p); } return this.sec.get(k); }
   async read(k) { const D = await file(this.id, 's' + k), n = D.sq.length, [h, c, b, sat] = await Promise.all([unzip(D.h), unzip(D.c), unzip(D.b), picture(D.sat)]); D.h = heights(h, 131, n * 131 * 131); D.c = c; D.b = new Int16Array(b.buffer, b.byteOffset, D.bn * 5); D.sat = sat.data; return D; }
 }
-export async function loadReal(route, s = 0) { const id = route.real; if (!FILES.has(id)) { const p = new RealData(id).open(); FILES.set(id, p); p.catch(() => FILES.delete(id)); } const D = await FILES.get(id); FILES.get(id).data = D; route.line = D.line; await Promise.all(D.ahead(s).map((k) => D.load(k))); return D; }
+export async function loadReal(route, s = 0) { const id = route.real; for (const k of [...FILES.keys()]) if (k !== id) FILES.delete(k); /* one line at a time in memory */ if (!FILES.has(id)) { const p = new RealData(id).open(); FILES.set(id, p); p.catch(() => FILES.delete(id)); } const D = await FILES.get(id); FILES.get(id).data = D; route.line = D.line; await Promise.all(D.ahead(s).map((k) => D.load(k))); return D; }
 export const realData = (route) => (route && route.real && FILES.get(route.real) || {}).data || null;
 
 const TREES = 1, SHRUB = 2, GRASS = 3, CROP = 4, BUILT = 5, BARE = 6, WATER = 8, STRIP = 60, N_TILE = 20, LAYERS = 20;
@@ -68,7 +68,7 @@ export class RealLand {
     for (const i of this.route.icons || []) if (S.sq.some((q) => i.x >= q.x0 && i.x < q.x0 + Q && i.z >= q.z0 && i.z < q.z0 + Q)) this.cellAt(S, i.x, i.z).icon = true;
     this.lanes.push(...S.lanes);
   }
-  detach(k) { const S = this.secs.get(k); if (!S) return; this.secs.delete(k); this.roads.leave(S); for (const q of S.sq) { if (this.sq.get(key(q.a, q.b)) === q) this.sq.delete(key(q.a, q.b)); if (q.layer >= 0) this.layers[q.layer] = null; } this.last = null; for (const c of S.cells) { for (const p of ['near', 'far', 'major', 'minor', 'works']) this.drop(c, p); this.cells.delete(c.key); } this.lanes = this.lanes.filter((l) => !S.lanes.includes(l)); if (S.water) { this.group.remove(S.water); S.water.traverse((o) => o.geometry && o.geometry.dispose()); } this.data.sec.delete(k); this.moved = true; }
+  detach(k, keep = false) { const S = this.secs.get(k); if (!S) return; this.secs.delete(k); this.roads.leave(S); for (const q of S.sq) { if (this.sq.get(key(q.a, q.b)) === q) this.sq.delete(key(q.a, q.b)); if (q.layer >= 0) this.layers[q.layer] = null; } this.last = null; for (const c of S.cells) { for (const p of ['near', 'far', 'major', 'minor', 'works']) this.drop(c, p); this.cells.delete(c.key); } this.lanes = this.lanes.filter((l) => !S.lanes.includes(l)); if (S.water) { this.group.remove(S.water); S.water.traverse((o) => o.geometry && o.geometry.dispose()); } if (!keep) this.data.sec.delete(k); this.moved = true; }
   cellAt(S, x, z) { const cx = Math.floor(x / 500), cz = Math.floor(z / 500), k = S.D.k + ':' + cx + ',' + cz; let c = this.cells.get(k); if (!c) { this.cells.set(k, c = { key: k, x: cx * 500, z: cz * 500, list: [], roads: [], piers: [], pts: [], fac: [], top: 0 }); S.cells.push(c); } return c; }
   square(x, z) { const a = Math.floor(x / Q), b = Math.floor(z / Q), L = this.last; if (L && L.a === a && L.b === b) return L; const q = this.sq.get(key(a, b)); if (q) this.last = q; return q; }
   /* ---------- the ground ---------- */
@@ -279,7 +279,7 @@ export class RealLand {
     for (const k of [...this.secs.keys()]) if ((k + 1) * SEC < s - 11000 || k * SEC > s + 14500) this.detach(k); for (const k of this.data.ahead(s)) { const p = this.data.sec.get(k); if (p && p.data && !this.secs.has(k)) run(this.attach(p.data)); } this.inbox.length = 0; this.at = { x: at.x, z: at.z }; this.paintSat(at.x, at.z);
     for (let k = 0; k < 1500; k++) { this.layTiles(at.x, at.z); const n = this.want.length; if (!run(this.work(at.x, at.z)) && !n) break; } this.layTiles(at.x, at.z); }
   ready(s) { return this.data.ahead(s).every((k) => this.secs.has(k) || (this.data.sec.get(k) || {}).data); }
-  dispose() { this.dead = true; for (const k of [...this.secs.keys()]) this.detach(k); for (const t of this.tiles.values()) if (t.mesh) t.mesh.geometry.dispose(); for (const m of this.pool) m.geometry.dispose(); this.satTex.dispose(); this.farTex.dispose(); if (this.group.parent) this.group.parent.remove(this.group); }
+  dispose() { this.dead = true; for (const k of [...this.secs.keys()]) this.detach(k, true); /* the map itself stays: the next drive on this line has already asked for it */ for (const t of this.tiles.values()) if (t.mesh) t.mesh.geometry.dispose(); for (const m of this.pool) m.geometry.dispose(); this.satTex.dispose(); this.farTex.dispose(); if (this.group.parent) this.group.parent.remove(this.group); }
 }
 const TAP = [0, 0, 1, 0.3, -1, -0.3, 0.3, -1, -0.3, 1], DIR8 = [1, 0, 0.7071, 0.7071, 0, 1, -0.7071, 0.7071, -1, 0, -0.7071, -0.7071, 0, -1, 0.7071, -0.7071], FARS = [50, 150, 420, 1100, 2600];
 const EDGE = [[(i) => i, 0], [(i, n, g) => n * g + i, 1], [(i, n, g) => i * g, 1], [(i, n, g) => i * g + n, 0]];
@@ -318,13 +318,15 @@ vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = 
   { float far = length(vViewPosition); vec2 w = vWPos.xz; vec3 jit = vec3(n1.r - 0.5, n1.g - 0.5, n2.b - 0.5), sat = fromSpace(w, (n2.rg - 0.5) * 13.0 + (n1.ba - 0.5) * 2.6);
     float lum = dot(sat, vec3(0.3, 0.59, 0.11)), clear = smoothstep(9.0, 22.0, ad);
     // the photo from space gives the colour, the ground close by its grain
-    vec3 tone = sat * (0.72 + 0.56 * n1.b) * (0.86 + 0.28 * n0.r) * mix(1.0, 0.8 + 0.4 * n2.g, 0.6); float crop = smoothstep(0.35, 0.6, vLand.y);
+    float lean = 1.0 - abs(normalize(cross(dFdx(vWPos), dFdy(vWPos))).y), bareK = max(gBare, 0.85 * smoothstep(0.03, 0.14, lean)); // a cut or a steep bank shows the earth below
+    vec3 tone = mix(sat, gHue * max(lum, gLight), bareK * 0.8 * (1.0 - smoothstep(60.0, 700.0, far))) * (0.8 + 0.4 * n1.b) * mix(1.0, 0.8 + 0.4 * n2.g, 0.5) * mix(vec3(1.0), gPhoto, 0.92); float crop = smoothstep(0.35, 0.6, vLand.y);
     if (crop > 0.01) { float a = fHash(floor(w / 430.0)) * 3.0, fw = clamp(far * 0.0012, 0.02, 0.5); vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * w, b = abs(fract(q / vec2(47.0, 31.0)) - 0.5); tone *= mix(1.0, 0.84 + 0.16 * smoothstep(-0.3, 0.8, sin(q.x * 5.2 + n1.g * 2.0)), crop * clamp(1.0 - far * 0.018, 0.0, 1.0)); tone = mix(tone, vec3(0.12, 0.125, 0.05), crop * 0.55 * smoothstep(0.5 - fw * 0.1, 0.5 - fw * 0.03, max(b.x, b.y)) * (1.0 - smoothstep(150.0, 420.0, far))); }
     float wet = uWet; tone = mix(tone, vec3(0.062, 0.112, 0.022) * (0.65 + 0.7 * n1.b) * (0.75 + 0.5 * n2.g), wet * (1.0 - vLand.w * 0.7) * (1.0 - smoothstep(0.3, 0.8, vLand.z)) * 0.72);
-    diffuseColor.rgb = mix(diffuseColor.rgb, tone, max(clear, 0.6 * smoothstep(3.0, 7.0, ad)) * mix(0.72, 0.96, smoothstep(20.0, 160.0, far)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, tone, max(clear, smoothstep(3.0, 6.0, ad)) * mix(0.9, 0.96, smoothstep(20.0, 160.0, far)));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.105, 0.08) * (0.6 + 0.8 * n1.g), vLand.w * 0.55 * (1.0 - 0.5 * smoothstep(300.0, 1500.0, far)));
-    float wood = smoothstep(0.2, 0.55, vLand.x + jit.z * 0.4) * (1.0 - vLand.w * 0.6); if (wood > 0.01) { float cr = texture2D(uNoise, w * 0.021).r * 0.5 + texture2D(uNoise, w * 0.0083 + 0.3).g * 0.5, k = smoothstep(0.3, 0.7, cr); vec3 can = mix(vec3(0.017, 0.03, 0.009), vec3(0.075, 0.1, 0.028), k) * (0.8 + 0.5 * n3.g); can = mix(can, sat * mix(0.55, 1.15, k), 0.5 * smoothstep(400.0, 1600.0, far)); diffuseColor.rgb = mix(diffuseColor.rgb, can, wood * mix(0.35, 0.9, smoothstep(50.0, 240.0, far)) * clear); } }`)
+    float wood = smoothstep(0.2, 0.55, vLand.x + jit.z * 0.4) * (1.0 - vLand.w * 0.6); if (wood > 0.01) { if (far < 90.0) { vec3 lf = rel(texture2D(uLitter, vWPos.xz * 0.43).rgb); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.135, 0.1, 0.06) * lf * lf * (0.7 + 0.6 * n1.g), wood * gFall * clear * (1.0 - smoothstep(40.0, 90.0, far))); } // fallen leaves under the trees
+      float cr = texture2D(uNoise, w * 0.021).r * 0.5 + texture2D(uNoise, w * 0.0083 + 0.3).g * 0.5, k = smoothstep(0.3, 0.7, cr); vec3 can = mix(vec3(0.017, 0.03, 0.009), vec3(0.075, 0.1, 0.028), k) * (0.8 + 0.5 * n3.g); can = mix(can, sat * mix(0.55, 1.15, k), 0.5 * smoothstep(400.0, 1600.0, far)); diffuseColor.rgb = mix(diffuseColor.rgb, can, wood * mix(gFall * 0.47, 0.9, smoothstep(50.0, 240.0, far)) * clear); } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   { reflectedLight.indirectDiffuse *= vSkyC.a * (1.0 - 0.3 * vLand.x * (1.0 - smoothstep(60.0, 260.0, length(vViewPosition)))); float el = asin(clamp(uSunW.y, -1.0, 1.0)); if (el > 0.0) { vec2 a = normalize(uSunW.xz + 1e-5); vec4 q = vec4(max(a.x, 0.0), max(a.y, 0.0), max(-a.x, 0.0), max(-a.y, 0.0)); q *= q; float sun = smoothstep(-0.02, 0.03, el - dot(q, vHor) * 1.5708); reflectedLight.directDiffuse *= sun; reflectedLight.directSpecular *= sun; } }`);
-  }; mat.customProgramCacheKey = () => key() + '-real3'; return mat;
+  }; mat.customProgramCacheKey = () => key() + '-real11'; return mat;
 }
