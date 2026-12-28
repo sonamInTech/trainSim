@@ -1,5 +1,6 @@
-// Procedural train sound, modelled on how Indian trains actually sound. Nothing is a recording: every voice is built
-// from oscillators, filtered noise and short synthesized impact buffers, driven by the simulation each frame.
+// Train sound, modelled on how Indian trains actually sound. Recordings of real trains (recorded.js) carry the wheels, joints, diesels,
+// fans, horn, rain, thunder and crowd; the voices below, built from oscillators, filtered noise and synthesized impacts, make everything
+// else, and stand in for the recordings until they are loaded. The simulation drives both each frame.
 //
 //  Locomotives (one voice per traction type, picked from the traction id):
 //   - ALCO WDM-3A: 16-cyl 4-stroke 251-B, 400-1050 rpm. Uneven "lumpy" firing, loud exhaust bark, lazy turbo that
@@ -27,8 +28,9 @@
 import { firingLoop, drives } from './tractionSound.js';
 import { runningGear, deckProfile, prepareTrack, wheelEnvironment, contacts, makeRailHit } from './railSound.js';
 import { AnnouncementManager } from './AnnouncementManager.js';
+import { Recorded } from './recorded.js';
 
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const DIESEL = {
   wdm3a: { cyl: 16, stroke: 4, idle: 400, max: 1050, irr: 0.45, exF: 300, exQ: 1.1, turbo: [900, 2600], turboG: 0.05, mech: 0.11, ex: 0.34, lag: 3.2, rate: 75 },
   wdg4: { cyl: 16, stroke: 2, idle: 269, max: 904, irr: 0.12, exF: 220, exQ: 0.9, turbo: [1300, 3600], turboG: 0.06, mech: 0.12, ex: 0.24, lag: 2.2, rate: 95 },
@@ -46,6 +48,7 @@ const ELECTRIC = {
   vb: { carrier: 1150, k1: 34, k2: 72, blower: 0.025, tone: 0.035, hum: 0.01 },
   demu: { carrier: 900, k1: 28, k2: 60, blower: 0.02, tone: 0.025, hum: 0 },
 };
+const HORN = 4.6, WHEELS = .72; // levels of the recorded horn and wheels against the voices they replace
 export class AudioEngine {
   constructor() { this.ctx = null; this.vol = 0.8; this.enabled = true; this.pa = new AnnouncementManager(this); this.trainCfg = null; this.trackCfg = null; }
   init() {
@@ -98,7 +101,26 @@ export class AudioEngine {
     this.bellT = 0; this.prevBrake = 0; this.prevV = 0; this.prevS = null; this.slackT = 0; this.rattleT = 0; this.otherHornT = 0; this.vcbDone = false;
     this.cacheBridgeHits();
     this.buildTrain();
+    this.loadRecordings();
   }
+  // Settings > Train sounds: recordings of real trains, or only the voices made in code
+  setRecorded(on) {
+    this.recorded = !!on; if (!this.ctx) return;
+    if (on) return this.loadRecordings();
+    if (!this.rec) return;
+    for (const b of Object.values(this.beds)) { b.s.stop(); b.s.disconnect(); b.g.disconnect(); }
+    this.rec = this.beds = null; this.hornOff(); this.buildTrain();
+  }
+  loadRecordings() {
+    if (this.recorded === false || this.rec || this.recLoading) return; this.recLoading = true; const rec = new Recorded(this.ctx);
+    rec.load().then(() => { if (this.recorded !== false) this.useRecordings(rec); }, (e) => console.warn('recorded sounds:', e.message)).finally(() => { this.recLoading = false; });
+  }
+  useRecordings(rec) {
+    this.rec = rec; this.beds = { fast: rec.voice('wheelsFast', this.ext), slow: rec.voice('wheelsSlow', this.ext), inside: rec.voice('inside', this.ambience), rainH: rec.voice('rainHeavy', this.ambience), rainL: rec.voice('rainLight', this.ambience), crowd: rec.voice('crowd', this.ambience), other: rec.voice('wheelsFast', this.otherPan) };
+    this.buildTrain();
+  }
+  // how much of a voice made in code is left beside the recording that takes over from it
+  left(share) { return this.rec ? share : 1; }
   // ---------- building blocks ----------
   band(type, f, q, dest, buf) {
     const c = this.ctx, s = c.createBufferSource(); s.buffer = buf || this.noiseBuf; s.loop = true; s.loopStart = 0; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
@@ -136,7 +158,8 @@ export class AudioEngine {
     const c=this.ctx, src=c.createBufferSource();
     if(!this.impacts[kind] && kind.startsWith('deck-'))
       this.impacts[kind]=makeRailHit(c,kind.slice(5));
-    src.buffer=this.impacts[kind];
+    const joint=kind==='joint' && this.rec ? this.rec.joints : null;
+    src.buffer=joint ? joint[Math.random()*joint.length|0] : this.impacts[kind]; if(joint) gain*=1.25;
     src.playbackRate.value=rate*(.972+Math.random()*.056);
     const g=c.createGain();
     g.gain.value=Math.min(1,gain);
@@ -182,6 +205,11 @@ export class AudioEngine {
     this.engBus = c.createGain(); this.engBus.gain.value = 0; this.engBus.connect(this.enginePan);
     if (sound === 'diesel' || DIESEL[id]) this.eng = this.buildDiesel(DIESEL[id] || DIESEL.wdm3a);
     if (sound !== 'diesel' || id === 'demu') this.elec = this.buildElectric(ELECTRIC[id] || (sound === 'emu' ? ELECTRIC.memu : ELECTRIC.wap7));
+    if (this.rec) { // recorded engine voices of this type
+      const add = (v, k, name) => { const r = this.rec.voice(name, this.engBus); v[k] = r; v.nodes.push(r.s, r.g); };
+      if (this.eng) { add(this.eng, 'recIdle', id === 'wdg4' ? 'emdIdle' : 'dieselIdle'); add(this.eng, 'recLoad', 'dieselLoad'); }
+      if (this.elec && id !== 'demu') add(this.elec, 'recFan', id === 'vb' || id === 'memu' ? 'electric2' : 'electric');
+    }
     (this.eng || this.elec).nodes.push(this.engBus);
     // axle and coupler offsets for track impacts and slack action
     const cars=cfg.vehicles || [];
@@ -290,7 +318,7 @@ export class AudioEngine {
     const pass=.7+.24*Math.min(2,pulse);
     this.railStereo.forEach((band,i)=>{
       this.freq(band.fl.frequency,355+v*(i?19:15));
-      this.set(band.g, .12*speed*pass*gain*proximity*profile.roar,.075);
+      this.set(band.g, this.left(.3)*.12*speed*pass*gain*proximity*profile.roar,.075);
     });
     const dir=st.dir || 1;
     const deck=wheelEnvironment(this.axles,this.trackCfg,st.s,st.listenS,dir);
@@ -303,10 +331,16 @@ export class AudioEngine {
     this.deckReflection=material.ring*deck.amount;
     this.set(this.ring.g,k*deck.amount*material.ring*1.46,.105);
     this.freq(this.roll.fl.frequency,st.tunnel?260:295+v*13,.2);
-    this.set(this.roll.g,k*.37*profile.roar*(st.tunnel?1.42:1),.095);
-    this.set(this.rumble.g,k*.33*profile.low*(1+.23*deck.amount),.115);
-    this.set(this.hiss.g,k*speed*(.018+.011*Math.min(1,open)));
+    this.set(this.roll.g,this.left(.22)*k*.37*profile.roar*(st.tunnel?1.42:1),.095);
+    this.set(this.rumble.g,this.left(.4)*k*.33*profile.low*(1+.23*deck.amount),.115);
+    this.set(this.hiss.g,this.left(.25)*k*speed*(.018+.011*Math.min(1,open)));
     this.set(this.wind.g,Math.pow(speed,1.75)*.126*gain*proximity*(st.cab ? .35:1));
+    if(this.rec) { // wheels of real trains: the slow recording hands over to the fast one, each a little higher or lower with the speed
+      const B=this.beds, f=ease(6,19,v), loud=k*(.75+.25*profile.roar)*(st.tunnel?1.35:1);
+      this.set(B.slow.g,loud*(1-f)*1.5*WHEELS,.1); this.freq(B.slow.s.playbackRate,clamp(.74+v*.036,.7,1.3),.15);
+      this.set(B.fast.g,loud*f*WHEELS,.1); this.freq(B.fast.s.playbackRate,clamp(.74+v*.0098,.74,1.2),.15);
+      this.set(B.inside.g,st.cab ? Math.pow(Math.min(1,v/36),.8)*.2*(st.tunnel?1.3:1) : 0,.2); this.freq(B.inside.s.playbackRate,clamp(.8+v*.009,.8,1.15),.2);
+    }
     this.coach=profile;
     return profile;
   }
@@ -369,7 +403,9 @@ export class AudioEngine {
     if (this.rattleT <= 0) { this.rattleT = 0.4 + Math.random() * 1.6; if (v > 3) this.hit('rattle', 0.09 * C.rattle * proximity * Math.min(1, v / 20) * (cab ? 0.4 : 1), Math.random() * 0.1, 0.8 + Math.random() * 0.6); }
     this.trackImpacts(st,v,lat,dt);
     // ----- environment -----
-    this.set(this.rain.g, (st.rain || 0) * 0.12); this.set(this.crowd.g, (st.station || 0) * 0.12 * (cab ? 0.4 : 1));
+    const wet = st.tunnel ? 0 : st.rain || 0;
+    this.set(this.rain.g, this.left(0) * wet * 0.12); this.set(this.crowd.g, this.left(0) * (st.station || 0) * 0.12 * (cab ? 0.4 : 1));
+    if (this.rec) { const B = this.beds, h = ease(.35, .95, wet), q = cab ? .6 : 1; this.set(B.rainH.g, h * .27 * q, .5); this.set(B.rainL.g, ease(.02, .4, wet) * (1 - .6 * h) * .26 * q, .5); this.set(B.crowd.g, (st.station || 0) * .2 * (cab ? .35 : 1), .5); }
     this.updateOthers(dt, st);
     this.updateNature(dt, st, v, cab);
     this.prevBrake = brake; this.prevV = v;
@@ -385,7 +421,12 @@ export class AudioEngine {
     const loadN=clamp((st.effort ?? thr)*.75+thr*.25,0,1);
     this.freq(e.fire.playbackRate,this.rpm/p.idle,.045);
     this.freq(e.manifold.frequency,900+860*loadN+480*rn,.12);
-    this.set(e.bark,(p.stroke===4 ? .24:.16)*(.78+.85*loadN+.21*rn),.075);
+    this.set(e.bark,this.left(.3)*(p.stroke===4 ? .24:.16)*(.78+.85*loadN+.21*rn),.075);
+    if(e.recIdle) { // standing and pulling hard are two recordings; the crank speed sets the pitch of both
+      const up=ease(.06,.5,rn), two=p.stroke===2, small=p.cyl<16, turn=this.rpm/p.idle;
+      this.set(e.recIdle.g,(two ? .42 : .4)*(1-.72*up)*(small ? .5 : 1)*(1+.35*loadN),.2); this.freq(e.recIdle.s.playbackRate,clamp((small ? 1.35 : 1)*Math.pow(turn,two ? .34 : .5),.8,2.1),.1);
+      this.set(e.recLoad.g,up*(.4+.7*loadN)*(two ? .6 : small ? .32 : .85),.2); this.freq(e.recLoad.s.playbackRate,clamp(small ? this.rpm/980 : two ? .62+.62*rn : this.rpm/e.recLoad.info.rpm,.5,1.9),.08);
+    }
     this.boost += ((rn * (0.35 + 0.65 * loadN)) - this.boost) * Math.min(1, dt / p.lag);
     const cycle = this.rpm / 60 / (p.stroke === 4 ? 2 : 1); // engine cycles per second
     this.freq(e.o1.frequency, cycle, 0.05); this.freq(e.o2.frequency, cycle, 0.05);
@@ -394,8 +435,8 @@ export class AudioEngine {
     // labouring: exhaust is loudest when the governor has opened up but the turbo hasn't caught up (black smoke)
     const labour = clamp(loadN - this.boost, 0, 1);
     const ex = p.ex * (0.3 + 0.5 * rn + 0.3 * loadN * rn + 0.5 * labour);
-    this.set({ gain: e.eg.gain }, ex * .66, 0.2); this.set({ gain: e.depth.gain }, ex * .7, 0.2);
-    this.set(e.mg, p.mech * 0.29 * (0.55 + 0.45 * rn), 0.25); this.set(e.rg, 0.068 + 0.065 * rn, 0.3);
+    this.set({ gain: e.eg.gain }, this.left(.25) * ex * .66, 0.2); this.set({ gain: e.depth.gain }, this.left(.25) * ex * .7, 0.2);
+    this.set(e.mg, this.left(.35) * p.mech * 0.29 * (0.55 + 0.45 * rn), 0.25); this.set(e.rg, this.left(.5) * (0.068 + 0.065 * rn), 0.3);
     const tf = p.turbo[0] + (p.turbo[1] - p.turbo[0]) * this.boost;
     this.freq(e.to.frequency, tf, 0.25); this.freq(e.tb.frequency, tf * 0.97, 0.25);
     this.set(e.tg, p.turboG * 0.08 * Math.pow(this.boost, 1.5), 0.3); this.set(e.tng, p.turboG * 1.4 * this.boost, 0.3);
@@ -408,10 +449,11 @@ export class AudioEngine {
     this.fanLoad+=(load-this.fanLoad)*(1-Math.exp(-dt/(load>this.fanLoad?1.35:6.4)));
     const fan=.68+.56*this.fanLoad, spin=Math.min(1,v/1.8);
     this.freq(e.fb.frequency,drive.fan*(.9+.24*this.fanLoad),.42);
-    this.set(e.bg,p.blower*1.15*fan*drive.mass,.4);
+    this.set(e.bg,this.left(.45)*p.blower*1.15*fan*drive.mass,.4);
+    if(e.recFan) { this.set(e.recFan.g,p.blower*5.6*fan*drive.mass,.4); this.freq(e.recFan.s.playbackRate,(.86+.22*this.fanLoad)*(drive.fan/95)**.35,.5); }
     this.freq(e.bf.frequency,224+126*this.fanLoad,.33);
     this.set(e.fg,p.blower*.105*fan,.3);
-    this.set(e.fanAir.g,p.blower*1.15*fan,.35);
+    this.set(e.fanAir.g,this.left(.35)*p.blower*1.15*fan,.35);
     this.freq(e.fanAir.fl.frequency,370+drive.fan+this.fanLoad*330,.18);
     this.set(e.hg,p.hum*(.41+.43*load),.17);
     const stages=drive.stages;
@@ -490,8 +532,9 @@ export class AudioEngine {
     const eng=lead ? .12/(1+lead.dLoco**2/400) : 0;
     this.freq(this.otherPan.pan,clamp(lead?.pan || 0,-.85,.85),.068);
     this.freq(this.oRoar.fl.frequency,420*dop+6*(lead?.v || 0),.15);
-    this.set(this.oRoar.g,Math.min(.5,roar),.15);
-    this.set(this.oLow.g,Math.min(.5,low),.15);
+    this.set(this.oRoar.g,this.left(.25)*Math.min(.5,roar),.15);
+    this.set(this.oLow.g,this.left(.5)*Math.min(.5,low),.15);
+    if(this.rec) { this.set(this.beds.other.g,Math.min(.6,roar*1.8),.15); this.freq(this.beds.other.s.playbackRate,clamp((.76+.0095*(lead?.v || 0))*dop,.6,1.5),.12); }
     this.freq(this.oEng.fl.frequency,(lead?.diesel ? 182 : 120)*dop,.08);
     this.set(this.oEng.g,eng*(lead?.diesel ? 1.65 : .75),.09);
     const order=ELECTRIC[lead?.model]?.k1 || 22;
@@ -508,6 +551,10 @@ export class AudioEngine {
   // air horn: each tone a slightly detuned pair of harmonic voices through the bell's resonance, with the pitch
   // scooping up as the air builds and a breath of air noise
   hornVoice(freqs, gain, pitch = 1, bus=this.otherPan) {
+    if (this.rec) { // the two-tone horn of an Indian engine, set to this engine's own pitch; the note rises as the air comes in
+      const h = this.rec.voice('horn', bus), t = this.ctx.currentTime, r = freqs[0] * pitch / h.info.f; h.s.playbackRate.setValueAtTime(r * .95, t); h.s.playbackRate.exponentialRampToValueAtTime(r, t + .14);
+      h.g.gain.setValueAtTime(0, t); h.g.gain.linearRampToValueAtTime(gain * HORN, t + .08); return { g: h.g, os: [h.s] };
+    }
     const c = this.ctx, t = c.currentTime, g = c.createGain(), bell = c.createBiquadFilter(), lp = c.createBiquadFilter(); bell.type = 'peaking'; bell.frequency.value = freqs[0] * 2.2 * pitch; bell.gain.value = 9; bell.Q.value = 1.2;
     lp.type = 'lowpass'; lp.frequency.value = 3200; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.09);
     bell.connect(lp); lp.connect(g); g.connect(bus);
@@ -549,7 +596,9 @@ export class AudioEngine {
     V.o.start(t0); V.o.stop(t + 0.3);
   }
   cricket(gain) { const V = this.chirpVoice(gain, Math.random() * 1.8 - 0.9), f = 4100 + Math.random() * 700, n = 3 + Math.floor(Math.random() * 3); let t = this.ctx.currentTime + 0.02; V.o.start(t); for (let i = 0; i < n; i++) { V.note(t, 0.024, f, f * 0.985); t += 0.042; } V.o.stop(t + 0.05); }
-  thunder() { if (!this.ctx) return; const c = this.ctx, s = c.createBufferSource(); s.buffer = this.noiseBuf; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 160; const g = c.createGain(), t = c.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.15); g.gain.exponentialRampToValueAtTime(0.001, t + 3.5); s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + 3.6); }
+  thunder() { if (!this.ctx) return;
+    if (this.rec) { const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), l = this.rec.claps; s.buffer = l[Math.random() * l.length | 0]; s.playbackRate.value = .85 + Math.random() * .25; g.gain.value = .75 + Math.random() * .35; s.connect(g); g.connect(this.ambience); s.start(c.currentTime + Math.random() * 1.2); return; }
+    const c = this.ctx, s = c.createBufferSource(); s.buffer = this.noiseBuf; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 160; const g = c.createGain(), t = c.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.15); g.gain.exponentialRampToValueAtTime(0.001, t + 3.5); s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + 3.6); }
   setAnnouncementMode(mode) { this.pa.setMode(mode); }
   announce(kind, data = {}, opts = {}) {
     return this.pa.announce(kind, data, opts);
@@ -557,6 +606,7 @@ export class AudioEngine {
   silence() {
     if (this.pa) this.pa.clear(); if (!this.ctx) return;
     for (const n of [this.roll, this.wind, this.rain, this.crowd, this.rumble, this.hiss, this.boom, this.ring, this.squeal, this.squeal2, this.brakeSq, this.brakeGrind, this.comp, this.oRoar, this.oLow, this.oEng, this.oTone, this.applyHiss,this.airHiss,this.coachAir,this.generator,this.generatorNoise,this.fittings,...this.railStereo]) if (n) this.set(n.g, 0, 0.2);
+    if (this.beds) for (const b of Object.values(this.beds)) this.set(b.g, 0, .2);
     if (this.engBus) this.set(this.engBus, 0, 0.3); this.set(this.compDepth, 0, 0.2);
     this.cancelHits();
     this.set(this.hornBus,0,.04);

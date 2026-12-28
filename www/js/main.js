@@ -190,7 +190,7 @@ renderer.domElement.addEventListener('webglcontextlost', (e) => {
 });
 renderer.domElement.addEventListener('webglcontextrestored', () => { app.contextLost = false; location.reload(); });
 app.audio.setVolume(save.settings.volume);
-app.audio.setAnnouncementMode(save.settings.annMode || 'bilingual');
+app.audio.setAnnouncementMode(save.settings.annMode || 'bilingual'); app.audio.setRecorded(save.settings.sounds !== 'classic');
 let paTimer = null;
 app.audio.pa.onCaption = ({ en, hi, duration = 7.5 }) => {
   const box = $('#paBanner');
@@ -799,6 +799,7 @@ function openSettings() {
   $('#sCam').innerHTML = CAM_MODES.filter(([k]) => k !== 'arrival').map(([k, n]) => `<option value="${k}" ${k === save.settings.cam ? 'selected' : ''}>${n}</option>`).join('');
   if ($('#sAnn')) { $('#sAnn').value = save.settings.annMode || 'bilingual'; $('#sAnn').onchange = (e) => { save.settings.annMode = e.target.value; app.audio.setAnnouncementMode(e.target.value); Save.save(); }; }
 
+  $('#sSnd').value = save.settings.sounds === 'classic' ? 'classic' : 'real'; $('#sSnd').onchange = (e) => { save.settings.sounds = e.target.value; app.audio.setRecorded(e.target.value !== 'classic'); Save.save(); };
   $('#sVol').oninput = (e) => { save.settings.volume = +e.target.value; app.audio.setVolume(+e.target.value); Save.save(); };
   $('#sCam').onchange = (e) => { save.settings.cam = e.target.value; Save.save(); };
   $('#sources').innerHTML = `<p>${esc(RESEARCH_LIMITS)}</p>` + REFERENCE_MANIFEST.map((r) => `<p><b>${esc(r.train)}</b>: ${esc(r.notes)} ${r.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" style="color:var(--acc2)">${esc(s.title)}</a>`).join(' · ')}</p>`).join('');
