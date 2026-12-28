@@ -46,8 +46,8 @@ export class Showroom {
     if (old) { this.scene.remove(old.root); disposeTree(old.root); }
     const root = new THREE.Group(); const list = [];
     if (item.type === 'train' && item.id === 'vb') list.push(buildVBCar('DTC', item.livery || 'blue', 'C1'), buildVBCar('MC', item.livery || 'blue', 'C2'), buildVBCar('TC', item.livery || 'blue', 'C3'));
-    else if (item.type === 'train' && item.id === 'memu') list.push(buildMEMUCar('DMC', item.livery || 'nr', 'C1'), buildMEMUCar('MC', item.livery || 'nr', 'C2'), buildMEMUCar('TC', item.livery || 'nr', 'C3'));
-    else if (item.type === 'train' && item.id === 'demu') list.push(buildDEMUCar('DMC', item.livery || 'bluecream', 'D1'), buildDEMUCar('TC', item.livery || 'bluecream', 'C1'), buildDEMUCar('TC', item.livery || 'bluecream', 'C2'));
+    else if (item.type === 'train' && item.id === 'memu') list.push(buildMEMUCar('DMC', item.livery || 'green', 'C1'), buildMEMUCar('MC', item.livery || 'green', 'C2'), buildMEMUCar('TC', item.livery || 'green', 'C3'));
+    else if (item.type === 'train' && item.id === 'demu') list.push(buildDEMUCar('DMC', item.livery || 'redblue', 'D1'), buildDEMUCar('TC', item.livery || 'redblue', 'C1'), buildDEMUCar('TC', item.livery || 'redblue', 'C2'));
     else if (item.type === 'train') { const built = TRAINS[item.id].builder(item.livery); if (Array.isArray(built)) list.push(...built); else list.push(built); }
     else if (item.type === 'formation') { const c = buildConsist(item.id, { locoLivery: item.livery, livery: item.coachLivery, loco: item.loco, maxCars: 2 }); list.push(...c.vehicles.slice(0, 3)); }
     else list.push(buildLibraryItem(item.item, item.livery));

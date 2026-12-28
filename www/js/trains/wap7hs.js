@@ -7,6 +7,7 @@ import { locoShell } from '../lib/shell.js';
 import { bogieCoCo, makePantograph, locoMats, sheet } from './components.js';
 import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
 import { buildWAPCab } from './wapCab.js';
+import { wornRoof } from './roof.js';
 
 const L = { L2: 9.70, W2: 1.58, y0: 1.30, yTop: 3.94, rc: 0.24, rf: 0.004, nL: 14 };
 const SLOPE = 0.36, aNose = Math.atan(SLOPE);
@@ -78,7 +79,7 @@ export function buildWAP7HS(liveryId = 'gomoh') {
     bands(g, w, Y, lv.base, [[1.30, 1.655, lv.low], [1.655, 1.672, '#1d2026'], [2.165, 2.435, lv.stripe], [3.585, 3.61, '#6f757e'], [3.61, Yt, '#959ca7']]);
     g.fillStyle = 'rgba(30,34,40,.13)'; for (const x of [-7.2, -3.85, -1.65, 1.7, 4.0, 7.3]) g.fillRect((x + L.L2) / (2 * L.L2) * w, 0, 2, Y(3.6)); // roof section joints on the cantrail
     g.fillStyle = 'rgba(40,44,50,.10)'; for (const x of [-6.72, 6.72]) g.fillRect((x + L.L2) / (2 * L.L2) * w, Y(3.58), 2, Y(1.67) - Y(3.58));
-    const dirt = g.createLinearGradient(0, Y(2.1), 0, Y(1.67)); dirt.addColorStop(0, 'rgba(120,108,88,0)'); dirt.addColorStop(1, 'rgba(120,108,88,.16)'); g.fillStyle = dirt; g.fillRect(0, Y(2.1), w, Y(1.67) - Y(2.1));
+    const dirt = g.createLinearGradient(0, Y(2.1), 0, Y(1.67)); dirt.addColorStop(0, 'rgba(120,108,88,0)'); dirt.addColorStop(1, 'rgba(120,108,88,.16)'); g.fillStyle = dirt; g.fillRect(0, Y(2.1), w, Y(1.67) - Y(2.1)); wornRoof(g, w, Y, 3.61, Yt, 13);
   });
 
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);

@@ -5,6 +5,7 @@ import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { locoShell } from '../lib/shell.js';
 import { bogieBoBo, makePantograph } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
+import { wornRoof } from './roof.js';
 
 export const WAG12B_LIVERIES = {
   gmo: {
@@ -51,6 +52,7 @@ function shell(H,lv) {
     if(lv.chevrons) for(const x of [-8.36,-7.28]){
       poly([[x,1.658],[x+.806,1.658],[x+1.68,2.68],[x+.806,3.71],[x,3.71],[x+.87,2.68]],lv.lower);
     }
+    wornRoof(g,w,Y,3.9,yTop,19);
     for(const x of [-9.09,6.38]) {
       g.fillStyle='#103873'; g.fillRect(X(x),Y(3.677),2,Y(1.67)-Y(3.677));
     }

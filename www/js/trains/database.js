@@ -11,7 +11,8 @@ import { buildWDG4, WDG4_LIVERIES } from './wdg4.js';
 import { buildVBCar, VB_LIVERIES } from './vandebharat.js';
 import { buildMEMUCar, MEMU_LIVERIES } from './memu.js';
 import { buildDEMUCar, DEMU_LIVERIES } from './demu.js';
-import { buildLHB, buildICF, buildBOXN, buildBLC, COACH_LIVERIES } from './coaches.js';
+import { buildLHB, buildICF, COACH_LIVERIES } from './coaches.js';
+import { buildBOXN, buildBLC } from './wagons.js';
 
 const SRC = {
   wap7wiki: { title: 'Indian locomotive class WAP-7 (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Indian_locomotive_class_WAP-7' },
@@ -86,7 +87,7 @@ export const TRAINS = {
     specs: [['Axle arrangement', 'Co-Co'], ['Length over buffers', '20,562 mm'], ['Width', '3,152 mm'], ['Weight', '123 t (WAG-9HC: 135 t)'], ['Power', '6,120 hp (4,565 kW)'], ['Starting tractive effort', '450 kN'], ['Max speed', '100 km/h'], ['Traction', '25 kV AC, 3-phase GTO/IGBT']],
     phys: { powerKW: 4565, teKN: 450, vmax: 100, mass: 123, service: 0.5, emergency: 0.95, sound: 'electric', horn: [277, 349, 415] },
     unlock: { rank: 1, coins: 1600 }, sources: [SRC.irfcaE, SRC.wap7wiki],
-    notes: 'Green body with wide yellow band and red buffer beams. Built for heavy coal and container rakes.',
+    notes: 'The same body as the WAP-7, in green with the yellow V on its front, drawn after photographs of 31179 (Wikimedia Commons). Built for heavy coal and container rakes.',
   },
   wag12b: {
     id: 'wag12b', name: 'WAG-12B', category: 'electric', builder: (lv) => buildWAG12B(lv), liveries: WAG12B_LIVERIES, defaultLivery: 'gmo',
@@ -105,7 +106,7 @@ export const TRAINS = {
     notes: 'Built to haul heavy freight over steep ghats and non-electrified trunk routes like Konkan.',
   },
   memu: {
-    id: 'memu', name: '3-Phase MEMU', category: 'trainset', liveries: MEMU_LIVERIES, defaultLivery: 'nr',
+    id: 'memu', name: '3-Phase MEMU', category: 'trainset', liveries: MEMU_LIVERIES, defaultLivery: 'green',
     desc: 'Self-propelled 3-phase Mainline Electric Multiple Unit for rapid inter-station suburban and regional commuter runs. Shown as a 12-car rake.',
     specs: [['Formation', '12 cars (DMC + TC + MC × 4)'], ['Car length', '22,300 mm coupler to coupler'], ['Width', '3,250 mm'], ['Max service speed', '110 km/h'], ['Power (12-car)', '4,800 kW (estimated)'], ['Starting tractive effort', '340 kN'], ['Traction', '25 kV AC, 3-phase IGBT EMU']],
     phys: { powerKW: 4800, teKN: 340, vmax: 110, mass: 0, service: 0.85, emergency: 1.2, sound: 'emu', horn: [440, 554] },
@@ -113,12 +114,12 @@ export const TRAINS = {
     notes: 'High acceleration and rapid braking tuned for frequent suburban stops.',
   },
   demu: {
-    id: 'demu', name: '12-Car DEMU', category: 'trainset', liveries: DEMU_LIVERIES, defaultLivery: 'bluecream',
+    id: 'demu', name: '12-Car DEMU', category: 'trainset', liveries: DEMU_LIVERIES, defaultLivery: 'redblue',
     desc: 'Diesel-Electric Multiple Unit for branch lines and non-electrified commuter routes: two Driving Motor Cars (DMC) with onboard diesel generators and ten Trailer Coaches (TC).',
-    specs: [['Formation', '12 cars (DMC + 10 × TC + DMC)'], ['Coach length', '23,540 mm (DMC) / 22,860 mm (TC)'], ['Width', '3,200 mm'], ['Height', '3,890 mm'], ['Max speed', '110–120 km/h'], ['Power (2 × DMC)', '2,100 kW (2 × 1,400 hp est.)'], ['Traction', 'Diesel engine + electric traction']],
+    specs: [['Formation', '12 cars (DMC + 10 × TC + DMC)'], ['Coach length', '23,540 mm (DMC) / 22,860 mm (TC)'], ['Width', '3,200 mm'], ['Height', '4,000 mm'], ['Max speed', '110–120 km/h'], ['Power (2 × DMC)', '2,100 kW (2 × 1,400 hp est.)'], ['Traction', 'Diesel engine + electric traction']],
     phys: { powerKW: 2100, teKN: 260, vmax: 110, mass: 0, service: 0.78, emergency: 1.15, sound: 'diesel', horn: [247, 311] },
     unlock: { rank: 0, coins: 0 }, sources: [SRC.irfcaD],
-    notes: 'Modelled from the 12-car DEMU orthographic reference sheet: raked cab with protective windscreen grille, engine radiator bays, roof fans, exhaust stack, and twin double passenger doors.',
+    notes: 'Drawn after photographs of units at Nizamabad, Jaynagar and Jalna: one wide windscreen, radiator behind its lattice, roof fans, open doorways.',
   },
 };
 
@@ -186,8 +187,8 @@ export function buildLibraryItem([t, kind], livery) {
   if (t === 'icf') return buildICF(kind, livery || 'icfblue', kind, '07421');
   if (t === 'boxn') return buildBOXN('24051', true);
   if (t === 'blc') return buildBLC('52101', true);
-  if (t === 'memucar') return buildMEMUCar(kind, livery || 'nr', 'C1');
-  if (t === 'demucar') return buildDEMUCar(kind, livery || 'bluecream', kind === 'DMC' ? 'D1' : 'C1');
+  if (t === 'memucar') return buildMEMUCar(kind, livery || 'green', 'C1');
+  if (t === 'demucar') return buildDEMUCar(kind, livery || 'redblue', kind === 'DMC' ? 'D1' : 'C1');
   return buildVBCar(kind, livery || 'saffron', kind === 'DTC' ? 'C1' : 'C3');
 }
 
@@ -286,8 +287,8 @@ export function buildCustomConsist(f, opts = {}) {
       else if (car.t === 'blc') out.push(buildBLC(num, true));
       else if (car.t === 'boxn') out.push(buildBOXN(num, true));
       else if (car.t === 'vbcar') out.push(buildVBCar(car.kind || 'MC', car.livery || 'blue', code, last));
-      else if (car.t === 'memucar') out.push(buildMEMUCar(car.kind || 'TC', car.livery || 'nr', code, last));
-      else if (car.t === 'demucar') out.push(buildDEMUCar(car.kind || 'TC', car.livery || 'bluecream', code, last));
+      else if (car.t === 'memucar') out.push(buildMEMUCar(car.kind || 'TC', car.livery || 'green', code, last));
+      else if (car.t === 'demucar') out.push(buildDEMUCar(car.kind || 'TC', car.livery || 'redblue', code, last));
     });
     describeCars(out, cars);
     for (const l of rear) pushLoco(l);

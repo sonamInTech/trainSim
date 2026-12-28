@@ -7,6 +7,7 @@ import { bentLoco } from '../lib/shell.js';
 import { finishBogie, makePantograph, locoMats, sheet, soil } from './components.js';
 import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
 import { buildWAP5Cab } from './wap5Cab.js';
+import { wornRoof } from './roof.js';
 
 export const WAP5_LIVERIES = {
   gzb30022: {
@@ -70,7 +71,7 @@ export function buildWAP5(liveryId = 'gzb30022') {
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
   const stripes = [[y0, SOLE, lv.low], [SOLE, SOLE + 0.01, '#23262b'], ...RED.map(([a, c]) => [a, c, lv.red]), [EAVE, yTop, '#84868b']];
   const roofWear = (g, w, Y, k) => { const r = rng(11); g.fillStyle = 'rgba(50,54,60,.5)'; g.fillRect(0, Y(EAVE) - 1, w, 2); g.fillRect(0, Y(3.68), w, 2 * k); for (let i = 0; i < 260; i++) { g.fillStyle = i % 3 ? 'rgba(60,60,62,.22)' : 'rgba(200,205,212,.2)'; g.fillRect(r() * w, Y(EAVE + r() * 0.44), (2 + r() * 16) * k, (1 + r() * 2) * k); } };
-  const sidePaint = liveryMaterial(y0, yTop, (g, w, h, Y) => { bands(g, w, Y, lv.base, stripes); wear(g, w, h, Y, 1100, 3); roofWear(g, w, Y, 1); }, { rough: 0.5, clearcoat: 0.25 });
+  const sidePaint = liveryMaterial(y0, yTop, (g, w, h, Y) => { bands(g, w, Y, lv.base, stripes); wear(g, w, h, Y, 1100, 3); roofWear(g, w, Y, 1); wornRoof(g, w, Y, EAVE, yTop, 17); }, { rough: 0.5, clearcoat: 0.25 });
   const endPaint = liveryMaterial(y0, yTop, (g, w, h, Y) => {
     bands(g, w, Y, lv.base, stripes); const Z = (z) => w * (0.5 - z / (2 * W)); wear(g, w, h, Y, 420, 5, 1.6); roofWear(g, w, Y, 2);
     g.fillStyle = '#f5f3ee'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `italic 800 78px ${FONT.bar}`; g.fillText('WAP-5', Z(0.605), Y(2.283)); g.fillText(lv.number, Z(-0.585), Y(2.283)); g.font = `700 62px ${FONT.dev}`; g.fillText(lv.shed, Z(0), Y(1.49));

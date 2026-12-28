@@ -7,6 +7,7 @@ import { bentLoco } from '../lib/shell.js';
 import { bogieCoCo, makePantograph, locoMats, sheet, soil } from './components.js';
 import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
 import { buildADCab } from './adCab.js';
+import { wornRoof } from './roof.js';
 
 export const WAP7AD_LIVERIES = {
   tkd: { name: 'Tughlakabad · 37873', number: '37873', base: '#f3f2ef', stripe: '#f5510b', low: '#3f4246', roof: '#b3b8bf',
@@ -53,7 +54,7 @@ export function buildWAP7AD(liveryId = 'tkd') {
     bands(g, w, Y, lv.base, [[y0, SOLE, lv.low], [SOLE, SOLE + 0.012, '#2b2d30'], [S0, S1, lv.stripe]]);
     const px = (x, y) => w * (0.5 + x / (2 * (fx(y) - rc))), ys = (S0 + S1) / 2;
     g.fillStyle = lv.base; for (const s of sides) { const a = px(s * 6.6, ys), c = px(s * 7.62, ys); g.fillRect(Math.min(a, c), Y(S1) - 1, Math.abs(c - a), Y(S0) - Y(S1) + 2); }
-    { const a = px(-6.35, 3.9), c = px(6.35, 3.9); g.fillStyle = lv.roof; g.fillRect(a, 0, c - a, Y(3.835)); g.fillStyle = '#7d828a'; g.fillRect(a, Y(3.845), c - a, 4); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(a, Y(3.93), c - a, 5); }
+    { const a = px(-6.35, 3.9), c = px(6.35, 3.9); g.fillStyle = lv.roof; g.fillRect(a, 0, c - a, Y(3.835)); g.fillStyle = '#7d828a'; g.fillRect(a, Y(3.845), c - a, 4); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(a, Y(3.93), c - a, 5); g.save(); g.beginPath(); g.rect(a, 0, c - a, Y(3.85)); g.clip(); wornRoof(g, w, Y, 3.85, yTop, 15); g.restore(); }
     const dirt = g.createLinearGradient(0, Y(2.1), 0, Y(SOLE)); dirt.addColorStop(0, 'rgba(120,108,88,0)'); dirt.addColorStop(1, 'rgba(120,108,88,.12)'); g.fillStyle = dirt; g.fillRect(0, Y(2.1), w, Y(SOLE) - Y(2.1));
   });
   const endPaint = liveryMaterial(y0, yTop, (g, w, h, Y) => {

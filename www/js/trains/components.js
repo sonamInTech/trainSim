@@ -204,16 +204,17 @@ export function bogieICF() {
 }
 
 /* ---------- CASNUB three-piece freight bogie (wheelbase 2000 mm, 1000 mm wheels) ---------- */
+const WAGON = new THREE.MeshStandardMaterial({ color: 0x4d4038, roughness: 0.9, metalness: 0.1, side: THREE.DoubleSide }); // wagon bogies go brown-grey with brake dust
 export function bogieCasnub() {
   const g = new THREE.Group(), b = new Batch(), R = 0.5, axles = [-1.0, 1.0];
   const pts = [[-1.25, 0.62], [-0.9, 0.62], [-0.45, 0.92], [0.45, 0.92], [0.9, 0.62], [1.25, 0.62], [1.25, 0.46], [0.95, 0.46], [0.4, 0.3], [-0.4, 0.3], [-0.95, 0.46], [-1.25, 0.46]];
   const sf = extrude(pts, 0.14, 0.02);
   for (const s of [-1, 1]) {
-    b.add(sf, M.rust, 0, 0, s * 1.06 - 0.07);
+    b.add(sf, WAGON, 0, 0, s * 1.06 - 0.07);
     for (const dx of [-0.2, 0, 0.2]) b.add(springGeo(0.07, 0.24, 4, 0.018), M.spring, dx, 0.5, s * 1.06);
-    for (const ax of axles) { b.add(box(0.26, 0.22, 0.2), M.rust, ax, R, s * 1.06); b.add(cyl(0.09, 0.06, 14), M.dark, ax, R, s * 1.18, PI / 2); }
+    for (const ax of axles) { b.add(box(0.26, 0.22, 0.2), WAGON, ax, R, s * 1.06); b.add(cyl(0.09, 0.06, 14), M.dark, ax, R, s * 1.18, PI / 2); }
   }
-  b.add(box(0.36, 0.26, 2.3), M.rust, 0, 0.72, 0);
+  b.add(box(0.36, 0.26, 2.3), WAGON, 0, 0.72, 0);
   for (const ax of axles) b.add(box(0.08, 0.1, 1.9), M.dark, ax - Math.sign(ax) * (R + 0.05), R, 0);
   return finishBogie(g, b, axles, R);
 }
@@ -307,7 +308,7 @@ export function locoMats() {
   OWN = {
     mesh: std({ map: rep(mesh, 1, 1), roughness: 0.7, metalness: 0.35 }), slats: std({ map: rep(slats, 1, 1), roughness: 0.6, metalness: 0.3 }), buffer: std({ map: buffer, roughness: 0.55, metalness: 0.35 }),
     brow: std({ color: 0x9aa1ab, roughness: 0.42, metalness: 0.3 }), deck: std({ color: 0xc9cccd, roughness: 0.6, metalness: 0.12 }), alloy: std({ color: 0xa4a7a8, roughness: 0.5, metalness: 0.4 }), navy: std({ color: 0x333946, roughness: 0.5, metalness: 0.2 }),
-    red: std({ color: 0xd61f22, roughness: 0.4 }), redLens: std({ color: 0x9c1418, roughness: 0.12, metalness: 0.1 }), clear: std({ color: 0xb9c0c4, roughness: 0.12, metalness: 0.55 }), orange: std({ color: 0xb5562a, roughness: 0.8 }), porcelain: std({ color: 0x55302a, roughness: 0.22 }),
+    red: std({ color: 0xd61f22, roughness: 0.4 }), redLens: std({ color: 0x9c1418, roughness: 0.12, metalness: 0.1 }), clear: std({ color: 0xb9c0c4, roughness: 0.12, metalness: 0.55 }), orange: std({ color: 0xb5562a, roughness: 0.8 }), porcelain: std({ color: 0x412721, roughness: 0.22 }),
   };
   return OWN;
 }

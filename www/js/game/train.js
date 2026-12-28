@@ -49,6 +49,16 @@ export function cloneConsist(c) {
   });
   return { ...c, vehicles };
 }
+// Cars of one train are alike: a finished piece that is the same, point for point, as one made for an earlier car is thrown away and the
+// earlier one used again (a coal train of 60 wagons kept 190 MB of shapes before). Call shareStart() at the head of every train.
+let SAME = new Map();
+export function shareStart() { SAME = new Map(); }
+function same(geo) {
+  if (SAME.has(geo)) return geo;
+  let h = 2166136261; for (const k of Object.keys(geo.attributes).sort()) { const a = geo.attributes[k].array; if (!(a instanceof Float32Array)) continue; const u = new Uint32Array(a.buffer, a.byteOffset, a.length); h = Math.imul(h ^ u.length, 16777619); for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619); }
+  const key = (h >>> 0) + ':' + geo.attributes.position.count + ':' + (geo.index ? geo.index.count : 0) + ':' + Object.keys(geo.attributes).sort().join(), old = SAME.get(key);
+  if (old) { geo.dispose(); return old; } SAME.set(key, geo); SAME.set(geo, key); return geo;
+}
 export function shadowProxy(veh) {
   veh.group.updateMatrixWorld(true);
   // bogies sit in the body's own shadow; they would add ~45k triangles per coach to the shadow pass, so they don't cast at all
@@ -61,8 +71,8 @@ export function shadowProxy(veh) {
     g.applyMatrix4(m4.multiplyMatrices(inv, m.matrixWorld)); geos.push(g.index ? g : g); casters.push(m);
   });
   if (casters.length < 3) { geos.forEach((g) => g.dispose()); return; }
-  const allIdx = geos.every((g) => g.index), merged = mergeGeometries(allIdx ? geos : geos.map((g) => (g.index ? g.toNonIndexed() : g)), false);
-  geos.forEach((g) => g.dispose()); if (!merged) return;
+  const allIdx = geos.every((g) => g.index), joined = mergeGeometries(allIdx ? geos : geos.map((g) => (g.index ? g.toNonIndexed() : g)), false); let merged = joined;
+  geos.forEach((g) => g.dispose()); if (!merged) return; merged = same(merged);
   PROXY_MAT ||= Object.assign(new THREE.MeshBasicMaterial(), { colorWrite: false, depthWrite: false });
   const px = new THREE.Mesh(merged, PROXY_MAT); px.castShadow = true; px.receiveShadow = false; px.renderOrder = -1; px.userData.shadowProxy = true;
   // shadow pass only: in the main pass draw zero vertices (onBeforeRender is not called for the shadow pass)
@@ -76,6 +86,7 @@ export function mergeStatic(veh) {
   mergeIn(veh.body, skip);
   // bogie frames, springs and brake gear merge too; only the wheelsets keep spinning on their own
   for (const b of veh.bogies) { const ks = new Set(); for (const w of b.wheelsets || []) { ks.add(w.obj); mergeIn(w.obj, new Set()); } mergeIn(b.group, ks); }
+  veh.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.geometry.userData.shared) o.geometry = same(o.geometry); });
 }
 function mergeIn(body, skip) {
   body.updateMatrixWorld(true); const inv = body.matrixWorld.clone().invert(), buckets = new Map(), victims = [];
@@ -144,8 +155,8 @@ export class TrainOnTrack {
   constructor(consist, path, scene, opts = {}) {
     this.ai = !!opts.ai; this.dir = 1; this.lat = null; // lat(s): lateral offset of the track under the train (loops, turnouts); dir: -1 runs towards falling chainage
     this.c = consist; this.path = path; this.vehicles = consist.vehicles; this.root = new THREE.Group(); scene.add(this.root);
-    if (!opts.merged) for (const v of this.vehicles) mergeStatic(v); // fewer draw calls: static body parts merged per material
-    if (!opts.noProxy) for (const v of this.vehicles) shadowProxy(v);
+    if (!opts.merged) shareStart(); if (!opts.merged) for (const v of this.vehicles) mergeStatic(v); // fewer draw calls: static body parts merged per material
+    if (!opts.noProxy) { for (const v of this.vehicles) shadowProxy(v); shareStart(); }
     bogieLOD.near = ['mobile', 'low'].includes((window.__gfx || {}).preset) ? 45 : 90;
     if (!opts.noProxy) for (const v of this.vehicles) for (const bg of v.bogies) bogieStandIn(bg); // clones copy the stand-in with the bogie // one shadow-casting proxy per vehicle instead of ~40 shadow draw calls
     if (!['mobile', 'low'].includes((window.__gfx || {}).preset)) for (const v of this.vehicles) v.group.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) rimLight(m); });
