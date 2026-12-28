@@ -37,6 +37,7 @@ export const GEO_SOURCES = [
   { what: 'Real map lines (heights)', who: 'Copernicus DEM GLO-30, © DLR e.V., © Airbus Defence and Space', url: 'https://doi.org/10.5270/ESA-c5d3d65', licence: 'provided under COPERNICUS by the European Union and ESA' },
   { what: 'Real map lines (colours of the ground)', who: 'modified Copernicus Sentinel data 2023-2025', url: 'https://sentinels.copernicus.eu', licence: 'free, full and open' },
   { what: 'Real map lines (land cover)', who: '© ESA WorldCover project 2021, modified Copernicus Sentinel data', url: 'https://esa-worldcover.org', licence: 'CC BY 4.0' },
+  { what: 'Madhubani to Patna: brick kilns, some ponds, landmarks and station details', who: 'drawn by hand after Esri World Imagery (Esri, Vantor, Airbus DS), no picture included', url: 'https://www.arcgis.com/home/item.html?id=8e90a00a0a6845a49262e0b756f57a10', licence: 'tracing allowed by Esri' },
   { what: 'Recordings of trains, rain, thunder and a station', who: 'nikitralala, byronbyron, Wakerone, odilonmarcenaro, JotrainG, alanafreesound, brianbaltar, TRP, thma, tijaylfs (Freesound)', url: 'https://freesound.org', licence: 'CC0 1.0' },
   { what: 'Software', who: 'Three.js', url: 'https://threejs.org', licence: 'MIT' },
   { what: 'Glow, colours and edge smoothing', who: 'Postprocessing, Raoul van Rüschen', url: 'https://github.com/pmndrs/postprocessing', licence: 'Zlib' },

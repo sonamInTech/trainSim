@@ -10,8 +10,28 @@ function deck(path, a, z, g, M, deep) {
   add([[-4.6, -0.4], [4.6, -0.4]].reverse(), M.conc); add([[-4.6, -0.4], [-4.6, -deep], [-3.2, -deep - 0.6], [3.2, -deep - 0.6], [4.6, -deep], [4.6, -0.4]], M.steel);
   for (const s of [-1, 1]) { const d = s * 4.5; add([[d - 0.06, 0.8], [d - 0.06, 0.92], [d + 0.06, 0.92], [d + 0.06, 0.8]], M.rail); }
 }
+// Digha-Sonpur over the Ganga: spans of 123 m, both tracks inside the lattice, the road on a floor above them and bracing over the road.
+// The road itself is one of the roads of the map (roads.js lifts it to DECK_ROAD above the rails); here is the steel and what carries it.
+export const DECK_ROAD = 9.35;
+function doubleDeck(path, ground, br) {
+  const M = mats(), g = new THREE.Group(), b = new Batch(), a = br.s - br.len / 2, z = br.s + br.len / 2, n = Math.max(1, Math.round(br.len / 123)), D0 = -3.7, D1 = 9, FLOOR = DECK_ROAD - 1.3, TOP = 16.4, W = (s, d, y) => path.world(s, d, y, new V3());
+  const add = (prof, m, step = 8) => { const o = new THREE.Mesh(sweep(path, a, z, prof, { step }), m); o.castShadow = o.receiveShadow = true; g.add(o); };
+  const flat = (M.box ||= new THREE.MeshStandardMaterial({ color: 0x9aa0a3, roughness: 0.6, metalness: 0.2, flatShading: true })), dark = (M.under ||= new THREE.MeshStandardMaterial({ color: 0x74777a, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x1c1e22 }));
+  add([[D1 + 0.35, -0.42], [D0 - 0.35, -0.42]], M.conc); add([[D0 - 0.35, -0.42], [D0 - 0.35, -1.7], [D1 + 0.35, -1.7], [D1 + 0.35, -0.42]], flat); add([[D0, FLOOR], [D1, FLOOR]], dark); add([[D1, FLOOR + 0.12], [D0, FLOOR + 0.12]], M.conc);
+  for (const d of [-0.6, 2.65, 5.9]) add([[d - 0.18, FLOOR], [d - 0.18, FLOOR - 0.45], [d + 0.18, FLOOR - 0.45], [d + 0.18, FLOOR]], flat); // girders that carry the road
+  const chord = (s0, s1, d, y, r) => b.rod(W(s0, d, y), W(s1, d, y), r, flat, 4);
+  for (let i = 0; i < n; i++) { const s0 = a + br.len * i / n + 0.5, s1 = a + br.len * (i + 1) / n - 0.5, P = 10, u = (k) => lerp(s0, s1, k / P);
+    for (const d of [D0, D1]) { for (const [y, r] of [[-0.3, 0.52], [FLOOR + 0.1, 0.42], [TOP, 0.5]]) chord(s0, s1, d, y, r);
+      for (let k = 0; k <= P; k++) b.rod(W(u(k), d, -0.3), W(u(k), d, TOP), k % P ? 0.24 : 0.5, flat, 4);
+      for (let k = 0; k < P; k++) { const up = k % 2; b.rod(W(u(k), d, up ? TOP : -0.3), W(u(k + 1), d, up ? -0.3 : TOP), 0.34, flat, 4); } }
+    for (let k = 0; k <= P; k++) { b.rod(W(u(k), D0, TOP), W(u(k), D1, TOP), 0.26, flat, 4); b.rod(W(u(k), D0, FLOOR - 0.3), W(u(k), D1, FLOOR - 0.3), 0.38, flat, 4); if (k < P) for (const e of [0, 1]) b.rod(W(u(k), e ? D0 : D1, TOP), W(u(k + 1), e ? D1 : D0, TOP), 0.16, flat, 4); } }
+  for (let i = 0; i <= n; i++) { if (i === n && br.more) continue; const s = a + br.len * i / n, c = (D0 + D1) / 2, bot = Math.min(ground.height(s, c), ground.height(s, D0), ground.height(s, D1)) - path.at(s, {}).y - 4, f = W(s, c, -3.4); const h = -3.4 - bot; if (h < 0.6) continue; // a round-nosed pier on a well foundation
+    for (const e of [-1, 1]) b.rod(W(s, c + e * 4.6, bot), W(s, c + e * 4.6, -3.4), 1.9, M.conc, 12); const q = path.at(s, {}), m = new THREE.Matrix4().makeRotationY(-q.h).setPosition(f.x, f.y - h / 2, f.z); b.addM(BOX(3.8, h, 9.2), M.conc, m); b.addM(BOX(5, 1.7, 15.4), M.conc, new THREE.Matrix4().makeRotationY(-q.h).setPosition(f.x, f.y + 0.8, f.z)); }
+  b.build(g); g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); return g;
+}
+const BOX = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 export function buildGreatBridge(path, ground, br) {
-  if (br.type !== 'chenab' && br.type !== 'anji') return null;
+  if (br.type === 'doubledeck') return doubleDeck(path, ground, br); if (br.type !== 'chenab' && br.type !== 'anji') return null;
   const M = mats(), g = new THREE.Group(), b = new Batch(), a = br.s - br.len / 2, z = br.s + br.len / 2, W = (s, d, y) => path.world(s, d, y, new V3()), low = (s, d = 0) => ground.height(s, d) - path.at(s, {}).y;
   const pier = (s, top, w0 = 2.2) => { const h = low(s) - 3; if (h > top - 3) return; const n = Math.max(1, Math.round((top - h) / 45)); for (let i = 0; i < n; i++) { const y0 = lerp(h, top, i / n), y1 = lerp(h, top, (i + 1) / n), r = (y) => w0 + (top - y) * 0.022; for (const d of [-1, 1]) b.rod(W(s, d * (2.6 + (top - y0) * 0.012), y0), W(s, d * (2.6 + (top - y1) * 0.012), y1), (r(y0) + r(y1)) / 2 * 0.62, M.conc, 8); b.rod(W(s, -3, y1 - 1), W(s, 3, y1 - 1), 1, M.conc, 6); } };
   if (br.type === 'chenab') {

@@ -1,7 +1,7 @@
 # One real line from map data, start to finish:  make.py <id> <step>   (see README.md)
 #   rail   joins the track pieces of the map from the first station to the last, finds stations, tunnels, bridges and the level
 #   land   everything round it, packed in sections of about 12 km
-import sys,os,json,time,base64,gzip,re,collections,heapq,io,numpy as np,shapely,shapely.ops,shapely.affinity,rasterio,rasterio.windows,rasterio.enums,rasterio.errors,requests,mgrs
+import sys,os,glob,json,time,base64,gzip,re,collections,heapq,io,numpy as np,shapely,shapely.ops,shapely.affinity,rasterio,rasterio.windows,rasterio.enums,rasterio.errors,requests,mgrs
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from ov import fetch
 import pyarrow as pa,pyarrow.compute as pc,pyarrow.parquet as pq
@@ -342,3 +342,40 @@ if STEP=='sat': # only the pictures again, where a square has none
         for i,(x,z) in enumerate(d['sq']):
             if len(sys.argv)>3 or (a[i*384:(i+1)*384].sum(-1)<.012).mean()>.01: a[i*384:(i+1)*384]=sat(x*Q+5+10*np.arange(384.),z*Q+5+10*np.arange(384.));ch+=1
         if ch: d['sat']=webp(a,90 if len(sys.argv)>3 else 72);json.dump(d,open(W+'out/'+f,'w'),separators=(',',':'),ensure_ascii=False);print(ID,f,'pictures again',ch,flush=True)
+
+if STEP=='ponds': # ponds the map does not know, from the land cover of ESA (10 m): added to finished sections. Mithila has one in every village
+    from rasterio.features import shapes
+    from scipy.ndimage import label
+    FS=sorted(glob.glob(W+'out/s*.json'));AL=[json.load(open(f)) for f in FS]
+    if any('ponds' in d for d in AL): raise SystemExit('done before: take the sections as `land` made them')
+    # the height model sees roofs: a dense town in the plain would stand on a hill. There the ground is taken from the lowest points around,
+    # for the whole line at once, or the sections would not meet
+    un=lambda t:gzip.decompress(base64.b64decode(t));SQ=[q for d in AL for q in d['sq']];A0=min(q[0] for q in SQ);B0=min(q[1] for q in SQ);DM=np.full(((max(q[1] for q in SQ)+1-B0)*128+3,(max(q[0] for q in SQ)+1-A0)*128+3),np.nan,np.float32);BU=np.zeros(DM.shape,np.float32);u=np.clip((np.arange(131)*30-30)/20,0,191).astype(int)
+    for d in AL:
+        n=len(d['sq']);h_=np.cumsum(np.frombuffer(np.frombuffer(un(d['h']),np.uint8).reshape(2,-1).T.tobytes(),'<i2').reshape(n*131,131).astype(np.int32),axis=1).reshape(n,131,131)/4;c_=np.frombuffer(un(d['c']),np.uint8).reshape(n,192,192)
+        for i,(a,b_) in enumerate(d['sq']): DM[(b_-B0)*128:(b_-B0)*128+131,(a-A0)*128:(a-A0)*128+131]=h_[i];BU[(b_-B0)*128:(b_-B0)*128+131,(a-A0)*128:(a-A0)*128+131]=c_[i][np.ix_(u,u)]==5
+    hole=np.isnan(DM);lowest=minimum_filter(np.where(hole,1e3,DM),9);lowest[hole]=0;k_=gaussian_filter((~hole).astype(np.float32),3)+1e-6;lowest=gaussian_filter(np.where(hole,0,lowest),3)/k_+.6;t_=np.clip(gaussian_filter(BU,3)*2.6-.35,0,1);DM=np.where(hole,0,np.minimum(DM,lowest)*t_+DM*(1-t_));del lowest,k_
+    for f,d in zip(FS,AL):
+        sq=d['sq'];ox,oz=d['o'];n=len(sq);C8=np.frombuffer(un(d['c']),np.uint8).reshape(n,192,192).copy()
+        H=np.stack([DM[(b_-B0)*128:(b_-B0)*128+131,(a-A0)*128:(a-A0)*128+131] for a,b_ in sq]);d['h']=planes(np.diff(np.round(H*4).astype(np.int32),axis=2,prepend=0))
+        L=np.load(W+'line.npz');T=cKDTree(np.c_[L['X'],L['Z']]);a0=min(q[0] for q in sq);b0=min(q[1] for q in sq);a1=max(q[0] for q in sq)+1;b1=max(q[1] for q in sq)+1;R=np.zeros(((b1-b0)*384,(a1-a0)*384),np.uint8);have=np.zeros_like(R)
+        for i,(a,b_) in enumerate(sq): y,x=(b_-b0)*384,(a-a0)*384;R[y:y+384,x:x+384]=cover(a*Q+5+10*np.arange(384.),b_*Q+5+10*np.arange(384.));have[y:y+384,x:x+384]=np.kron(C8[i]==8,np.ones((2,2),np.uint8))
+        bh=np.frombuffer(un(d['b']),'<i2').reshape(-1,5);hx=((bh[:,0]/2+ox-a0*Q)/10).astype(int);hz=((bh[:,1]/2+oz-b0*Q)/10).astype(int);ins=(hx>0)&(hz>0)&(hx<R.shape[1]-1)&(hz<R.shape[0]-1);house=np.zeros(R.shape,bool)
+        for e in(-1,0,1):
+            for g in(-1,0,1): house[hz[ins]+e,hx[ins]+g]=True
+        R[house&(R==8)]=0 # no pond where the map has houses
+        lab,m=label(R==8);cnt=np.bincount(lab.ravel(),minlength=m+1);old=np.bincount(lab.ravel(),weights=have.ravel(),minlength=m+1);good=(cnt>=11)&(old<cnt*.25);good[0]=False;add=0
+        drawn=[shapely.Polygon(xy([(o,a) for a,o in w])).buffer(0) for w in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'drawn.json')))['water'].get(ID,[])] # and those drawn by hand after the satellite picture
+        for p in drawn+[shapely.geometry.shape(g).buffer(4).simplify(7).buffer(5,quad_segs=2).buffer(-6,quad_segs=2).simplify(1.6) for g,v in shapes(lab.astype(np.int32),mask=good[lab],transform=rasterio.Affine(10,0,a0*Q,0,10,b0*Q))]:
+            if p.is_empty or p.geom_type!='Polygon' or p.area<700: continue
+            c=p.representative_point();dd=T.query((c.x,c.y))[0]
+            if dd>2600: continue
+            i=next((i for i,(a,b_) in enumerate(sq) if a*Q<=c.x<(a+1)*Q and b_*Q<=c.y<(b_+1)*Q),None)
+            if i is None: continue
+            e=np.array(p.exterior.coords)[:-1];a,b_=sq[i];lv=float(np.percentile(map_coordinates(H[i],[(e[:,1]-b_*Q)/30+1,(e[:,0]-a*Q)/30+1],order=1,mode='nearest'),25))-.4
+            rings=[e]+[np.array(q.coords)[:-1] for q in p.interiors if shapely.Polygon(q).area>2500]
+            d['water'].append(['l',None,[np.c_[np.round(q[:,0]-ox),np.round(q[:,1]-oz),np.full(len(q),round(lv*10))].astype(int).ravel().tolist() for q in rings]]);add+=1
+            for i,(a,b_) in enumerate(sq):
+                if not p.intersects(shapely.box(a*Q,b_*Q,(a+1)*Q,(b_+1)*Q)): continue
+                k=rasterio.features.rasterize([(shapely.affinity.scale(p,1,-1,origin=(0,0)),1)],out_shape=(192,192),transform=rasterio.Affine(20,0,a*Q,0,-20,-b_*Q));C8[i][k>0]=8
+        d['c']=b64(C8.tobytes());d['ponds']=add;json.dump(d,open(f,'w'),separators=(',',':'),ensure_ascii=False);print(ID,os.path.basename(f),'ponds added',add,flush=True)

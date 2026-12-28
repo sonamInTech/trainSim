@@ -630,4 +630,22 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   }
   console.log('18. Verified repeated station jumps, single-line tokens, dwell, schedule and traffic on final approach.');
 }
+// real lines from map data: track, stations, bridges and an hour of traffic on every one of them
+{
+  const { readFileSync } = await import('node:fs'), { REAL } = await import(pathToFileURL(path.join(wwwDir, 'js/data/real/lines.js')).href);
+  let trains = 0; for (const route of Object.values(REAL)) {
+    const L = JSON.parse(readFileSync(path.join(wwwDir, 'assets/real', route.real, 'line.json'), 'utf8')).line;
+    route.line = { step: L.step, x: L.x.map((v) => v / 10), z: L.z.map((v) => v / 10), y: L.y.map((v) => v / 100) };
+    const line = new Path(route), layout = buildLayout(route, line), net = new RailwayNetworkManager(route, line, layout), st = layout.stations;
+    for (let i = 1; i < st.length; i++) if (st[i].s0 - st[i - 1].s1 < 200) throw new Error(`${route.id}: ${st[i - 1].name} and ${st[i].name} overlap`);
+    if (new Set(route.stations.map((q) => q.id)).size !== route.stations.length) throw new Error(`${route.id}: a station code is used twice`);
+    if (route.bridges.some((b, i) => i && b.s - b.len / 2 < route.bridges[i - 1].s + route.bridges[i - 1].len / 2 - 1)) throw new Error(`${route.id}: two bridges overlap`);
+    const ses = { o: { traffic: 'busy' }, required: [0, st.length - 1], fromIdx: 0, toIdx: st.length - 1, s: st[0].stop - 1.5, prevS: st[0].stop - 1.5, clock: 36000, elapsed: 20, departAt: 6, attract: false, stopState: new Map(), mustStop: (i) => i === 0, trainLimit: () => route.lineSpeed, phys: { v: 0 }, consist: { formation: { id: 'passenger', name: 'Passenger' } }, tr: { vmax: 110 }, train: { length: 300 }, app: { camera: { position: new THREE.Vector3() }, scene: new THREE.Scene(), save: { settings: {} }, audio: { announce() {} } }, world: { route, path: line, layout, net, lite: false } };
+    const tm = new TrainTrafficManager(ses, { traffic: 'busy' }), seen = new Set(); let audit;
+    for (let k = 0; k < 12; k++) { audit = tm.fastForward(300, 0.5, true); for (const t of tm.ai) seen.add(t.id ?? t); }
+    if (seen.size < 2) throw new Error(`${route.id}: only ${seen.size} trains ran, the check says nothing`); trains += seen.size;
+    if (audit.overlaps || audit.spads) throw new Error(`Safety failure on ${route.id}: ${audit.log.join('; ')}`);
+  }
+  console.log(`19. Verified ${Object.keys(REAL).length} real lines: stations, bridges and an hour of busy traffic without a conflict (${trains} trains besides the player's).`);
+}
 console.log('ALL TESTS PASSED!');

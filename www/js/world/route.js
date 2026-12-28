@@ -236,7 +236,8 @@ export function buildLayout(route, path) {
     const a = stations[i].s1 + 40, b = stations[i + 1].homeS, n = Math.floor((b - a) / 1600);
     // a signal that would stand in or just inside a tunnel moves out to its approach side
     const clear = (s) => { for (const t of route.tunnels || []) if (s > t.s0 - 30 && s < t.s1 + 12) return s - t.s0 < (t.s1 - t.s0) / 2 ? t.s0 - 34 : t.s1 + 16; return s; };
-    for (let k = 1; k <= n; k++) signals.push({ s: clear(a + (b - a) * k / (n + 1)), type: 'auto', name: 'A' });
+    // one that ends up right before or behind another is left out: yellow and red must stand a braking distance apart
+    let last = a; for (let k = 1; k <= n; k++) { const s = clear(a + (b - a) * k / (n + 1)); if (s - last < 700 || b - s < 700) continue; signals.push({ s, type: 'auto', name: 'A' }); last = s; }
   }
   for (const sg of signals) { const m = ((sg.s % 45) + 45) % 45; if (m < 3) sg.s += 3 - m; else if (m > 42) sg.s += 48 - m; } // clear of the OHE masts
   signals.sort((p, q) => p.s - q.s);

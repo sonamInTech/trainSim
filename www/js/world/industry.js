@@ -27,6 +27,8 @@ const BY = {
   punjab: { rice: 3, textile: 2, steel: 2, sugar: 1.4, cold: 2, store: 1.5 }, gangetic: { kiln: 2.4, sugar: 1.4, power: 0.7, cement: 1, textile: 1.4, cold: 1.6, steel: 1, store: 1.4 }, rajasthan: { stone: 2.6, textile: 1.8, cement: 1.2, kiln: 1, store: 1.4, chem: 0.8 },
   deccan: { auto: 3, store: 2.4, chem: 1.6, steel: 1.2, cold: 0.8, textile: 0.7 }, ghats: { auto: 1.6, store: 2, chem: 1.4, cold: 1 }, konkan: { cashew: 3, cold: 1.6, stone: 2, store: 1 }, himalaya: { cement: 1.4, store: 1.6, stone: 1.6, cold: 1.2 },
 };
+// works of north Bihar: godowns, cold stores for the potatoes, rice mills; the kilns come from what the satellite shows
+BY.bihar = { store: 3.2, cold: 2.2, rice: 1.4, textile: 0.4 };
 const kindFor = (reg, r) => { const m = BY[reg] || BY.deccan; let t = 0; for (const k in m) t += m[k]; let q = r() * t; for (const k in m) { q -= m[k]; if (q <= 0) return k; } return 'store'; };
 // builds the works; returns points where smoke or steam rises: [x, y, z, dark?]
 export function factory(B, reg, w, d, seed, free = () => true) {

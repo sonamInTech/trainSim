@@ -9,6 +9,9 @@
 - Land cover: © ESA WorldCover project 2021 / contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover
   consortium, CC BY 4.0
 - Colours of the ground: contains modified Copernicus Sentinel data 2023-2025 (Sentinel-2 L2A, from the Element 84 archive on AWS)
+- Madhubani to Patna: positions of brick kilns, a few ponds, landmarks, and the side, footbridges and roofs of the stations were read by eye
+  from Esri World Imagery (Esri, Vantor, Airbus DS) in the ArcGIS Map Viewer and drawn by hand, which Esri allows for vector data
+  (https://www.arcgis.com/home/item.html?id=8e90a00a0a6845a49262e0b756f57a10). No part of the imagery is included.
 
 The data were cut to the surroundings of the line, simplified and repacked. The files, as databases derived from OpenStreetMap, are
 available under the ODbL.

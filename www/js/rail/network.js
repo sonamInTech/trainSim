@@ -321,6 +321,15 @@ export class SignalSystem {
     sg.aspect = a; sg.feather = a !== 'R' && feather; memo.set(sg, a); return a;
   }
 }
+// The same alignment seen from the far side: metre s lies at 2c - s and left becomes right. What is built for the left of a station then
+// stands on its right (shift: how far apart the two edges of the station are), lettering and all.
+export function turnedPath(path, c, shift) {
+  return {
+    length: path.length, route: path.route,
+    at(s, o = {}) { path.at(2 * c - s, o); o.x -= Math.sin(o.h) * shift; o.z += Math.cos(o.h) * shift; o.h += Math.PI; return o; },
+    world(s, d = 0, up = 0, v) { return path.world(2 * c - s, shift - d, up, v); },
+  };
+}
 // A view of the alignment shifted sideways by D metres (second-track bridges, double-line level crossings)
 export function offsetPath(path, D) {
   return {
