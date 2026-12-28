@@ -6,7 +6,7 @@ import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, shapeFrom, extrude, sp
 import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { bentLoco } from '../lib/shell.js';
 import { finishBogie, makePantograph, locoMats, sheet, soil } from './components.js';
-import { makeVehicle, collectDecals } from './vehicle.js';
+import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
 import { buildWAPCab } from './wapCab.js';
 
 const std = { base: '#f3f3ef', stripe: '#cb0f26', cabStripe: '#de3016', low: '#7f8581', hog: true };
@@ -77,12 +77,12 @@ export function buildWAP7(liveryId = 'bza') {
   if (lv.p7) { sideDecal(body, decal(1400, 760, (c, w, h) => { c.fillStyle = '#3b3e43'; c.font = `700 880px ${FONT.bar}`; c.textAlign = 'center'; c.fillText('P', w * 0.3, h * 0.93); c.fillText('7', w * 0.7, h * 0.93); }, 1.22), 5.92, 2.72, W); sideDecal(body, T('नवकिरण', FONT.dev, 110, '#3b3e43', 0.3), 1.9, 2.72, W); }
   for (const x of [-4.0, 4.4]) sideDecal(body, decal(64, 96, (c) => { c.fillStyle = '#eceae2'; c.textAlign = 'center'; c.font = `800 26px ${FONT.bar}`; c.fillText('LIFT', 32, 28); c.fillRect(29, 36, 6, 30); c.beginPath(); c.moveTo(18, 62); c.lineTo(46, 62); c.lineTo(32, 84); c.fill(); }, 0.2), x + 0.5, 1.5, W);
 
-  const pO = { armMat: A.panto, headMat: A.silver, hornMat: A.silver, insulMat: X.porcelain, insulR: 0.1 }, R = yTop + 0.03;
+  const pO = { armMat: A.panto, headMat: A.silver, hornMat: A.silver, insulMat: X.porcelain, insulR: 0.1, insulH: 0.17, fold: 0.2 }, low = lowRoof(y0, yTop), R = low(yTop) + 0.03;
   const pF = makePantograph(R, pO); pF.group.position.x = 5.0; pF.group.rotation.y = PI; const pR = makePantograph(R, pO); pR.group.position.x = -5.0; pR.target = 1; pR.set(1); body.add(pF.group, pR.group);
-  const bogies = [{ ...bogie(1, A), x: 5.75 }, { ...bogie(-1, A), x: -5.75 }];
+  const bogies = [{ ...bogie(1, A), x: 6 }, { ...bogie(-1, A), x: -6 }];
   const v = makeVehicle({ group, body, bogies, length: 20.562, mass: 123, kind: 'loco', pantos: [pF, pR], name: 'WAP-7', cab: { x: 8.2, y: 3.2, z: -0.74, pitch: -0.16, yaw: -0.2, fov: 66 } });
   soil(body, [A.frame, A.pale, A.iron], [0.7, 0.63, 0.54], 9.0);
-  v.headlight = { x: 9.6, y: 2.3 }; v.cabKit = () => buildWAPCab({ fx, slope: SLOPE }); v.decals = collectDecals(body); return v;
+  v.headlight = { x: 9.6, y: 2.3 }; v.cabKit = () => buildWAPCab({ fx, slope: SLOPE }); v.decals = collectDecals(body); return settle(v, low);
 }
 
 /* ---- between the bogies: transformer in its sloping casing under the oil pipes, battery box, compressors ---- */

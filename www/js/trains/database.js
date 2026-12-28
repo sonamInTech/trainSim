@@ -51,7 +51,7 @@ export const TRAINS = {
   wap7hs: {
     id: 'wap7hs', name: 'WAP-7HS', category: 'electric', builder: (lv) => buildWAP7HS(lv), liveries: WAP7HS_LIVERIES, defaultLivery: 'gomoh',
     desc: 'High-speed (160 km/h) 25 kV AC 3-phase passenger variant with re-geared 3.2 transmission, yaw dampers, and 18.2 t lighter axle load for Shatabdi, Rajdhani, and Tejas corridors.',
-    specs: [['Axle arrangement', 'Co-Co (yaw-damped)'], ['Length over buffers', '20,562 mm'], ['Width', '3,160 mm'], ['Height (pantograph locked)', '4,625 mm'], ['Height (pantograph raised)', '6,420 mm'], ['Weight', '109 t (18.2 t axle load)'], ['Power', '6,000 hp (4,476 kW)'], ['Starting tractive effort', '286 kN'], ['Gear ratio', '3.2'], ['Max service speed', '160 km/h (design 180 km/h)'], ['Traction', '25 kV AC, 3-phase IGBT']],
+    specs: [['Axle arrangement', 'Co-Co (yaw-damped)'], ['Length over buffers', '20,562 mm'], ['Width', '3,160 mm'], ['Height (pantograph locked)', '4,255 mm'], ['Height (pantograph raised)', '6,420 mm'], ['Weight', '109 t (18.2 t axle load)'], ['Power', '6,000 hp (4,476 kW)'], ['Starting tractive effort', '286 kN'], ['Gear ratio', '3.2'], ['Max service speed', '160 km/h (design 180 km/h)'], ['Traction', '25 kV AC, 3-phase IGBT']],
     phys: { powerKW: 4476, teKN: 286, vmax: 160, mass: 109, service: 0.62, emergency: 1.05, sound: 'electric', horn: [311, 370, 466] },
     unlock: { rank: 1, coins: 2200 }, sources: [SRC.wap7wiki, SRC.wap7info, SRC.irfcaE],
     notes: 'Modelled from the supplied side, front, roof and three-quarter drawings of 39112 Gomoh, with a furnished driving cab. Also in the colours of 30750, 11577 and P7 30201.',

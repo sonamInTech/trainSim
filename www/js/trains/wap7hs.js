@@ -5,7 +5,7 @@ import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, shapeFrom, extrude, te
 import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { locoShell } from '../lib/shell.js';
 import { bogieCoCo, makePantograph, locoMats, sheet } from './components.js';
-import { makeVehicle, collectDecals } from './vehicle.js';
+import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
 import { buildWAPCab } from './wapCab.js';
 
 const L = { L2: 9.70, W2: 1.58, y0: 1.30, yTop: 3.94, rc: 0.24, rf: 0.004, nL: 14 };
@@ -147,8 +147,8 @@ export function buildWAP7HS(liveryId = 'gomoh') {
 
   // yellow single-arm pantographs with red horns; the pan heads stand over the outer ends
   const pOpts = { armMat: M.yellow, headMat: M.yellow, hornMat: X.red, insulMat: X.porcelain, insulR: 0.105 };
-  const pF = makePantograph(R, pOpts); pF.group.position.x = 4.98; pF.group.rotation.y = PI;
-  const pR = makePantograph(R, pOpts); pR.group.position.x = -4.98; pR.target = 1; pR.set(1);
+  const low = lowRoof(L.y0, Yt), pan = { ...pOpts, insulH: 0.17, fold: 0.2 }, pF = makePantograph(low(Yt) + 0.027, pan); pF.group.position.x = 4.98; pF.group.rotation.y = PI;
+  const pR = makePantograph(low(Yt) + 0.027, pan); pR.group.position.x = -4.98; pR.target = 1; pR.set(1);
   body.add(pF.group, pR.group);
 
   // bogies: the family's fabricated Co-Co frame with air cylinders, sand boxes and the high-speed yaw dampers
@@ -164,12 +164,12 @@ export function buildWAP7HS(liveryId = 'gomoh') {
     e.build(bg.group); return bg;
   };
   function b1(e, x, s, dome) { e.add(cyl(0.1, 0.36, 14), M.grey, x, 1.12, s * 1.3, 0, 0, PI / 2); for (const q of [-1, 1]) { e.add(dome, M.grey, x + q * 0.18, 1.12, s * 1.3); e.add(box(0.03, 0.22, 0.05), M.steel, x + q * 0.1, 1.12, s * 1.3); } }
-  const bogies = [{ ...bogie(1), x: 5.75 }, { ...bogie(-1), x: -5.75 }];
+  const bogies = [{ ...bogie(1), x: 6 }, { ...bogie(-1), x: -6 }];
 
   const v = makeVehicle({ group, body, bogies, length: 20.562, mass: 109, kind: 'loco', pantos: [pF, pR], name: 'WAP-7HS', cab: { x: 8.2, y: 3.2, z: -0.74, pitch: -0.16, yaw: -0.2, fov: 66 } });
   v.headlight = { x: 9.6, y: 2.3 }; v.cabKit = () => buildWAPCab({ fx, slope: SLOPE }); // interior, built for the train the player drives
   v.decals = collectDecals(body);
-  return v;
+  return settle(v, low);
 }
 
 // One end of the locomotive; the rear end is the same thing turned round.

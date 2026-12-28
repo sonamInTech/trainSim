@@ -5,7 +5,7 @@ import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, extrude, canvasTex, de
 import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { bentLoco } from '../lib/shell.js';
 import { bogieCoCo, makePantograph, locoMats, sheet, soil } from './components.js';
-import { makeVehicle, collectDecals } from './vehicle.js';
+import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
 import { buildADCab } from './adCab.js';
 
 export const WAP7AD_LIVERIES = {
@@ -103,8 +103,8 @@ export function buildWAP7AD(liveryId = 'tkd') {
   sideDecal(body, T('भारतीय रेल', '#15171a', 0.92, FONT.dev, 190), -1.8, 3.2, W); for (const x of [4.32, 1.24]) sideDecal(body, decal(128, 128, (g) => { g.fillStyle = '#f2f3f0'; g.textAlign = 'center'; g.font = `700 58px ${FONT.bar}`; g.fillText('LIFT', 64, 50); g.fillRect(60, 62, 8, 26); g.beginPath(); g.moveTo(46, 84); g.lineTo(82, 84); g.lineTo(64, 108); g.fill(); }, 0.24), x, 1.47, W);
 
   const pOpts = { armMat: A.amber, headMat: A.amber, hornMat: A.amber, insulMat: X.porcelain, insulR: 0.115, stripMat: A.brown };
-  const pF = makePantograph(R, pOpts); pF.group.position.x = 5.1; pF.group.rotation.y = PI;
-  const pR = makePantograph(R, pOpts); pR.group.position.x = -5.1; pR.target = 1; pR.set(1);
+  const low = lowRoof(y0, yTop), pan = { ...pOpts, insulH: 0.17, fold: 0.2 }, pF = makePantograph(low(yTop) + 0.027, pan); pF.group.position.x = 5.1; pF.group.rotation.y = PI;
+  const pR = makePantograph(low(yTop) + 0.027, pan); pR.group.position.x = -5.1; pR.target = 1; pR.set(1);
   body.add(pF.group, pR.group);
 
   // bogies in the same grey-green: big sand hoppers at both ends, air cylinders, dampers, axle-box arms
@@ -129,12 +129,12 @@ export function buildWAP7AD(liveryId = 'tkd') {
     for (const s of sides) { const back = s > 0 ? 0 : PI; for (const ax of [-1.85, 0, 1.85]) { e.add(new THREE.RingGeometry(0.462, 0.545, 44), A.rim, ax, 0.546, s * 0.92, 0, back); e.add(new THREE.RingGeometry(0.19, 0.468, 40), A.wheel, ax, 0.546, s * 0.891, 0, back); } e.add(box(5.5, 0.86, 0.02), M.black, 0, 0.74, s * 0.7); }
     e.build(bg.group); return bg;
   };
-  const bogies = [{ ...bogie(1), x: 5.75 }, { ...bogie(-1), x: -5.75 }];
+  const bogies = [{ ...bogie(1), x: 6 }, { ...bogie(-1), x: -6 }];
 
   const v = makeVehicle({ group, body, bogies, length: 20.562, mass: 123, kind: 'loco', pantos: [pF, pR], name: 'WAP-7 AD', cab: { x: 7.92, y: 3.28, z: -0.7, pitch: -0.2, yaw: -0.08, fov: 66 } });
   soil(group, [A.paint, A.pale], [0.94, 0.86, 0.78]); v.headlight = { x: 9.8, y: 2.38 }; v.cabKit = () => buildADCab({ skin, flank, fx, rc }); // interior, built for the train the player drives
   v.decals = collectDecals(body);
-  return v;
+  return settle(v, low);
 }
 
 // One end of the locomotive; the rear end is the same thing turned round.

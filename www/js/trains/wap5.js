@@ -5,7 +5,7 @@ import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, extrude, springGeo, ca
 import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { bentLoco } from '../lib/shell.js';
 import { finishBogie, makePantograph, locoMats, sheet, soil } from './components.js';
-import { makeVehicle, collectDecals } from './vehicle.js';
+import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
 import { buildWAP5Cab } from './wap5Cab.js';
 
 export const WAP5_LIVERIES = {
@@ -123,8 +123,8 @@ export function buildWAP5(liveryId = 'gzb30022') {
 
   // silver single-arm pantographs, pan heads towards the middle of the roof, black horns
   const arm = lv.arms ? M[lv.arms] : A.steel, pOpts = { armMat: arm, headMat: M.dark, hornMat: M.black, insulMat: X.porcelain, insulR: 0.115, insulH: 0.24 };
-  const pF = makePantograph(R + 0.02, pOpts); pF.group.position.x = 4.35;
-  const pR = makePantograph(R + 0.02, pOpts); pR.group.position.x = -4.35; pR.group.rotation.y = PI; pR.target = 1; pR.set(1);
+  const low = lowRoof(y0, yTop), pan = { ...pOpts, insulH: 0.17, fold: 0.2 }, pF = makePantograph(low(yTop) + 0.02, pan); pF.group.position.x = 4.35;
+  const pR = makePantograph(low(yTop) + 0.02, pan); pR.group.position.x = -4.35; pR.group.rotation.y = PI; pR.target = 1; pR.set(1);
   body.add(pF.group, pR.group);
 
   const bogies = [{ ...bogie(1, A), x: 5.1 }, { ...bogie(-1, A), x: -5.1 }];
@@ -132,7 +132,7 @@ export function buildWAP5(liveryId = 'gzb30022') {
   soil(group, [A.paint, A.pale], [0.92, 0.84, 0.74], 8.0);
   v.headlight = { x: 8.55, y: 2.25 }; v.cabKit = () => buildWAP5Cab({ fx, slope: SLOPE, number: lv.number }); // interior, built for the train the player drives
   v.decals = collectDecals(body);
-  return v;
+  return settle(v, low);
 }
 
 // Two-axle bogie: frame dipping in the middle, axle boxes between paired coil springs, traction links, dampers.

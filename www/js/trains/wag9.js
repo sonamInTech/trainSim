@@ -4,7 +4,7 @@ import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, textDecal, decal, side
 import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { locoShell } from '../lib/shell.js';
 import { bogieCoCo, makePantograph, addBuffers, addCBC, addHoses } from './components.js';
-import { makeVehicle, collectDecals } from './vehicle.js';
+import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
 
 const L = { L2: 9.3, W2: 1.576, y0: 1.30, yTop: 4.02, r: 0.34 };
 const slope = 0.30, yRake = 3.0;
@@ -83,14 +83,14 @@ export function buildWAG9(liveryId = 'bza') {
   sideDecal(body, textDecal(lv.zone, `700 80px ${FONT.bar}`, '#f5c518', 0.16), -6.1, 2.75, L.W2);
   sideDecal(body, textDecal('CLW', `700 60px ${FONT.bar}`, '#e5c158', 0.08), -7.6, 1.5, L.W2);
 
-  const pF = makePantograph(L.yTop); pF.group.position.x = 4.3; pF.group.rotation.y = PI;
-  const pR = makePantograph(L.yTop); pR.group.position.x = -4.3; pR.target = 1; pR.set(1);
+  const low = lowRoof(L.y0, L.yTop), pan = { insulH: 0.17, fold: 0.2 }, pF = makePantograph(low(L.yTop), pan); pF.group.position.x = 4.3; pF.group.rotation.y = PI;
+  const pR = makePantograph(low(L.yTop), pan); pR.group.position.x = -4.3; pR.target = 1; pR.set(1);
   body.add(pF.group, pR.group);
 
-  const bogies = [{ ...bogieCoCo({ lifeguard: 1 }), x: 5.75 }, { ...bogieCoCo({ lifeguard: -1 }), x: -5.75 }];
+  const bogies = [{ ...bogieCoCo({ lifeguard: 1 }), x: 6 }, { ...bogieCoCo({ lifeguard: -1 }), x: -6 }];
   const v = makeVehicle({ group, body, bogies, length: 20.562, mass: 123, kind: 'loco', pantos: [pF, pR], name: 'WAG-9', cab: { x: 9.55, y: 3.3 } });
   v.decals = collectDecals(body);
-  return v;
+  return settle(v, low);
 }
 
 function cabEnd(sign, fx, lv) {

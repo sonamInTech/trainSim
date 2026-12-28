@@ -219,7 +219,7 @@ export function bogieCasnub() {
 }
 
 /* ---------- pantograph (single-arm, solved with 2-link IK) ---------- */
-export function makePantograph(roofY, { insulH = 0.30, wireY = 5.55, armMat = M.steel, headMat = M.steel, hornMat = M.steel, insulMat = M.insul, insulR = 0.075, stripMat = M.carbon } = {}) {
+export function makePantograph(roofY, { insulH = 0.30, fold = 0.28, wireY = 5.55, armMat = M.steel, headMat = M.steel, hornMat = M.steel, insulMat = M.insul, insulR = 0.075, stripMat = M.carbon } = {}) {
   const g = new THREE.Group(); g.position.y = roofY;
   const b = new Batch();
   for (const x of [-0.6, 0.6]) for (const z of [-0.45, 0.45]) b.add(insulatorGeo(insulH, 4, insulR * 0.47, insulR), insulMat, x, 0, z);
@@ -249,7 +249,7 @@ export function makePantograph(roofY, { insulH = 0.30, wireY = 5.55, armMat = M.
   const api = { group: g, h: 0, target: 0 };
   api.set = (h) => {
     api.h = h;
-    const H = new V2(-0.75, lerp(by + 0.28, hRaised, h));
+    const H = new V2(-0.75, lerp(by + fold, hRaised, h));
     const D = H.clone().sub(B), d = D.length();
     const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), hk = Math.sqrt(Math.max(0, L1 * L1 - a * a));
     const dir = D.clone().divideScalar(d), P2 = B.clone().addScaledVector(dir, a), perp = new V2(-dir.y, dir.x);
