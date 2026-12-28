@@ -2,5 +2,5 @@
 // npm run public-build -> normal game
 const fs = require('fs'), path = require('path');
 const on = process.argv[2] === 'true', f = path.join(__dirname, '..', 'www', 'js', 'build.js');
-fs.writeFileSync(f, `// Build flag: false = normal game (progress saved, unlocks earned). true = dev build (everything unlocked, separate save slot).\nexport const DEV = ${on};\n`);
+fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/export const DEV = \w+;/, `export const DEV = ${on};`)); // the rest of the file stays
 console.log('DEV =', on);

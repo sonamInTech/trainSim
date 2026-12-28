@@ -64,11 +64,11 @@ if (!THREE.ShaderChunk.__irRim) {
 #endif
 #if defined( USE_RIM ) && defined( STANDARD )
   // paint on a train is dusty: seen along its side it must stay red, not turn into a mirror of the bright sky. Glass and bare metal keep their shine
-  { float pnt = (1.0 - smoothstep(0.2, 0.5, metalnessFactor)) * smoothstep(0.12, 0.3, roughnessFactor), away = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), hold = pnt * mix(0.45, 0.85, away * away);
-    reflectedLight.indirectSpecular *= 1.0 - hold; reflectedLight.directSpecular *= 1.0 - 0.7 * hold; reflectedLight.directDiffuse *= 1.0 - 0.26 * pnt; // full sun keeps the colour of the paint instead of running into white
-    { float a = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)), b = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)), s = 1.0 + 0.3 * pnt; reflectedLight.directDiffuse = max(mix(vec3(a), reflectedLight.directDiffuse, s), 0.0); reflectedLight.indirectDiffuse = max(mix(vec3(b), reflectedLight.indirectDiffuse, s), 0.0); }
+  { float pnt = (1.0 - smoothstep(0.2, 0.5, metalnessFactor)) * smoothstep(0.12, 0.3, roughnessFactor), away = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), hold = pnt * mix(0.6, 0.97, away);
+    reflectedLight.indirectSpecular *= 1.0 - hold; reflectedLight.directSpecular *= 1.0 - 0.92 * hold; reflectedLight.directDiffuse *= 1.0 - 0.42 * pnt; // full sun keeps the colour of the paint instead of running into white
+    { float a = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)), b = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)), s = 1.0 + 0.38 * pnt; reflectedLight.directDiffuse = max(mix(vec3(a), reflectedLight.directDiffuse, s), 0.0); reflectedLight.indirectDiffuse = max(mix(vec3(b), reflectedLight.indirectDiffuse, s), 0.0); }
     #ifdef USE_CLEARCOAT
-    clearcoatSpecularIndirect *= 1.0 - hold; clearcoatSpecularDirect *= 1.0 - 0.7 * hold; material.clearcoat *= 1.0 - 0.8 * hold;
+    clearcoatSpecularIndirect *= 1.0 - hold; clearcoatSpecularDirect *= 1.0 - 0.92 * hold; material.clearcoat *= 1.0 - 0.95 * hold;
     #endif
   }
 #endif`;

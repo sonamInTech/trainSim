@@ -7,6 +7,7 @@ Owner: Sonam Kumari (Sona). Everything the game needs is in `www/` and runs offl
 - Play: `Play Indian Railways.bat` (Windows) or `npm run serve` → http://localhost:8080 (any static server on `www/` works).
 - Desktop app on the NVIDIA GPU: `Play Indian Railways (NVIDIA app).bat` or `npm start` (Electron, forces the high-performance GPU).
 - Tests: `npm test` (= `node scripts/test-network.mjs`: 150-station graph, journey planner, dispatcher safety, PA, station builds). Must print `ALL TESTS PASSED!`.
+- `UPDATED` in `www/js/build.js` is shown on the main menu: change it with every update, Sona checks it to see that the new version is open.
 - Dev build flag: `www/js/build.js` (`DEV = true` unlocks everything, separate save slot). `npm run dev-build` / `npm run public-build`.
 - Windows EXE: `npm run exe` → `release/`. Android APK: see README (Capacitor 8, `npm run apk`).
 - No build step: edit files in `www/` and refresh the page. The local server sends no-cache headers.

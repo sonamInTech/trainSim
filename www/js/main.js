@@ -14,7 +14,7 @@ import { TRAIN_SERVICES } from './data/TrainServiceDatabase.js';
 import { planJourney, synthesizeCorridorRoute } from './game/RoutePlanner.js';
 import { WEATHER, TIMES } from './world/sky.js';
 import { CAM_MODES } from './game/camera.js';
-import { DEV } from './build.js';
+import { DEV, UPDATED } from './build.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -48,6 +48,7 @@ function devUnlock() {
   Save.save(); Object.assign(save, Save.data);
 }
 devUnlock();
+{ const v = document.createElement('div'); v.textContent = 'Updated ' + UPDATED; v.className = 'muted'; v.style.cssText = 'font-size:13px;margin-top:4px'; $('#menu .brand').appendChild(v); }
 if (DEV) { document.title = '[DEV] ' + document.title; const tag = document.createElement('div'); tag.textContent = 'DEV BUILD · all unlocked'; $('#settings .sheet').appendChild(tag); tag.style.cssText='color:var(--acc);font-size:12px'; }
 // With the effects of High and Ultra the picture is smoothed in the game's own buffers. Smoothing the canvas as well would only
 // cost memory (70 MB on a tablet), so it is left out; presets without effects then get a small chain of their own.
