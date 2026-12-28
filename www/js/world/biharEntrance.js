@@ -112,3 +112,48 @@ export function buildEntrance(frame, st, bays, S, boardDecal) {
   b.build(frame);
   return frame;
 }
+
+// Real wall outlines, with inferred floor count, doors, trim and windows.
+// Coordinates are in the platform's tangent frame, x along the tracks.
+export function mappedOffice(frame, st, S, boardDecal) {
+  const b = new Batch(), floors = st.id==='KRBP' ? 1 : st.id==='MFP' ? 2 : 3;
+  const cream = new THREE.Color('#eedcc0'), red = new THREE.Color('#9d4030');
+  const glass = new THREE.Color('#394e55'), stone = new THREE.Color('#b2a798');
+  for (const ring of st.bihar.offices) {
+    const outline = new THREE.Shape(ring.map(([x,z])=>new THREE.Vector2(x,-z)));
+    const slab = (y,h,c) => b.add(new THREE.ExtrudeGeometry(outline,{depth:h,bevelEnabled:false}),
+      S.plain,0,y,0,-Math.PI/2,0,0,1,1,1,c);
+    slab(-2,3.4,stone);
+    const top = 1.4+4*floors;
+    slab(1.4,top-1.4,cream);
+    slab(top,.34,red);
+    let longest=0, main;
+    for (let i=1;i<ring.length;i++) {
+      const [x,z]=ring[i-1], [x1,z1]=ring[i];
+      const length = Math.hypot(x1-x,z1-z);
+      if (length < .1) continue;
+      if (length>longest) { longest=length; main=[(x1+x)/2,(z1+z)/2,Math.atan2(z1-z,x1-x)]; }
+      const n = Math.floor(length/3.8), angle = -Math.atan2(z1-z,x1-x);
+      for (let j=0;j<floors;j++) {
+        const y=1.4+4*j;
+        b.add(box(length,.22,.54),S.plain,(x+x1)/2,y+3.72,(z+z1)/2,0,angle,0,1,1,1,red);
+        for (let k=0;k<n;k++) {
+          const t=(k+.5)/n, door=!j && k%4===Math.floor(n/2)%4;
+          b.add(box(door?2.9:2.25,door?3:1.8,.13),S.plain,x+(x1-x)*t,y+(door?1.5:2),z+(z1-z)*t,0,angle,0,1,1,1,glass);
+          b.add(box(.095,door?3:1.8,.16),S.plain,x+(x1-x)*t,y+(door?1.5:2),z+(z1-z)*t,0,angle,0,1,1,1,stone);
+        }
+      }
+    }
+    if (!main) continue;
+    const [x,z,a]=main;
+    b.add(box(8.25,2.5,.3),S.plain,x,top+1.3,z,0,-a,0,1,1,1,red);
+    for (const side of [1,-1]) {
+      const sign=boardDecal([[st.hi,FONT.dev],[st.name.toUpperCase(),FONT.bar]],8,2.3);
+      sign.position.set(x-side*.17*Math.sin(a),top+1.3,z+side*.17*Math.cos(a));
+      sign.rotation.y=-a+(side<0?Math.PI:0);
+      frame.add(sign);
+    }
+  }
+  b.build(frame);
+  return frame;
+}

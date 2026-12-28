@@ -633,9 +633,10 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
 // real lines from map data: track, stations, bridges and an hour of traffic on every one of them
 {
   const { readFileSync } = await import('node:fs'), { REAL } = await import(pathToFileURL(path.join(wwwDir, 'js/data/real/lines.js')).href);
+  const { decodeLine } = await import('../www/js/world/corridor.js');
   let trains = 0; for (const route of Object.values(REAL)) {
     const L = JSON.parse(readFileSync(path.join(wwwDir, 'assets/real', route.real, 'line.json'), 'utf8')).line;
-    route.line = { step: L.step, x: L.x.map((v) => v / 10), z: L.z.map((v) => v / 10), y: L.y.map((v) => v / 100) };
+    route.line = decodeLine(route.real,L);
     const line = new Path(route), layout = buildLayout(route, line), net = new RailwayNetworkManager(route, line, layout), st = layout.stations;
     for (let i = 1; i < st.length; i++) if (st[i].s0 - st[i - 1].s1 < 200) throw new Error(`${route.id}: ${st[i - 1].name} and ${st[i].name} overlap`);
     if (new Set(route.stations.map((q) => q.id)).size !== route.stations.length) throw new Error(`${route.id}: a station code is used twice`);
@@ -652,17 +653,39 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
 {
   const { REAL } = await import('../www/js/data/real/lines.js');
   const { stationBridges } = await import('../www/js/world/station.js');
+  const { decodeLine } = await import('../www/js/world/corridor.js');
   const { shelterRuns } = await import('../www/js/world/biharStations.js');
   const { bridgeGap } = await import('../www/js/world/footbridge.js');
   const { getStationIdentity } = await import('../www/js/world/StationIdentityManager.js');
   const { readFileSync } = await import('node:fs');
   const assert = (await import('node:assert/strict')).default;
+  const { YardRails } = await import('../www/js/world/railDetail.js');
+  const { locationAt } = await import('../www/js/world/corridor.js');
+  const junction = [];
   let count = 0;
   for (const r of [REAL.r_mithila, REAL.r_tirhut]) {
     const { line: raw } = JSON.parse(readFileSync(path.join(wwwDir,'assets/real',r.real,'line.json')));
-    const route = { ...r, line: { step: raw.step, x:raw.x.map(v=>v/10), z:raw.z.map(v=>v/10), y:raw.y.map(v=>v/100) } };
+    const route = { ...r, line: decodeLine(r.real, raw) };
     const line = new Path(route);
-    for (const st of buildLayout(route,line).stations) {
+    const layout = buildLayout(route,line);
+    const net = new RailwayNetworkManager(route,line,layout);
+    const sidings = new YardRails(route,line,layout,net);
+    assert.ok(sidings.runs.has('SPJ'));
+    for (const runs of sidings.runs.values()) for (const run of runs) for (const p of run) {
+      assert.ok(sidings.close(p.x,p.z));
+      assert.ok(net.nearTrack(p.s,p.d)>=4.8);
+    }
+    for (const st of layout.stations) {
+      if (st.id==='SPJ') {
+        const sign = st.side ? -1 : 1;
+        junction.push([-240,0,240].flatMap(s => [0,28.6,57.2].map(d => {
+          const a = line.world(st.s+sign*s,st.side ? 57.2-d : d);
+          return locationAt(route.real,a.x,a.z);
+        })));
+      }
+      for (const [a,b,c,d] of st.bihar?.lots || []) {
+        assert.ok(a<b && c<d && c>st.plats.at(-1).b,st.id);
+      }
       const scene = buildStation(line,st,route.region,st.index+1);
       assert.ok(scene.group.children.length > 0);
       count++;
@@ -679,6 +702,11 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
       }
     }
   }
-  console.log('Verified',count,'Bihar station builds and shelter clearances.');
+  assert.equal(junction.length,2);
+  for (let i=0;i<junction[0].length;i++) {
+    const [lat,lon]=junction[0][i], [lat2,lon2]=junction[1][i];
+    assert.ok(Math.hypot((lat2-lat)*110650,(lon2-lon)*100000)<.65,'SPJ tracks must coincide');
+  }
+  console.log('Verified',count,'Bihar station builds, yard clearance and both directions at Samastipur.');
 }
 console.log('ALL TESTS PASSED!');

@@ -1,7 +1,7 @@
 // Station construction kit: swept platforms, canopies, regional station buildings, foot overbridge,
 // yellow name boards (Hindi / regional / English), benches, lamps, tea stall, passengers and staff.
 import { THREE, V3, PI, Batch, box, boxUV, cyl, canvasTex, rng, FONT, lerp, clamp } from '../lib/util.js';
-import { entranceBays, entranceHalf, buildEntrance } from './biharEntrance.js';
+import { entranceBays, entranceHalf, buildEntrance, mappedOffice } from './biharEntrance.js';
 import { shelterRuns } from './biharStations.js';
 import { sweep, SPAN } from './track.js';
 import { turnedPath } from '../rail/network.js';
@@ -71,6 +71,8 @@ export function stationBridges(st, region) {
   return (st.fobs ? [0.22, -0.25, -0.02].slice(0, st.fobs) : big >= 0.7 ? [0.22, -0.25] : [0.22]).map((k) => k * st.platLen).map((ds) => { let s = bridgeAt(st.s + ds); while (shed && s > shed[0] - 21 && s < shed[1] + 21) s += Math.sign(ds) * SPAN; return s; }).filter((s) => s > st.s0 + 22 && s < st.s1 - 22);
 }
 export function stationHalf(st, region) {
+  if (st.side && st.bihar?.offices.length)
+    return 3+Math.max(...st.bihar.offices.flat().map(([x])=>Math.abs(x)));
   const bays = entranceBays(st);
   if (bays) return entranceHalf(bays);
   const big = bigOf(st), id = getStationIdentity(st).id; if (st.code || DISTINCT_MAJOR_STYLES.has(id) || architecture(st).named || !['stone', 'brick', 'rajput', 'konkan'].includes(st.style) || big < 0.7) return (distinctLength(st, region, big) + 12) / 2 + 1;
@@ -79,7 +81,7 @@ export function stationHalf(st, region) {
 // side: 1 when the station building stands on the right of the line (d > 0): it is then built on the line as seen from there
 export const turnShift = (st) => Math.max(st.plats.at(-1).b, st.rightMax || 0) + st.plats[0].a;
 // the railway's own ground at a station, from the left of the line to its right
-export const stationLand = (st, m = 0) => (st.side ? [st.plats[0].a - (st.bihar?.pondSide ? 3 : 16) - m, (st.rightMax || 9.5) + 33 + m] : [-40 - m, (st.rightMax || 9.5) + 12 + m]);
+export const stationLand = (st, m = 0) => (st.side ? [st.plats[0].a - (st.bihar?.pondSide ? 9 : 16) - m, (st.rightMax || 9.5) + 33 + m] : [-40 - m, (st.rightMax || 9.5) + 12 + m]);
 export function buildStation(...a) { const it = buildStationGen(...a); let r; while (!(r = it.next()).done); return r.value; }
 // built in slices: the streaming scheduler spreads a big station over many frames instead of stopping the game for it
 export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
@@ -214,8 +216,12 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
     for (const ry of [PI / 2, -PI / 2]) { const c = new THREE.Mesh(new THREE.CircleGeometry(0.35, 24), cm); c.rotation.y = ry; c.position.x = ry > 0 ? 0.04 : -0.04; f.add(c); }
     g.add(f);
   }
-  yield; g.add(stationBuilding(st.side ? turnedPath(path, st.s, turnShift(st)) : path, st, region, big, r)); yield;
+  yield; if (st.side && st.bihar?.offices.length) g.add(mappedOffice(frameAt(path,st.s,0,-.6),st,S,boardDecal));
+  else g.add(stationBuilding(st.side ? turnedPath(path, st.s, turnShift(st)) : path, st, region, big, r));
+  yield;
   { let lo = 0, hi = 0; g.children.at(-1).updateMatrixWorld(true); const hd = path.at(st.s, {}), v = new V3(); g.children.at(-1).traverse((o) => { if (!o.isMesh) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const q = o.geometry.boundingBox; for (const x of [q.min.x, q.max.x]) for (const z of [q.min.z, q.max.z]) { v.set(x, 0, z).applyMatrix4(o.matrixWorld); const u = (v.x - hd.x) * Math.cos(hd.h) + (v.z - hd.z) * Math.sin(hd.h); lo = Math.min(lo, u); hi = Math.max(hi, u); } }); g.userData.building = [st.s + lo, st.s + hi]; }
+  // Patna's mapped south hall is across the tracks from the main facade.
+  if (!st.side && st.bihar?.offices.length) g.add(mappedOffice(frameAt(path,st.s,0,-.6),st,S,boardDecal));
   const fobs = [], bridges = [], R0 = Math.max(30, (st.rightMax || 9.5) + 22);
   for (const s of bridgeS) { // the street stairs keep clear of the station building; the outer ones land beyond the last line
     const zOf = (p) => (p.b < 0 ? -6.2 : mid(p)), c = (zOf(specs[0]) + zOf(specs.at(-1))) / 2, f = frameAt(path, s, c, 0), free = s - gapH - 6 > g.userData.building[1] || s + 6 < g.userData.building[0], right = Math.max(specs.at(-1).b, st.rightMax || 0) + 4.2;

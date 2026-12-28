@@ -2,6 +2,9 @@
 
 - Track, tunnels, stations, roads, rivers, lakes, power lines: © OpenStreetMap contributors, Open Database License (ODbL),
   https://www.openstreetmap.org/copyright, taken from the Overture Maps Foundation release 2026-12-16.0 (https://overturemaps.org)
+- Additional Bihar station tracks, yard lines, platforms, pedestrian bridges and station building outlines in
+  `js/data/real/biharRail.js` are © OpenStreetMap contributors, ODbL, https://www.openstreetmap.org/copyright.
+  Extracted via Overpass API (2026-12-28) and converted to local decimetres by `scripts/real/bihar_detail.py`.
 - Places (schools, temples, hospitals, works): Overture Maps Foundation, https://docs.overturemaps.org/attribution (CDLA Permissive 2.0)
 - Building outlines: Overture Maps Foundation, which joins OpenStreetMap (ODbL), Google Open Buildings and Microsoft footprints (ODbL)
 - Heights: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by

@@ -1,3 +1,4 @@
+import { officeAt } from './biharStations.js';
 // Real land: a stretch of India as the maps have it (route.real). Heights, land cover, buildings, roads, water, places and the colours
 // of the ground seen from space come from assets/real/<id>/, made by scripts/real/make.py: line.json for the whole line with a coarse
 // picture of its surroundings, s<k>.json for every 12 km, fetched ahead of the train and let go behind it. The land lies in true map
@@ -7,8 +8,9 @@
 //   RealLand     the shape and colour of the ground; streams sections, tiles, houses, works, roads, lakes
 //   RealGround   what the rest of the game asks for: ground.height(s, d)
 import { THREE, clamp, lerp, smooth, noise2, fbm, hash2, rng } from '../lib/util.js';
+import { YardRails } from './railDetail.js';
 import { PondBed } from './pondBed.js';
-import { footprint, crossTrackRadius, mapped } from './corridor.js';
+import { decodeLine, footprint, crossTrackRadius, mapped } from './corridor.js';
 import { Ground } from './terrain.js';
 import { section, cutSlope, CREST } from './tunnel.js';
 import { Builder, buildHouse, KINDS } from './buildings.js';
@@ -31,7 +33,7 @@ const file = async (id, name) => { const r = await fetch('assets/real/' + id + '
 export class RealData {
   constructor(id) { this.id = id; this.sec = new Map(); }
   async open() {
-    const L = await file(this.id, 'line'), F = L.far; this.datum = L.datum; this.n = L.n; this.line = { step: L.line.step, x: L.line.x.map((v) => v / 10), z: L.line.z.map((v) => v / 10), y: L.line.y.map((v) => v / 100) };
+    const L = await file(this.id, 'line'), F = L.far; this.datum = L.datum; this.n = L.n; this.line = decodeLine(this.id, L.line);
     const [d, c, p] = await Promise.all([unzip(F.d), unzip(F.c), picture(F.sat)]); this.far = { ...F, v: heights(d, F.w, F.w * F.h), c, sat: p, d: null }; return this;
   }
   ahead(s) { const out = []; for (let k = 0; k < this.n; k++) if ((k + 1) * SEC > s - 7000 && k * SEC < s + 9500 || k === this.n - 1 && s > k * SEC) out.push(k); return out; }
@@ -52,6 +54,7 @@ export class RealLand {
     Object.assign(this, { data, route, path, layout, net }); this.group = new THREE.Group(); this.bore = section(!!route.double); this.tiles = new Map(); this.p = {}; this.q = { s: 0, d: 0 }; this.rgb = [0, 0, 0]; for (const st of layout.stations) { const w = path.world(st.s); st.lx = w.x; st.lz = w.z; }
     this.sq = new Map(); this.secs = new Map(); this.cells = new Map(); this.lanes = []; this.pool = []; this.inbox = []; this.n10 = Math.floor((path.length - 1) / 10); this.last = null; this.lastK = -1; this.lcs = layout.crossings.map((c) => ({ ...c, ...(route.lc[c.s] || {}) })); for (const c of layout.crossings) Object.assign(c, route.lc[c.s] || {});
     this.roads = new Roads(this); this.hilly = !!route.hilly; this.fields = []; this.spans = []; for (const b of route.bridges) { const p = this.spans.at(-1); if (p && p.more) { const a = p.s - p.len / 2, e = b.s + b.len / 2; p.s = (a + e) / 2; p.len = e - a; p.depth = Math.max(p.depth, b.depth); p.more = b.more; } else this.spans.push({ ...b }); } /* a long bridge comes in lengths: for the land it is one */ this.corridor = mapped(route);
+    this.sidings = this.corridor ? new YardRails(route,path,layout,net) : null;
     this.ponds = this.corridor ? new PondBed() : null;
     this.mid = route.double ? 2.65 : 0;
     this.rough = this.corridor ? 0.08 : this.hilly ? 1.5 : 0.3; this.clock = 0;
@@ -112,7 +115,7 @@ export class RealLand {
   shape(nat, x, z, s, d) {
     const p = this.path.at(s, SP), form = p.y - 0.64, T = this.route.tunnels, bore = this.bore; let e = Math.max(0, Math.abs(d) - 4.6, 0), port = null, out = 1e9;
     const nd = this.net ? this.net.graph.nearest(s, d, true) : 1e9; e = Math.min(e, Math.max(0, nd - 4.6)); if (this.route.double && d > 0 && d < 5.3) e = 0;
-    for (const st of this.layout.stations) { const ds = Math.max(st.s0 - 45 - s, s - st.s1 - 45, 0); if (ds < 90) e = Math.min(e, Math.max(stationLand(st)[0] - d, d - stationLand(st)[1], 0) + ds * 0.8); }
+    for (const st of this.layout.stations) { const ds = Math.max(st.s0 - 45 - s, s - st.s1 - 45, 0); if (ds < 90 && officeAt(st,s,d,4)) e=0; if (ds < 90) e = Math.min(e, Math.max(stationLand(st)[0] - d, d - stationLand(st)[1], 0) + ds * 0.8); }
     for (const t of T) { const o = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0; if (o < out) { out = o; port = t; } }
     const rough = 1 + 0.16 * noise2(x / 23, z / 23) + 0.1 * noise2(x / 9, z / 9), dc = d - bore.c, ad = Math.abs(dc), lat = ad < 70 ? 14 + 16 * Math.cos(ad / 70 * Math.PI / 2) : 14 * (1 - smooth(70, 170, ad));
     if (out === 0) { // over the bore
@@ -130,7 +133,7 @@ export class RealLand {
   bare(s, d, small) {
     if (!small && Math.abs(d - this.mid) < 22 && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
-    if (this.ponds && Number.isFinite(this.ponds.at(x,z))) return true;
+    if (this.ponds && (Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x,z,5))) return true;
     const g = this.square(x, z); if (!g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] || this.wet(x, z) > 0.12 || this.roads.hit(x, z) < (small ? 1.1 : 3)) return true;
     const c = this.cover(x, z); if (c === BUILT) return hash2(x * 3 | 0, z * 3 | 0) < (small ? 0.5 : 0.6); if (c === CROP) return small ? this.crop(x, z) !== 0 : hash2(x * 3 | 0, z * 3 | 0) < 0.93; return c === BARE && hash2(x | 0, z | 0) < 0.8;
   }
@@ -198,19 +201,19 @@ export class RealLand {
       // near() reuses a scratch record. Road clearance checks below call it
       // again, so keep the centre's chainage independent of the last corner.
       const centre = this.near(x, z), q = centre && { s: centre.s, d: centre.d };
-      if (this.ponds && Number.isFinite(this.ponds.at(x,z))) continue;
+      if (this.ponds && (Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x,z))) continue;
       if (S.icons.some((e) => e.l ? this.isTaken(x, z) && this.onField(e, x, z) : (x - e.x) ** 2 + (z - e.z) ** 2 < ((e.r || 0) + l * 0.4) ** 2)) continue;
       if (q) {
         const half = this.corridor ? crossTrackRadius(l, w, a - this.path.at(q.s, SP).h) : Math.max(w, l) * 0.5;
         const margin = this.corridor ? 6 + this.mid + half : 9 + half * 0.8;
-        if (Math.abs(q.d - this.mid) < margin && !this.route.tunnels.some((t) => q.s > t.s0 + 12 && q.s < t.s1 - 12)) continue; if (this.layout.stations.some((st) => q.s > st.s0 - 70 && q.s < st.s1 + 70 && q.d > stationLand(st)[0] - 4 - half && q.d < stationLand(st)[1] - 2 + half)) continue; }
-      { const c = Math.cos(a), s = Math.sin(a), worst = () => { let m = 1e9; for (const [u, v] of [[0, 0], [0.45, 0.45], [0.45, -0.45], [-0.45, 0.45], [-0.45, -0.45], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) { const px = x + u * l * c - v * w * s, pz = z + u * l * s + v * w * c; m = Math.min(m, this.roads.hit(px, pz)); if (q && Math.abs(q.d) < 90 && this.roads.rail(px, pz) < 4.2) m = -9; } return m; }; let e = worst(); // a house that reaches into a road moves back a little, or is left out
+        if (Math.abs(q.d - this.mid) < margin && !this.route.tunnels.some((t) => q.s > t.s0 + 12 && q.s < t.s1 - 12)) continue; if (this.layout.stations.some((st) => officeAt(st,q.s,q.d,half+2) || q.s > st.s0 - 70 && q.s < st.s1 + 70 && q.d > stationLand(st)[0] - 4 - half && q.d < stationLand(st)[1] - 2 + half)) continue; }
+      { const c = Math.cos(a), s = Math.sin(a), worst = () => { let m = 1e9; for (const [u, v] of [[0, 0], [0.45, 0.45], [0.45, -0.45], [-0.45, 0.45], [-0.45, -0.45], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) { const px = x + u * l * c - v * w * s, pz = z + u * l * s + v * w * c; m = Math.min(m, this.roads.hit(px, pz)); if (this.sidings?.close(px,pz) || (q && Math.abs(q.d) < 90 && this.roads.rail(px, pz) < 4.2)) m = -9; } return m; }; let e = worst(); // a house that reaches into a road moves back a little, or is left out
         if (e < 0.2 && e > -3.2) { const gx = this.roads.hit(x + 1, z) - this.roads.hit(x - 1, z), gz = this.roads.hit(x, z + 1) - this.roads.hit(x, z - 1), g = Math.hypot(gx, gz) || 1, t = 0.35 - e; x += gx / g * t; z += gz / g * t; e = worst(); } if (e < 0) { S.off = (S.off || 0) + 1; continue; } }
       this.cellAt(S, x, z).list.push({ i: D.k * 20011 + i, x, z, l, w, a, k: h.k, f: h.f, off: q ? Math.abs(q.d) : 700, s: q ? q.s : 0 }); const c = Math.cos(a), s = Math.sin(a);
       for (let e = -l / 2; e <= l / 2 + 0.1; e += Math.max(5, l / 6)) for (const v of [-w / 2 - 1, 0, w / 2 + 1]) this.mark(x + e * c - v * s, z + e * s + v * c); }
   }
   mark(x, z) { const g = this.square(x, z); if (g) g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] = 1; }
-  isTaken(x, z) { const g = this.square(x, z); return !g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0; }
+  isTaken(x, z) { if (this.sidings?.close(x,z)) return true; const g = this.square(x, z); return !g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0; }
   styleAt(h) { const st = this.layout.stations.reduce((b, q) => (Math.hypot(q.lx - h.x, q.lz - h.z) < Math.hypot(b.lx - h.x, b.lz - h.z) ? q : b)), reg = st.region || dominantRegionAt(this.route, st.s); st.style2 ||= cityLook(st, reg); return { st, reg, S: st.style2, D: Math.hypot(st.lx - h.x, st.lz - h.z) }; }
   // kind, height and colours: from the map where it says so, else by the footprint, the place and the manner of building there
   look(h) {

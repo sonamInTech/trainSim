@@ -1,5 +1,6 @@
+import { mappedWays } from './world/railDetail.js';
 import { RealData } from './world/real.js';
-import { footprint, locationAt, satelliteURL } from './world/corridor.js';
+import { footprint, gridPoint, locationAt, satelliteURL } from './world/corridor.js';
 
 // Independent of the driving world's streaming cache. Browsing Patna while
 // paused in Samastipur must not evict the scenery around the train.
@@ -60,7 +61,9 @@ async function render() {
   const i = Math.min(L.x.length - 2, Math.floor(s / L.step)), t = s / L.step - i;
   const value = a => a[i] + (a[i + 1] - a[i]) * t;
   const onTrain = train && Math.round(train.s) === s;
-  const x = onTrain ? train.x : value(L.x), z = onTrain ? train.z : value(L.z);
+  const selected = route.stations.find(st=>st.s===s);
+  const [x,z] = onTrain ? [train.x,train.z] : selected ?
+    gridPoint(route.real,selected.lat,selected.lon) : [value(L.x),value(L.z)];
   const [lat, lon] = locationAt(route.real, x, z);
   station.value = onTrain ? 'train' : route.stations.some(st => st.s === s) ? String(s) : '';
   range.setAttribute('aria-valuetext', (s / 1000).toFixed(2) + ' km');
@@ -110,6 +113,18 @@ function draw(data, sections, x, z, route, train) {
   ctx.lineJoin = 'round';
   if (find('layers').checked) {
     for (const D of sections) {
+      ctx.fillStyle = '#2b819a99';
+      for (const [kind,,rings] of D.water) {
+        if (kind !== 'l') continue;
+        ctx.beginPath();
+        for (const ring of rings) {
+          ctx.moveTo(X(D.o[0]+ring[0]),Z(D.o[1]+ring[1]));
+          for (let k=3;k<ring.length;k+=3)
+            ctx.lineTo(X(D.o[0]+ring[k]),Z(D.o[1]+ring[k+1]));
+          ctx.closePath();
+        }
+        ctx.fill('evenodd');
+      }
       ctx.strokeStyle = '#fff3d6aa';
       for (const road of D.roads) {
         ctx.beginPath();
@@ -126,6 +141,25 @@ function draw(data, sections, x, z, route, train) {
         const w = h.w * scale;
         ctx.fillRect(-r/2,-w/2,r,w); ctx.strokeRect(-r/2,-w/2,r,w);
         ctx.restore();
+      }
+    }
+    // Survey traces and platform polygons are drawn separately from
+    // the gold playable route. Land stays visible through the platform fill.
+    for (const st of route.stations) {
+      if (Math.abs(st.s - Number(range.value)) > 4500) continue;
+      for (const {kind,points} of mappedWays(route.real,st)) {
+        ctx.beginPath();
+        for (const [a,b] of points) ctx.lineTo(X(a),Z(b));
+        if (kind==='platform' || kind==='building') {
+          ctx.fillStyle = kind==='platform' ? '#9af2eeaa' : '#ffe6c2cc';
+          if (points.length>2) ctx.fill();
+          ctx.strokeStyle = '#164c55';
+          ctx.lineWidth = ratio;
+        } else {
+          ctx.strokeStyle = kind==='bridge' ? '#fff8e5' : kind==='rail' ? '#192732' : '#724436';
+          ctx.lineWidth = Math.max(ratio*.75,scale*(kind==='bridge'?3:1.6));
+        }
+        ctx.stroke();
       }
     }
   }
@@ -145,8 +179,8 @@ function draw(data, sections, x, z, route, train) {
     ctx.lineWidth = 4; ctx.strokeText(label,left,top); ctx.fillText(label,left,top);
   }
   for (const st of route.stations) {
-    const j = Math.round(st.s / L.step);
-    const u = X(L.x[j])/ratio, v = Z(L.z[j])/ratio;
+    const [east,south] = gridPoint(route.real,st.lat,st.lon);
+    const u = X(east)/ratio, v = Z(south)/ratio;
     if (train && Math.hypot(u-X(train.x)/ratio,v-Z(train.z)/ratio) < 85) continue;
     marker(u,v,st.name,'#fff');
   }

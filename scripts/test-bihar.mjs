@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { REAL } from '../www/js/data/real/lines.js';
-import { locationAt, satelliteURL, mapped, footprint, crossTrackRadius } from '../www/js/world/corridor.js';
+import { mappedWays } from '../www/js/world/railDetail.js';
+import { decodeLine, gridPoint, locationAt, satelliteURL, mapped, footprint, crossTrackRadius } from '../www/js/world/corridor.js';
 
 const read = (id, name) => JSON.parse(readFileSync(new URL(
   '../www/assets/real/' + id + '/' + name + '.json', import.meta.url), 'utf8'));
@@ -13,13 +14,24 @@ assert.equal(mapped(null), false);
 assert.equal(crossTrackRadius(40, 8, 0), 4);
 assert.equal(crossTrackRadius(40, 8, Math.PI / 2), 20);
 assert.ok(crossTrackRadius(40, 8, Math.PI / 4) > 16);
+const sites = new Set(), platforms = new Set();
 let stations = 0, buildings = 0, sections = 0;
 for (const route of [REAL.r_mithila, REAL.r_tirhut]) {
   assert.ok(mapped(route));
-  const { line, n } = read(route.real, 'line');
+  const { line:raw, n } = read(route.real, 'line');
+  const line = decodeLine(route.real,raw);
   for (const st of route.stations) {
     const i = Math.round(st.s / line.step);
-    const [lat,lon] = locationAt(route.real, line.x[i] / 10, line.z[i] / 10);
+    const [lat,lon] = locationAt(route.real, line.x[i], line.z[i]);
+    const [a,b] = locationAt(route.real, ...gridPoint(route.real,st.lat,st.lon));
+    assert.ok(Math.abs(st.lat-a)<1e-8 && Math.abs(st.lon-b)<1e-8);
+    const ways = [...mappedWays(route.real,st)];
+    assert.ok(ways.some(w=>w.kind==='rail'),st.id);
+    for (const w of ways) {
+      assert.ok(w.points.length>=2 && w.points.flat().every(Number.isFinite),st.id);
+      if (w.kind==='platform') platforms.add(st.id);
+    }
+    sites.add(st.id);
     // A mapped station point may be on the platform/building rather than
     // the centreline, and samples are spaced twenty metres apart.
     const offset = Math.hypot((lat-st.lat)*110650,(lon-st.lon)*111320*Math.cos(lat*Math.PI/180));
@@ -44,6 +56,9 @@ for (const route of [REAL.r_mithila, REAL.r_tirhut]) {
     sections++;
   }
 }
+assert.equal(sites.size,42);
+assert.equal(platforms.size,20);
+console.log('Checked station pins and rail geometry for',sites.size,'locations.');
 console.log('Checked', stations, 'station positions,', sections, 'map sections and', buildings, 'footprint records.');
 
 // A shoreline must survive streaming a neighbouring map section out of
