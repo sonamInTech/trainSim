@@ -2,7 +2,7 @@
 // Built from published dimensions and photographs of real engines, first of all 39342 of Vijayawada (rail level y = 0, middle x = 0,
 // x towards cab 1, z to the right). skin(y, z) is the painted front, flank(x, y) the side: every fitting is laid on them.
 // Driving cab: wapCab.js, the one the WAP-7HS has too.
-import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, shapeFrom, extrude, springGeo, canvasTex, decal, textDecal, sideDecal, insulatorGeo, tubeAlong, lerp, clamp, rng, FONT } from '../lib/util.js';
+import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, shapeFrom, extrude, springGeo, canvasTex, decal, textDecal, sideDecal, insulatorGeo, tubeAlong, lerp, clamp, rng, flagDraw, FONT } from '../lib/util.js';
 import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { bentLoco } from '../lib/shell.js';
 import { finishBogie, makePantograph, locoMats, sheet, soil } from './components.js';
@@ -48,8 +48,9 @@ function mats() {
 // The WAG-9 is the same engine geared for goods trains: another coat of paint, dark running gear, no air-conditioner on the cab roof.
 const coats = new Map();
 function coat(lv) {
-  if (!lv.wag) return mats();
-  if (!coats.has(lv)) { const A = mats(), dye = (m, c) => { const n = m.clone(); n.color.set(c); return n; }; coats.set(lv, { ...A, ring: A.cream, cream: dye(A.cream, lv.trim || lv.base), frame: dye(A.frame, 0x55534f), pale: dye(A.pale, 0x6f6e69), iron: dye(A.iron, 0x3b3936), panto: dye(A.silver, 0x6c7175), louvre: A.louvre }); }
+  if (!lv.wag && !lv.hs) return mats();
+  if (!coats.has(lv)) { const A = mats(), dye = (m, c) => { const n = m.clone(); n.color.set(c); return n; };
+    if (lv.hs) coats.set(lv, { ...A, hs: true, frame: dye(A.frame, 0x47494b), pale: dye(A.pale, 0x66686a), iron: dye(A.iron, 0x323335) }); else coats.set(lv, { ...A, ring: A.cream, cream: dye(A.cream, lv.trim || lv.base), frame: dye(A.frame, 0x55534f), pale: dye(A.pale, 0x6f6e69), iron: dye(A.iron, 0x3b3936), panto: dye(A.silver, 0x6c7175), louvre: A.louvre }); }
   return coats.get(lv);
 }
 export function buildWAP7(liveryId = 'bza') { return buildCoCo(WAP7_LIVERIES[liveryId] || WAP7_LIVERIES.bza, 'WAP-7'); }
@@ -74,7 +75,7 @@ export function buildCoCo(lv, type) {
     const ry = s > 0 ? 0 : PI, on = (y, d) => s * (hw(y) + d), plate = (geo, m, x, y, d) => b.add(geo, m, x, y, on(y, d), 0, ry);
     const filter = (x, y, w, h, nx, ny) => { plate(frameGeo(w + 0.1, h + 0.1, 0.03, 0.05, 0.03), A.silver, x, y, s > 0 ? -0.006 : 0.0); plate(sheet(w, h, 0.2, 0.2), A.filter, x, y, 0.012); for (let i = 1; i < nx; i++) plate(box(0.02, h, 0.02), A.silver, x - w / 2 + i * w / nx, y, 0.016); for (let i = 1; i < ny; i++) plate(box(w, 0.02, 0.02), A.silver, x, y - h / 2 + i * h / ny, 0.016); for (const c of sides) for (let k = 0; k <= 4; k++) b.add(cyl(0.011, 0.012, 6), M.steel, x + c * (w / 2 + 0.025), y - h / 2 + k * h / 4, on(y, 0.03), PI / 2); plate(box(w + 0.16, 0.035, 0.07), A.cream, x, y + h / 2 + 0.075, 0.025); };
     filter(-4.05, 2.98, 0.48, 1.16, 1, 2); filter(4.05, 2.9, 1.46, 1.24, 2, 2);
-    if (lv.hog) for (const [y, h] of [[3.16, 0.6], [2.26, 0.66]]) for (const x of [-6.66, -6.24]) { plate(box(0.38, h, 0.03), A.cream, x, y, 0.004); plate(sheet(0.31, h - 0.08, 0.31, 0.5), A.louvre, x, y, 0.024); plate(box(0.4, 0.03, 0.06), A.cream, x, y + h / 2 + 0.01, 0.02); }
+    if (lv.hog || lv.hs) for (const [y, h] of [[3.16, 0.6], [2.26, 0.66]]) for (const x of [-6.66, -6.24]) { plate(box(0.38, h, 0.03), A.cream, x, y, 0.004); plate(sheet(0.31, h - 0.08, 0.31, 0.5), A.louvre, x, y, 0.024); plate(box(0.4, 0.03, 0.06), A.cream, x, y + h / 2 + 0.01, 0.02); }
     b.add(box(15.2, 0.035, 0.05), A.roof, 0, 3.6, s * (hw(3.6) + 0.012)); for (let i = 0; i < 10; i++) { const x = -6.75 + i * 1.5; b.add(box(0.05, 0.025, 0.5), A.roof, x, 3.755, s * 1.325, s * 0.52); b.rod(new V3(x + 0.72, 3.7, s * 1.42), new V3(x + 0.72, 3.78, s * 1.45), 0.012, M.dark, 6); b.rod(new V3(x + 0.86, 3.7, s * 1.42), new V3(x + 0.86, 3.78, s * 1.45), 0.012, M.dark, 6); b.rod(new V3(x + 0.72, 3.78, s * 1.45), new V3(x + 0.86, 3.78, s * 1.45), 0.012, M.dark, 6); }
     b.add(box(17.0, 0.04, 0.035), A.pale, 0, 1.3, s * (W + 0.006)); for (const x of [-4.4, 4.4]) { plate(frameGeo(0.2, 0.24, 0.02, 0.012, 0.006), M.midGrey, x, 1.5, 0); }
     for (const x of [-2.9, 5.0]) b.add(box(0.09, 0.09, 0.008), A.band, x, 1.5, s * (W + 0.004));
@@ -83,15 +84,17 @@ export function buildCoCo(lv, type) {
 
   /* ---- lettering ---- */
   const T = (t, f, z, col, h) => textDecal(t, `800 ${z}px ${f}`, col, h), ink = INK;
+  if (lv.hs && !lv.p7) sideDecal(body, lv.sideFont === 'en' ? T(lv.sideBrand, FONT.bar, 200, ink, 1.1) : T(lv.sideBrand, FONT.dev, 190, ink, 0.92), -0.3, 3.02, hw(3.02)); else
   sideDecal(body, T('भारतीय रेल', FONT.dev, 190, ink, lv.p7 ? 0.42 : 0.92), lv.p7 ? 0.6 : -1.95, 3.02, hw(3.02));
-  sideDecal(body, T(lv.number, FONT.bar, 150, ink, 0.56), lv.p7 ? 0.6 : -1.95, 1.93, W); sideDecal(body, T(lv.shedName, FONT.dev, 90, lv.wag ? INK : '#1f2226', 0.19), -1.95, 1.5, W);
+  sideDecal(body, T(lv.number, FONT.bar, 150, ink, 0.56), lv.p7 ? 0.6 : lv.hs ? -0.3 : -1.95, 1.93, W); if (lv.hs) sideDecal(body, decal(420, 92, (g, w, h) => { g.strokeStyle = '#d5d6d3'; g.lineWidth = 7; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#dcddd9'; g.textAlign = 'center'; g.textBaseline = 'middle'; let z = 76; g.font = `800 ${z}px ${FONT.bar}`; while (g.measureText(lv.shed).width > w - 36) g.font = `800 ${z -= 2}px ${FONT.bar}`; g.fillText(lv.shed, w / 2, h * 0.55); }, 0.18), lv.p7 ? 0.6 : -0.3, 1.5, W); else sideDecal(body, T(lv.shedName, FONT.dev, 90, lv.wag ? INK : '#1f2226', 0.19), -1.95, 1.5, W);
   if (lv.p7) { sideDecal(body, decal(1400, 760, (c, w, h) => { c.fillStyle = '#3b3e43'; c.font = `700 880px ${FONT.bar}`; c.textAlign = 'center'; c.fillText('P', w * 0.3, h * 0.93); c.fillText('7', w * 0.7, h * 0.93); }, 1.22), 5.92, 2.72, W); sideDecal(body, T('नवकिरण', FONT.dev, 110, '#3b3e43', 0.3), 1.9, 2.72, W); }
+  if (lv.crest) sideDecal(body, decal(256, 256, lv.crest, 0.62), 5.75, 2.75, W);
   for (const x of [-4.0, 4.4]) sideDecal(body, decal(64, 96, (c) => { c.fillStyle = '#eceae2'; c.textAlign = 'center'; c.font = `800 26px ${FONT.bar}`; c.fillText('LIFT', 32, 28); c.fillRect(29, 36, 6, 30); c.beginPath(); c.moveTo(18, 62); c.lineTo(46, 62); c.lineTo(32, 84); c.fill(); }, 0.2), x + 0.5, 1.5, W);
 
-  const pO = { armMat: A.panto, headMat: A.silver, hornMat: A.silver, insulMat: X.porcelain, insulR: 0.1, insulH: 0.17, fold: 0.2 }, low = lowRoof(y0, yTop), R = low(yTop) + 0.03;
+  const pO = { armMat: A.panto, headMat: lv.hs ? A.panto : A.silver, hornMat: lv.hs ? X.red : A.silver, insulMat: X.porcelain, insulR: 0.1, insulH: 0.17, fold: 0.2 }, low = lowRoof(y0, yTop), R = low(yTop) + 0.03;
   const pF = makePantograph(R, pO); pF.group.position.x = 5.0; pF.group.rotation.y = PI; const pR = makePantograph(R, pO); pR.group.position.x = -5.0; pR.target = 1; pR.set(1); body.add(pF.group, pR.group);
   const bogies = [{ ...bogie(1, A), x: 6 }, { ...bogie(-1, A), x: -6 }];
-  const v = makeVehicle({ group, body, bogies, length: 20.562, mass: 123, kind: 'loco', pantos: [pF, pR], name: type, cab: { x: 8.2, y: 3.2, z: -0.74, pitch: -0.16, yaw: -0.2, fov: 66 } });
+  const v = makeVehicle({ group, body, bogies, length: 20.562, mass: lv.hs ? 109 : 123, kind: 'loco', pantos: [pF, pR], name: type, cab: { x: 8.2, y: 3.2, z: -0.74, pitch: -0.16, yaw: -0.2, fov: 66 } });
   soil(body, [A.frame, A.pale, A.iron], [0.76, 0.72, 0.65], 9.0);
   v.headlight = { x: 9.6, y: 2.3 }; v.cabKit = () => buildWAPCab({ fx, slope: SLOPE }); v.decals = collectDecals(body); return settle(v, low);
 }
@@ -151,6 +154,7 @@ function bogie(end, A) {
     }
     b.rod(V(0.52, 0.66, 1.36), V(0.52, 0.96, 1.36), 0.045, M.steel, 12); b.rod(V(0.52, 0.86, 1.36), V(0.52, 1.24, 1.36), 0.068, A.pale, 16); b.rod(V(0.52, 0.85, 1.36), V(0.52, 0.9, 1.36), 0.071, A.band, 16); b.add(box(0.16, 0.1, 0.22), P, 0.52, 0.64, s * 1.3); // upright damper of the body springs
     b.rod(V(-1.5, 1.0, 1.32), V(-0.7, 1.04, 1.32), 0.045, A.pale, 14); b.rod(V(-0.8, 1.04, 1.32), V(-0.3, 1.06, 1.32), 0.03, M.steel, 10);
+    if (A.hs) { const e = end; b.rod(V(e * 1.15, 0.98, 1.46), V(e * 0.35, 1.02, 1.46), 0.055, M.black, 14); b.rod(V(e * 0.42, 1.02, 1.46), V(e * -0.35, 1.06, 1.46), 0.032, M.steel, 10); b.add(box(0.14, 0.2, 0.16), P, e * 1.2, 1.0, s * 1.4); b.add(box(0.14, 0.24, 0.12), P, e * -0.4, 1.12, s * 1.42); } // yaw damper against hunting at 160 km/h
     // sand boxes at both ends with their valves and pipes
     for (const e of sides) { const x = e * 2.56; if (s > 0) b.add(hopper, P, x + 0.2, 0, 0, 0, -PI / 2); else b.add(hopper, P, x - 0.2, 0, 0, 0, PI / 2); b.add(box(0.3, 0.05, 0.2), A.pale, x, 1.03, s * 1.28); b.add(box(0.08, 0.06, 0.12), P, x - 0.08, 1.07, s * 1.28); b.add(box(0.04, 0.03, 0.18), A.iron, x + 0.09, 1.07, s * 1.28); b.add(cyl(0.05, 0.12, 12), P, x, 0.42, s * 1.32); b.add(box(0.24, 0.13, 0.17), A.pale, x, 0.32, s * 1.33); b.add(tubeAlong([V(x, 0.27, 1.3), V(x - e * 0.03, 0.18, 1.2), V(x - e * 0.12, 0.1, 0.98), V(x - e * 0.2, 0.07, 0.88)], 0.02, 12, 6), M.rubber); }
     // brake pots: fat drums with a cone and an air pipe
@@ -180,11 +184,14 @@ function cabEnd(sign, Sh, lv, X, A) {
   /* front panel with its hinges, tricolour, twin headlight, lamps, coach-supply sockets */
   const L = (y, z) => S(y, z, 0.005), box4 = [[1.73, 1.24], [2.79, 1.24], [2.79, -1.24], [1.73, -1.24]]; for (let i = 0; i < 4; i++) { const [ya, za] = box4[i], [yb, zb] = box4[(i + 1) % 4]; for (let j = 0; j < 12; j++) rod(L(lerp(ya, yb, j / 12), lerp(za, zb, j / 12)), L(lerp(ya, yb, (j + 1) / 12), lerp(za, zb, (j + 1) / 12)), 0.0055, M.midGrey, 4); } for (const z of [-1.0, -0.5, 0, 0.5, 1.0]) lay(fine(0.07, 0.035, 0.03), A.cream, 2.795, z, 0.015);
   for (const s of sides) { rod(S(1.95, s * 1.29, 0.075), S(2.72, s * 1.27, 0.075), 0.014, A.cream, 8); for (const y of [1.97, 2.7]) rod(S(y, s * 1.28, 0), S(y, s * 1.28, 0.075), 0.011, A.cream, 6); }
-  if (!lv.wag) lay(fine(0.42, 0.085, 0.006), A.saffron, 2.735, 0, 0.006); if (!lv.wag) { lay(fine(0.42, 0.085, 0.006), A.green, 2.545, 0, 0.006); ring(0.034, 0.004, A.blue, 2.64, 0, 0.008); }
+  const bars = !lv.wag && !lv.hs; if (bars) lay(fine(0.42, 0.085, 0.006), A.saffron, 2.735, 0, 0.006); if (bars) { lay(fine(0.42, 0.085, 0.006), A.green, 2.545, 0, 0.006); ring(0.034, 0.004, A.blue, 2.64, 0, 0.008); }
   lay(fine(0.52, 0.34, 0.03), A.silver, 2.3, 0, 0.012); { const f = frameGeo(0.54, 0.36, 0.03, 0.03, 0.05); f.rotateY(PI / 2); lay(f, A.cream, 2.3, 0, 0.0); } for (const z of [-0.12, 0.12]) { b.addM(cyl(0.11, 0.06, 26).rotateZ(PI / 2).translate(S(2.3, z).x + 0.035, 2.3, z), M.chrome, new THREE.Matrix4()); b.addM(new THREE.CircleGeometry(0.093, 24).rotateY(PI / 2).translate(S(2.3, z).x + 0.069, 2.3, z), front ? M.lens : X.clear, new THREE.Matrix4()); }
   for (const s of sides) { lay(fine(0.2, 0.45, 0.02), A.silver, 2.3, s * 1.11, 0.012); const f = frameGeo(0.21, 0.46, 0.02, 0.022, 0.07); f.rotateY(PI / 2); lay(f, A.silver, 2.3, s * 1.11, 0); for (const [y, m] of [[2.4, front ? M.lens : X.clear], [2.2, front ? X.redLens : M.lensRed]]) { ring(0.068, 0.012, M.chrome, y, s * 1.11, 0.03); disc(0.064, m, y, s * 1.11, 0.034); } }
-  for (const z of [-0.075, 0.075]) { lay(fine(0.12, 0.14, 0.07), A.cream, 2.02, z, 0.035); lay(fine(0.06, 0.05, 0.02), M.midGrey, 2.03, z, 0.075); } lay(fine(0.05, 0.13, 0.03), A.saffron, 2.27, -0.62, 0.02); lay(fine(0.06, 0.05, 0.05), A.saffron, 2.33, -0.62, 0.04);
+  for (const z of [-0.075, 0.075]) { lay(fine(0.12, 0.14, 0.07), A.cream, 2.02, z, 0.035); lay(fine(0.06, 0.05, 0.02), M.midGrey, 2.03, z, 0.075); } lay(fine(0.05, 0.13, 0.03), lv.hs ? A.cream : A.saffron, 2.27, -0.62, 0.02); lay(fine(0.06, 0.05, 0.05), lv.hs ? A.cream : A.saffron, 2.33, -0.62, 0.04);
   if (lv.hog) for (const [y, z] of [[2.06, 0.34], [1.8, -0.72]]) { const c = S(y, z, 0.0), t = -PI / 2 - 0.3; lay(fine(0.3, 0.3, 0.02), A.cream, y + 0.07, z, 0.01); b.add(cyl(0.105, 0.16, 20, 0.09), A.blue, c.x + 0.1, y, z, 0, 0, t); b.add(cyl(0.12, 0.03, 20), A.blue, c.x + 0.16, y - 0.02, z, 0, 0, t); b.add(cyl(0.085, 0.04, 20), A.blue, c.x + 0.19, y - 0.03, z, 0, 0, t); b.add(box(0.06, 0.05, 0.16), A.blue, c.x + 0.1, y + 0.12, z, 0, 0, -0.3); for (const q of sides) b.add(box(0.13, 0.07, 0.035), A.blue, c.x + 0.09, y - 0.01, z + q * 0.13, 0, 0, -0.3); b.add(cyl(0.012, 0.3, 8), M.steel, c.x + 0.1, y + 0.13, z, PI / 2); }
+
+  // the faster engine has jumper boxes with hinged lids over the footboard
+  if (lv.hs) for (const s of sides) { const c = S(1.79, s * 0.49), x = c.x + 0.06; b.add(box(0.13, 0.16, 0.2), A.silver, x, 1.79, s * 0.49, 0, 0, 0.2); b.add(box(0.025, 0.18, 0.23), M.midGrey, x + 0.075, 1.8, s * 0.49, 0, 0, 0.2); for (const q of sides) b.add(box(0.05, 0.05, 0.025), M.steel, x + 0.05, 1.87, s * 0.49 + q * 0.12); b.add(cyl(0.015, 0.28, 8), M.steel, x + 0.03, 1.89, s * 0.49, PI / 2); }
 
   /* footboard on brackets, buffer beam, cheeks, buffers */
   const xf = L2; b.add(box(0.24, 0.03, 2.1), A.step, xf + 0.08, 1.6, 0); b.add(box(0.02, 0.06, 2.1), P, xf + 0.2, 1.585, 0); for (const z of [-0.98, -0.42, 0.42, 0.98]) { const br = extrude([[0, 0], [0.2, 0], [0, -0.32]], 0.03, 0); b.add(br, P, xf - 0.02, 1.59, z - 0.015); }
@@ -230,6 +237,7 @@ function cabEnd(sign, Sh, lv, X, A) {
 
   /* lettering of the front, laid on the skin */
   const face = (mesh, y, z) => { const p = S(y, z, 0.007), a = S(y + 0.02, z), c = S(y - 0.02, z); mesh.position.copy(p); mesh.rotation.order = 'YXZ'; mesh.rotation.y = PI / 2 - Math.atan2(S(y, z - 0.05).x - S(y, z + 0.05).x, 0.1); mesh.rotation.x = -Math.atan2(c.x - a.x, 0.04); g.add(mesh); }, T = (t, h, q = 110) => textDecal(t, `800 ${q}px ${FONT.bar}`, lv.ink || '#23252b', h);
-  face(T(lv.zone, 0.24), 2.62, 0.7); face(T(lv.shed, 0.24), 2.62, -0.7); face(T(lv.type || 'WAP-7', 0.3), 1.88, 0.9); face(T(lv.number, 0.3), 1.88, lv.hog ? -1.06 : -0.94); if (lv.hog) { face(T('TAIL LAMP', 0.075, 60), 2.12, -0.84); face(T('HOG FITTED LOCO', 0.075, 60), 2.055, -1.0); }
+  if (lv.hs) { face(textDecal(lv.zone, `800 90px ${FONT.bar}`, '#dcddd9', 0.2), 1.5, 1.24); face(decal(300, 188, flagDraw, 0.3), 2.3, 0.58); } else { face(T(lv.zone, 0.24), 2.62, 0.7); face(T(lv.shed, 0.24), 2.62, -0.7); }
+  face(T(lv.type || 'WAP-7', (lv.type || '').length > 6 ? 0.2 : 0.3), 1.88, (lv.type || '').length > 6 ? 0.96 : 0.9); face(T(lv.number, 0.3), 1.88, lv.hog ? -1.06 : -0.94); if (lv.hog) { face(T('TAIL LAMP', 0.075, 60), 2.12, -0.84); face(T('HOG FITTED LOCO', 0.075, 60), 2.055, -1.0); }
   sideDecal(g, textDecal('CAB-' + (front ? '1' : '2'), `700 60px ${FONT.bar}`, '#ecebe4', 0.09), 6.86, 1.5, W); return g;
 }
