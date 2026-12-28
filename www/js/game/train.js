@@ -182,7 +182,7 @@ export class TrainOnTrack {
   }
   // inside view of the leading cab: the furnished interior replaces the outer skin, which would block the windows
   showCab(on) {
-    if (!this.cabin || this.cabOn === on) return; this.cabOn = on; const body = this.vehicles[0].body; this.cabin.root.visible = on;
+    if (this.cone) this.cone.visible = !on; if (!this.cabin || this.cabOn === on) return; this.cabOn = on; const body = this.vehicles[0].body; this.cabin.root.visible = on;
     if (on) { this.cabHid = body.children.filter((o) => o !== this.cabin.root && o !== this.beam && o !== this.cone && !(this.beam && o === this.beam.target) && o.visible); for (const o of this.cabHid) o.visible = false; } else { for (const o of this.cabHid || []) o.visible = true; this.cabHid = null; }
   }
   setLights(on, night) { this.lights = on; setHeadlights(M.lens, on); this.night = night; this.updateBeam(this.haze || 0); }

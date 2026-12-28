@@ -5,6 +5,7 @@ import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { locoShell } from '../lib/shell.js';
 import { bogieBoBo, makePantograph } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
+import { buildWAG12Cab } from './wag12Cab.js';
 import { wornRoof, roofMaterial, grime } from './roof.js';
 
 export const WAG12B_LIVERIES = {
@@ -389,7 +390,8 @@ function buildSection(lv,lead){
   const bogies=[1,-1].map(dir=>({...bogieBoBo({lifeguard:dir===(lead?1:-1)?dir:0}),x:dir*5.87}));
   for(const bg of bogies){wheelDetail(bg);dust(bg.group);}
   const v=makeVehicle({group,body,bogies,length:19.15,mass:90,kind:'loco',pantos:[live],name:'WAG-12B',
-    cab:lead?{x:9.08,y:3.38}:null,height:yTop});
+    cab:lead?{x:7.42,y:3.27,z:-.68,pitch:-.2,yaw:-.02,fov:66}:null,height:yTop});
+  if(lead){v.cabKit=()=>buildWAG12Cab({fx,slope:.466,number:lv.number});v.headlight={x:9,y:2.37};} // interior, built for the train the player drives
   v.decals=collectDecals(body);
   v.orientation = lead ? 1 : -1;
   return v;

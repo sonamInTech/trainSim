@@ -70,12 +70,13 @@ export class LightPass extends Pass {
     u.uAir.value = 0.0021 * (0.16 + 0.36 * morning + 0.5 * dusk + 1.5 * wet); u.uMist.value = (0.0035 * morning * plains + 0.016 * wet + 0.004 * night * plains) * (w === 'clear' || wet ? 1 : 0.6); const open = 1 - 0.92 * this.deep; u.uAir.value *= open; u.uMist.value *= open;
     this.m.uSunCol.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * lerp(0.3, 0.42, clamp(morning + dusk, 0, 1)) * (1 - 0.5 * wet)); this.m.uFog.value.copy(this.scene.fog ? this.scene.fog.color : sky.sun.color);
     this.sh = sky.sun.castShadow ? sh : null;
-    const b = train && train.beam; u.uHead.value = b && b.intensity > 1 ? 1 : 0; if (u.uHead.value) { b.getWorldPosition(u.uHeadPos.value); b.target.getWorldPosition(u.uHeadDir.value).sub(u.uHeadPos.value).normalize(); this.m.uHeadCol.value.setRGB(1, 0.92, 0.76).multiplyScalar(b.intensity * 0.075); }
+    const b = train && train.beam; u.uHead.value = b && b.intensity > 1 ? 1 : 0; if (u.uHead.value) { b.getWorldPosition(u.uHeadPos.value); b.target.getWorldPosition(u.uHeadDir.value).sub(u.uHeadPos.value).normalize(); this.headK = b.intensity * 0.075; }
   }
   render(renderer, writeBuffer, readBuffer) {
     const c = this.camera, p = c.projectionMatrix.elements; renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(this.scene, c);
     { const sh = this.sh, on = sh && sh.map && renderer.shadowMap.enabled; this.u.uHasShadow.value = on ? 1 : 0; this.u.uShadow.value = on ? sh.map.texture : null; if (on) this.u.uSunM.value.copy(sh.matrix); }
     // depth d in 0..1 -> distance = B / (d - A)
+    if (this.u.uHead.value) { const e = c.matrixWorld.elements, q = this.u.uHeadPos.value, d = Math.hypot(e[12] - q.x, e[13] - q.y, e[14] - q.z); this.m.uHeadCol.value.setRGB(1, 0.92, 0.76).multiplyScalar(this.headK * lerp(0.1, 1, clamp((d - 4) / 8, 0, 1))); } // from the driver's seat one looks along the beam: the lit air must not hide the track
     const n = c.near, f = c.far; this.proj.value.set(1 / p[0], 1 / p[5], f / (f - n), -f * n / (f - n)); this.u.uCam.value.copy(c.matrixWorld); this.ao.value = this.aoK; if (!this.fog) this.u.uAir.value = this.u.uMist.value = this.u.uHead.value = 0;
     if (this.n8) { if (this.floats == null) { this.floats = renderer.extensions.has('EXT_color_buffer_float'); if (!this.floats) { this.n8.configuration.aoSamples = 8; this.n8.configuration.halfRes = false; } } // its small depth needs float buffers; without them it reads the full one
       this.n8.render(renderer, null, null); this.white.value = this.n8.writeTargetInternal.texture; }
