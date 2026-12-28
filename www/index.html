@@ -255,6 +255,18 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
  </div>
 </section>
 
+<dialog id="routeMap" aria-labelledby="mapTitle">
+ <div class="row"><h2 id="mapTitle" data-map="title"></h2><form method="dialog"><button>Close</button></form></div>
+ <div class="row">
+  <select aria-label="Map position" data-map="station"></select>
+  <select aria-label="Zoom" data-map="zoom"><option value="400">Close</option><option value="800" selected>Local</option><option value="1600">Wide</option></select>
+  <label class="row"><input type="checkbox" checked data-map="layers"> Roads &amp; buildings</label>
+ </div>
+ <div class="mapFrame"><canvas data-map="canvas" aria-label="North-up satellite map with the railway marked in gold"></canvas><span role="status" data-map="status"></span></div>
+ <input type="range" aria-label="Position along the railway in metres" data-map="range" min="0" step="1">
+ <div class="row"><output data-map="position"></output><a data-map="google" target="_blank" rel="noopener noreferrer">Google Maps satellite <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 13L13 3M4 3H13V12"/></svg></a></div>
+ <small class="muted">Modified Copernicus Sentinel-2 imagery · Rail and roads © OpenStreetMap contributors · Buildings via Overture Maps</small>
+</dialog>
 <dialog id="skipDialog" aria-labelledby="skipTitle">
  <header><h2 id="skipTitle">Skip stations</h2><button id="skipCancel" aria-label="Cancel" autofocus>×</button></header>
  <div class="jumpShortcuts"><button id="skipNext">Next stop</button><button id="skipFinal">Destination</button></div>
@@ -262,7 +274,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
  <small id="skipPractice">Skipping turns this mission into practice. No career rewards.</small>
  <footer><div aria-live="polite"><b id="skipName"></b><small id="skipDetail"></small></div><button id="skipGo" class="pri">Skip ahead</button></footer>
 </dialog>
-<section id="pause" class="scr"><div class="modal panel"><h2>Paused</h2><p class="muted" id="pauseInfo"></p><div class="row"><button class="pri" id="resume">Resume</button><button id="pauseSkip" aria-haspopup="dialog">Skip stations</button><button id="restart">Restart</button><button id="quit">Quit to menu</button></div><div class="form" style="margin-top:12px"><label>Weather<select id="pWeather"></select></label><label>Time of day<select id="pTime"></select></label><label>Livery<select id="pLivery"></select></label><label>Announcements<select id="pAnn"><option value="bilingual">English + Hindi</option><option value="en">English only</option><option value="hi">Hindi only</option></select></label></div></div></section>
+<section id="pause" class="scr"><div class="modal panel"><h2>Paused</h2><p class="muted" id="pauseInfo"></p><div class="row"><button class="pri" id="resume">Resume</button><button id="pauseMap" aria-haspopup="dialog" hidden>Satellite map</button><button id="pauseSkip" aria-haspopup="dialog">Skip stations</button><button id="restart">Restart</button><button id="quit">Quit to menu</button></div><div class="form" style="margin-top:12px"><label>Weather<select id="pWeather"></select></label><label>Time of day<select id="pTime"></select></label><label>Livery<select id="pLivery"></select></label><label>Announcements<select id="pAnn"><option value="bilingual">English + Hindi</option><option value="en">English only</option><option value="hi">Hindi only</option></select></label></div></div></section>
 
 <section id="results" class="scr"><div class="modal panel" id="resBox"></div></section>
 

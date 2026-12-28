@@ -1,3 +1,5 @@
+import { mapped } from './world/corridor.js';
+import { openRouteMap } from './routeMap.js';
 import { stationButton } from './stationPicker.js';
 // Indian Railways: The Ultimate Journey: app shell, screens, input and the main loop.
 import { THREE, clamp } from './lib/util.js';
@@ -439,6 +441,13 @@ function openFree() {
   preferredFormation = null;
   const isIndia = freeRoute === 'india';
   const r = isIndia ? synthesizeCorridorRoute({ fromCode: freeIndiaFrom, toCode: freeIndiaTo }) : ROUTES[freeRoute];
+  if (mapped(r)) {
+    const btn = document.createElement('button');
+    btn.id = 'freeMap'; btn.textContent = 'Satellite map';
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.onclick = () => openRouteMap(r, r.stations[+$('#fFrom').value].s);
+    $('#worldBar').append(btn);
+  }
   const stLabel = (st) => st.state ? `${st.name} (${st.code ? st.code + ' · ' : ''}${st.state})` : st.name;
   if (isIndia) {
     $('#fFrom').innerHTML = sortedStations.map((st) => `<option value="${st.code}" ${st.code === freeIndiaFrom ? 'selected' : ''}>${esc(stLabel(st))}</option>`).join('');
@@ -889,10 +898,11 @@ function keepDrive() {
     try { localStorage.setItem(RESUME, txt); } catch (e) {} window.name = RESUME + txt;
   } catch (e) { console.warn('drive not kept', e); }
 }
-function resumeDrive() {
+function resumeDrive(requested) {
   let txt = null; try { txt = localStorage.getItem(RESUME); localStorage.removeItem(RESUME); } catch (e) {} if (window.name.startsWith(RESUME)) { txt ||= window.name.slice(RESUME.length); window.name = ''; } if (!txt) return false;
   try {
     const k = JSON.parse(txt); if (Date.now() - k.at > 18e5 || k.n > 3) return false; // too old, or it keeps failing: to the menu
+    if (mapped(REAL[requested]) && requested !== k.id) return false;
     const route = ROUTES[k.id] || (k.synth && registerRoute(synthesizeCorridorRoute(k.synth))); if (!route) return false;
     const mission = k.mission ? (MISSIONS.find((m) => m.id === k.mission) || null) : undefined; if (mission === null) return false;
     resumedN = k.n; resumedAt = performance.now(); startSession({ ...k.o, route: route.id, routeObj: route, mission, weather: k.q.weather, resume: k.q }); return true;
@@ -1054,6 +1064,7 @@ function pause(on) {
   if (on) {
     app.audio.silence();
     const s = app.session;
+    $('#pauseMap').hidden = !mapped(s.world.route);
     $('#pauseSkip').disabled = !s.skipOptions().length;
     $('#pauseInfo').textContent = s.mission && s.jumpCount ? 'Practice run · No career rewards' : s.mission ? s.mission.desc : 'Free roam. Change the weather or time below.';
     $('#pWeather').innerHTML = Object.entries(WEATHER).map(([k, w]) => `<option value="${k}" ${k === s.weather ? 'selected' : ''}>${w.name}</option>`).join('');
@@ -1071,6 +1082,11 @@ $('#guideBtn').onclick = () => {
   Save.save();
   $('#guideBtn').setAttribute('aria-pressed', save.settings.stopGuide);
   $('#guideBtn').blur();
+};
+$('#pauseMap').onclick = () => {
+  const s = app.session;
+  const p = s.world.path.world(s.s, s.train.lat(s.s));
+  openRouteMap(s.world.route, s.s, { s: s.s, x: p.x, z: p.z });
 };
 $('#pauseBtn').onclick = () => pause(true); $('#resume').onclick = () => pause(false);
 $('#restart').onclick = () => startSession(lastOpts); $('#quit').onclick = () => { disposeSession(); goMenu(); };
@@ -1193,7 +1209,15 @@ function updateHud(dt) {
 applyQuality();
 loadMsg.textContent = 'Building the line…';
 startAttract();
-if (!resumeDrive()) goMenu();
+const requested = new URLSearchParams(location.search).get('route');
+if (!resumeDrive(requested)) {
+  goMenu();
+  if (mapped(REAL[requested])) {
+    save.settings.world = 'real';
+    freeRoute = requested;
+    openFree();
+  }
+}
 loadEl.classList.add('done');
 let prev = performance.now(), dtS = 1 / 60;
 // adaptive quality: fed with raw frame times while driving; the level that stays stable is remembered
@@ -1256,7 +1280,9 @@ function fpsTick(now) {
   fpsEl.style.color = fps >= 55 || (cap && fps >= cap * 0.92) ? '#9f9' : fps >= 30 ? '#ffd966' : '#ff8a80';
 }
 let lastDraw = 0;
+const mapDialog = $('#routeMap');
 function frame(now) {
+  if (mapDialog.open) { prev = now; requestAnimationFrame(frame); return; }
   const cap = fpsCap();
   if (cap) { const iv = 1000 / cap; if (now - lastDraw < iv - 1.5) { requestAnimationFrame(frame); return; } lastDraw = now - lastDraw > iv * 3 ? now : lastDraw + iv; } else lastDraw = now;
   fpsTick(now);

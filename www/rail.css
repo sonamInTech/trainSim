@@ -343,3 +343,24 @@ body.incab #hud .bl{transform:scale(.52);transform-origin:left bottom;opacity:.9
 body.incab #hud .br{transform:scale(.72);transform-origin:right bottom}
 body.incab #stopGuide{transform:translateX(-50%) scale(.72);transform-origin:center bottom}
 body.incab #stopCars{display:none}
+
+/* Offline Bihar railway atlas */
+#routeMap{width:min(94vw,880px);max-width:none;max-height:94dvh;padding:16px;overflow:auto}
+#routeMap>.row{justify-content:space-between;margin-bottom:10px}
+#routeMap h2{font-size:clamp(20px,3vw,28px);flex:1}
+#routeMap select{max-width:100%}
+#routeMap .mapFrame{position:relative;border-radius:8px;overflow:hidden;background:#0a1626}
+#routeMap canvas{display:block;width:100%;height:clamp(180px,47dvh,510px)}
+#routeMap [data-map=status]:not(:empty){position:absolute;inset:0;background:#081523aa;display:grid;place-items:center}
+#routeMap input[type=range]{width:100%;height:32px;margin:4px 0;accent-color:var(--acc)}
+#routeMap output{font-variant-numeric:tabular-nums;font-size:15px}
+#routeMap a{color:var(--acc);font-weight:700;padding:8px 0}
+#routeMap a:not([href]){visibility:hidden}
+#freeMap{border-color:var(--acc);color:var(--acc)}
+#pauseMap[hidden]{display:none}
+@media(max-height:600px){
+  #routeMap{padding:10px;max-height:97dvh}
+  #routeMap>.row{margin-bottom:5px}
+  #routeMap canvas{height:clamp(132px,calc(97dvh - 250px),310px)}
+  #routeMap small{display:block;font-size:12px}
+}

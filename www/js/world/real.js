@@ -7,6 +7,7 @@
 //   RealLand     the shape and colour of the ground; streams sections, tiles, houses, works, roads, lakes
 //   RealGround   what the rest of the game asks for: ground.height(s, d)
 import { THREE, clamp, lerp, smooth, noise2, fbm, hash2, rng } from '../lib/util.js';
+import { footprint, crossTrackRadius, mapped } from './corridor.js';
 import { Ground } from './terrain.js';
 import { section, cutSlope, CREST } from './tunnel.js';
 import { Builder, buildHouse, KINDS } from './buildings.js';
@@ -26,7 +27,7 @@ const unzip = async (b64) => new Uint8Array(await new Response(new Blob([bin(b64
 const heights = (b, w, n) => { const v = new Int16Array(n); for (let i = 0; i < n; i += w) for (let c = 0, a = 0; c < w; c++) v[i + c] = a = (a + (b[i + c] | b[n + i + c] << 8)) << 16 >> 16; return v; };
 async function picture(b64) { const im = await createImageBitmap(new Blob([bin(b64)], { type: 'image/webp' }), { colorSpaceConversion: 'none' }), c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); im.close && im.close(); const d = g.getImageData(0, 0, c.width, c.height); c.width = c.height = 1; return d; }
 const file = async (id, name) => { const r = await fetch('assets/real/' + id + '/' + name + '.json'); if (!r.ok) throw new Error('map ' + id + '/' + name + ' ' + r.status); return r.json(); };
-class RealData {
+export class RealData {
   constructor(id) { this.id = id; this.sec = new Map(); }
   async open() {
     const L = await file(this.id, 'line'), F = L.far; this.datum = L.datum; this.n = L.n; this.line = { step: L.line.step, x: L.line.x.map((v) => v / 10), z: L.line.z.map((v) => v / 10), y: L.line.y.map((v) => v / 100) };
@@ -49,7 +50,9 @@ export class RealLand {
   constructor(data, route, path, layout, net) {
     Object.assign(this, { data, route, path, layout, net }); this.group = new THREE.Group(); this.bore = section(!!route.double); this.tiles = new Map(); this.p = {}; this.q = { s: 0, d: 0 }; this.rgb = [0, 0, 0]; for (const st of layout.stations) { const w = path.world(st.s); st.lx = w.x; st.lz = w.z; }
     this.sq = new Map(); this.secs = new Map(); this.cells = new Map(); this.lanes = []; this.pool = []; this.inbox = []; this.n10 = Math.floor((path.length - 1) / 10); this.last = null; this.lastK = -1; this.lcs = layout.crossings.map((c) => ({ ...c, ...(route.lc[c.s] || {}) })); for (const c of layout.crossings) Object.assign(c, route.lc[c.s] || {});
-    this.roads = new Roads(this); this.hilly = !!route.hilly; this.fields = []; this.spans = []; for (const b of route.bridges) { const p = this.spans.at(-1); if (p && p.more) { const a = p.s - p.len / 2, e = b.s + b.len / 2; p.s = (a + e) / 2; p.len = e - a; p.depth = Math.max(p.depth, b.depth); p.more = b.more; } else this.spans.push({ ...b }); } /* a long bridge comes in lengths: for the land it is one */ this.rough = this.hilly ? 1.5 : 0.3; this.clock = 0;
+    this.roads = new Roads(this); this.hilly = !!route.hilly; this.fields = []; this.spans = []; for (const b of route.bridges) { const p = this.spans.at(-1); if (p && p.more) { const a = p.s - p.len / 2, e = b.s + b.len / 2; p.s = (a + e) / 2; p.len = e - a; p.depth = Math.max(p.depth, b.depth); p.more = b.more; } else this.spans.push({ ...b }); } /* a long bridge comes in lengths: for the land it is one */ this.corridor = mapped(route);
+    this.mid = route.double ? 2.65 : 0;
+    this.rough = this.corridor ? 0.08 : this.hilly ? 1.5 : 0.3; this.clock = 0;
     // colours from space: the squares round the viewer in full (10 m a dot), everything else from the coarse picture
     const tex = new THREE.DataArrayTexture(new Uint8Array(384 * 384 * 4 * LAYERS), 384, 384, LAYERS); tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true; this.satTex = tex; this.layers = Array(LAYERS).fill(null);
     const F = data.far, ft = new THREE.DataTexture(new Uint8Array(F.sat.data.buffer), F.w, F.h); ft.minFilter = THREE.LinearMipmapLinearFilter; ft.magFilter = THREE.LinearFilter; ft.generateMipmaps = true; ft.needsUpdate = true; this.farTex = ft;
@@ -103,7 +106,7 @@ export class RealLand {
   // what the railway did to the hillside: benches, cuttings, banks, bridges, tunnels
   shape(nat, x, z, s, d) {
     const p = this.path.at(s, SP), form = p.y - 0.64, T = this.route.tunnels, bore = this.bore; let e = Math.max(0, Math.abs(d) - 4.6, 0), port = null, out = 1e9;
-    const nd = this.net ? this.net.graph.nearest(s, d, true) : 1e9; e = Math.min(e, Math.max(0, nd - 4.6)); if (d > 0 && d < 5.3) e = 0;
+    const nd = this.net ? this.net.graph.nearest(s, d, true) : 1e9; e = Math.min(e, Math.max(0, nd - 4.6)); if (this.route.double && d > 0 && d < 5.3) e = 0;
     for (const st of this.layout.stations) { const ds = Math.max(st.s0 - 45 - s, s - st.s1 - 45, 0); if (ds < 90) e = Math.min(e, Math.max(stationLand(st)[0] - d, d - stationLand(st)[1], 0) + ds * 0.8); }
     for (const t of T) { const o = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0; if (o < out) { out = o; port = t; } }
     const rough = 1 + 0.16 * noise2(x / 23, z / 23) + 0.1 * noise2(x / 9, z / 9), dc = d - bore.c, ad = Math.abs(dc), lat = ad < 70 ? 14 + 16 * Math.cos(ad / 70 * Math.PI / 2) : 14 * (1 - smooth(70, 170, ad));
@@ -114,14 +117,14 @@ export class RealLand {
     let h = nat; if (out < 130) { const i = T.indexOf(port), o = s < port.s0 ? T[i - 1] : T[i + 1], gap = o ? (s < port.s0 ? port.s0 - o.s1 : o.s0 - port.s1) : 1e9, reach = Math.min(120, gap * 0.8), hill = Math.max(nat, p.y + lat * rough * (1 - smooth(0, reach, out))), dip = (1 - smooth(reach * 0.35, reach, out)) * (1 - smooth(bore.R + 6, 58, ad)); h = lerp(hill, p.y + CREST * (1 - 0.75 * smooth(4, 90, out)) * (0.85 + 0.15 * rough), dip); const E = Math.max(bore.lo - d, d - bore.hi, 0); if (h > form) h = lerp(Math.min(h, form + E * cutSlope(out) * (1 + (rough - 1) * 1.6 * smooth(18, 40, out))), h, smooth(16, 60, E)); }
     const up = form + e * (0.85 + 0.25 * rough) + smooth(0, 60, e) * e * 0.4, dn = form - e * 0.66, far = smooth(18, 80, e); h = lerp(clamp(h, dn, up), h, far); if (e < 7 && h < form) h = lerp(form, h, smooth(0, 7, e));
     for (const b of this.spans) { const u = Math.abs(s - b.s) / (b.len / 2); if (u < (b.road ? 1.7 : 1.05)) { const k = (1 - smooth(b.road ? 1.05 : 0.62, b.road ? 1.7 : 1.03, u)) * (1 - smooth(50, 110, Math.abs(d))) * (1 - smooth(1, 12, nat - p.y)); if (k > 0) h = lerp(h, Math.min(nat, p.y - Math.min(b.depth, b.road ? 5.65 : 5.5)), k); } }
-    for (const c of this.lcs) if (Math.abs(s - c.s) < 11) h = Math.max(h, p.y - 0.3 - Math.max(0, Math.abs(d - 2.6) - 9) * 0.07 - Math.max(0, Math.abs(s - c.s) - 6) * 0.3);
+    for (const c of this.lcs) if (Math.abs(s - c.s) < 11) h = Math.max(h, p.y - 0.3 - Math.max(0, Math.abs(d - this.mid) - 9) * 0.07 - Math.max(0, Math.abs(s - c.s) - 6) * 0.3);
     return h;
   }
   woods(s, d) { const w = this.path.world(s, d, 0), c = this.cover(w.x + 11 * noise2(w.x / 17, w.z / 17), w.z + 11 * noise2(w.x / 17 + 9, w.z / 17)); if (c === BUILT && this.route.works) { const o = this.hue(w.x, w.z); return o && o[1] - o[0] > 0.004 ? 0.62 : 0.06; } return c === TREES ? 1 : c === SHRUB ? 0.5 : 0; } // trees between the houses where the picture shows green
   // may nothing grow at (s, d)? small: grass and flowers
   bare(s, d, small) {
-    if (!small && Math.abs(d - 2.6) < 22 && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and the outside camera its view
-    const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - 2.6) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
+    if (!small && Math.abs(d - this.mid) < 22 && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and the outside camera its view
+    const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
     const g = this.square(x, z); if (!g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] || this.wet(x, z) > 0.12 || this.roads.hit(x, z) < (small ? 1.1 : 3)) return true;
     const c = this.cover(x, z); if (c === BUILT) return hash2(x * 3 | 0, z * 3 | 0) < (small ? 0.5 : 0.6); if (c === CROP) return small ? this.crop(x, z) !== 0 : hash2(x * 3 | 0, z * 3 | 0) < 0.93; return c === BARE && hash2(x | 0, z | 0) < 0.8;
   }
@@ -182,12 +185,21 @@ export class RealLand {
   /* ---------- houses ---------- */
   // by squares of 500 m; every house keeps its number, so it looks the same from afar and close by
   *sortHouses(D, S) {
-    const B = D.b, [ox, oz] = D.o;
-    for (let i = 0; i < D.bn; i++) { if (i % 80 === 79) yield; let x = B[i * 5] / 2 + ox, z = B[i * 5 + 1] / 2 + oz; const u = B[i * 5 + 3] + 16384, l = B[i * 5 + 2] + 128, w = Math.max(3, (u & 1023) / 4), a = (u >> 10) / 31 * Math.PI, kf = B[i * 5 + 4], q = this.near(x, z); if (S.icons.some((e) => e.l ? this.isTaken(x, z) && this.onField(e, x, z) : (x - e.x) ** 2 + (z - e.z) ** 2 < ((e.r || 0) + l * 0.4) ** 2)) continue;
-      if (q) { const half = Math.max(w, l) * 0.5; if (Math.abs(q.d - 2.6) < 9 + half * 0.8 && !this.route.tunnels.some((t) => q.s > t.s0 + 12 && q.s < t.s1 - 12)) continue; if (this.layout.stations.some((st) => q.s > st.s0 - 70 && q.s < st.s1 + 70 && q.d > stationLand(st)[0] - 4 - half && q.d < stationLand(st)[1] - 2 + half)) continue; }
+    for (let i = 0; i < D.bn; i++) {
+      if (i % 80 === 79) yield;
+      const h = footprint(D, i), { l, a } = h, w = Math.max(3, h.w);
+      let { x, z } = h;
+      // near() reuses a scratch record. Road clearance checks below call it
+      // again, so keep the centre's chainage independent of the last corner.
+      const centre = this.near(x, z), q = centre && { s: centre.s, d: centre.d };
+      if (S.icons.some((e) => e.l ? this.isTaken(x, z) && this.onField(e, x, z) : (x - e.x) ** 2 + (z - e.z) ** 2 < ((e.r || 0) + l * 0.4) ** 2)) continue;
+      if (q) {
+        const half = this.corridor ? crossTrackRadius(l, w, a - this.path.at(q.s, SP).h) : Math.max(w, l) * 0.5;
+        const margin = this.corridor ? 6 + this.mid + half : 9 + half * 0.8;
+        if (Math.abs(q.d - this.mid) < margin && !this.route.tunnels.some((t) => q.s > t.s0 + 12 && q.s < t.s1 - 12)) continue; if (this.layout.stations.some((st) => q.s > st.s0 - 70 && q.s < st.s1 + 70 && q.d > stationLand(st)[0] - 4 - half && q.d < stationLand(st)[1] - 2 + half)) continue; }
       { const c = Math.cos(a), s = Math.sin(a), worst = () => { let m = 1e9; for (const [u, v] of [[0, 0], [0.45, 0.45], [0.45, -0.45], [-0.45, 0.45], [-0.45, -0.45], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) { const px = x + u * l * c - v * w * s, pz = z + u * l * s + v * w * c; m = Math.min(m, this.roads.hit(px, pz)); if (q && Math.abs(q.d) < 90 && this.roads.rail(px, pz) < 4.2) m = -9; } return m; }; let e = worst(); // a house that reaches into a road moves back a little, or is left out
         if (e < 0.2 && e > -3.2) { const gx = this.roads.hit(x + 1, z) - this.roads.hit(x - 1, z), gz = this.roads.hit(x, z + 1) - this.roads.hit(x, z - 1), g = Math.hypot(gx, gz) || 1, t = 0.35 - e; x += gx / g * t; z += gz / g * t; e = worst(); } if (e < 0) { S.off = (S.off || 0) + 1; continue; } }
-      this.cellAt(S, x, z).list.push({ i: D.k * 20011 + i, x, z, l, w, a, k: kf & 31, f: kf >> 5, off: q ? Math.abs(q.d) : 700, s: q ? q.s : 0 }); const c = Math.cos(a), s = Math.sin(a);
+      this.cellAt(S, x, z).list.push({ i: D.k * 20011 + i, x, z, l, w, a, k: h.k, f: h.f, off: q ? Math.abs(q.d) : 700, s: q ? q.s : 0 }); const c = Math.cos(a), s = Math.sin(a);
       for (let e = -l / 2; e <= l / 2 + 0.1; e += Math.max(5, l / 6)) for (const v of [-w / 2 - 1, 0, w / 2 + 1]) this.mark(x + e * c - v * s, z + e * s + v * c); }
   }
   mark(x, z) { const g = this.square(x, z); if (g) g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] = 1; }
@@ -204,6 +216,11 @@ export class RealLand {
     else if (h.k === 14 || area < 34) kind = 'low';
     if (!kind) { for (let e = 0; e < 5 && !kind; e++) { const T = rollHouse(S, town ? k : 'edge', r, { k: town ? big : 0.42, d: Math.max(100, h.off) }), P = KINDS[T.kind]; if (T.kind !== 'open' && T.kind !== 'slum' && P && h.l > P[0] * 0.75 && h.l < P[1] * 1.6 && h.w > 3.6 && h.w > h.l * 0.24) { kind = T.kind; H = T; if (!town) H.fl = Math.min(H.fl, 2); } } if (!kind) kind = area > 260 ? 'apt' : area > 90 ? (S.fl && r() < 0.6 ? 'villa' : 'bungalow') : area > 52 ? 'row' : 'low'; }
     if (!town && ['apt', 'office', 'tower', 'builder', 'colonial'].includes(kind)) { kind = area > 280 ? 'civic' : area > 100 ? 'villa' : 'bungalow'; H = null; fl = Math.min(fl || 1 + Math.floor(r() * 2), 2); }
+    // A recorded storey count wins over the generic town/village roll.
+    // The civic block kit follows the footprint and supports any floor count.
+    if (this.corridor && h.f > 1 && kind !== 'shrine' && kind !== 'shed') {
+      kind = 'civic'; H = null; fl = h.f;
+    }
     if (!H && !['low', 'shed', 'shrine', 'civic'].includes(kind)) H = rollHouse({ ...S, main: { [kind]: 1 }, core: { [kind]: 1 }, mid: { [kind]: 1 }, edge: { [kind]: 1 } }, 'mid', r, { k: 1, d: 100 }); if (H && h.k !== 9 && !town) H.shop = false;
     fl ||= kind === 'apt' ? clamp(H.fl, 3, town ? 9 : 4) : H ? H.fl : 1; if (kind === 'bungalow') fl = 1; if (kind === 'villa') fl = Math.min(fl, 3); const V = villageLook(S.village), tiled = reg === 'konkan' || reg === 'ghats' || reg === 'himalaya', pitched = kind === 'shed' || (kind === 'low' && tiled) || (H && H.roof), P = kind === 'low' ? V.pal || S.pal : S.pal;
     return { r, S, reg, V, town, kind, fl, H, pitched, col: new THREE.Color(kind === 'civic' ? ['#e9d9a8', '#f0dcc0', '#dfe6e8', '#ecd9c9', '#e6e0cc'][Math.floor(r() * 5)] : kind === 'shed' ? ['#c9cdc8', '#b9c4c8', '#d3cbb8', '#a9b7b0', '#c4ab90'][Math.floor(r() * 5)] : H ? H.col : P[Math.floor(r() * P.length)]).multiplyScalar(0.82 + r() * 0.18), roof: new THREE.Color(kind === 'shed' ? ['#8fa0a8', '#7f97a6', '#a9aca8', '#9c8f80', '#6f8a9a'][Math.floor(r() * 5)] : (H && H.roof === 'tin') || reg === 'himalaya' || (kind === 'low' && r() < 0.4) ? ['#8d999d', '#7c8f9a', '#9a7a64', '#5f86a0', '#5f7f6a'][Math.floor(r() * 5)] : ['#a4593f', '#94503a', '#b0694c'][Math.floor(r() * 3)]) };
@@ -217,9 +234,21 @@ export class RealLand {
       else { quad(P(-a, b, top), P(a, b, top), P(a, -b, top), P(-a, -b, top), GREY, 1); if (h.l * h.w > 60) for (const [u, y] of [[-0.3, 1.5]]) { const x = u * a; quad(P(x - 0.8, 0.8, top), P(x + 0.8, 0.8, top), P(x + 0.8, 0.8, top + y), P(x - 0.8, 0.8, top + y), DARK, 1); quad(P(x - 0.8, 0.8, top + y), P(x + 0.8, 0.8, top + y), P(x + 0.8, -0.8, top + y), P(x - 0.8, -0.8, top + y), DARK, 1); } } }
     const g = quantized(pos, nor, col, idx); g.setAttribute('aWin', new THREE.BufferAttribute(Int16Array.from(win, (v) => Math.round(v * 256)), 2)); const m = new THREE.Mesh(g, FARM.house ||= farMat()); m.castShadow = m.receiveShadow = true; return m;
   }
+  entrance(h) {
+    // Keep the measured axis. Face the nearer mapped street where the
+    // road grid has an unambiguous answer on either side of the building.
+    if (this.corridor) {
+      const d = h.w / 2 + 1, dx = -Math.sin(h.a) * d, dz = Math.cos(h.a) * d;
+      const front = this.roads.hit(h.x + dx, h.z + dz, false);
+      const back = this.roads.hit(h.x - dx, h.z - dz, false);
+      if (Math.min(front, back) < 35 && Math.abs(front - back) > 1)
+        return -h.a + (back < front ? Math.PI : 0);
+    }
+    return -h.a + (hash2(h.i, 7) < 0.5 ? Math.PI : 0);
+  }
   *nearHouses(cell, lite) { // the same houses as they are seen from the train, by the building kit of the cities
     const B = new Builder({ tile: 260 }), g = new THREE.Group();
-    for (let e = 0; e < cell.list.length; e++) { if (e % 3 === 2) yield; const h = cell.list[e], K = h.K ||= this.look(h), [lo, hi] = h.lv ||= this.levels(h), { S, H, kind, V } = K, r = rng(h.i * 77 + 5), face = -h.a + (hash2(h.i, 7) < 0.5 ? Math.PI : 0), l = h.l, w = h.w;
+    for (let e = 0; e < cell.list.length; e++) { if (e % 3 === 2) yield; const h = cell.list[e], K = h.K ||= this.look(h), [lo, hi] = h.lv ||= this.levels(h), { S, H, kind, V } = K, r = rng(h.i * 77 + 5), face = this.entrance(h), l = h.l, w = h.w;
       B.lod = (h.off < 95 ? 0 : h.off < 190 ? 1 : 2) + (lite ? 1 : 0); B.at(h.x, h.z, hi + 0.06, face); if (hi - lo > 0.3) B.box(0, Math.max(lo - hi - 0.8, -9), 0, l + 0.1, Math.min(hi - lo + 0.78, 8.98), w + 0.1, '#716e68');
       if (kind === 'low') { const vk = !K.town && l > 5 && l < 15 && V.h ? Object.keys(V.h)[Math.floor(r() * Object.keys(V.h).length)] : null; if (vk && B.lod < 2) { B.at(h.x, h.z, hi + 0.06, face, clamp(l / ({ punjab: 13, kerala: 13, raj: 10, jhopa: 5, small: 6 }[vk] || 9), 0.6, 1.3)); villageHouse(B, vk, r, V.pal[Math.floor(r() * V.pal.length)]); } else { B.box(0, 0, 0, l, 2.7, w, K.col); B.box(l * 0.15, 0, w / 2 + 0.02, 1, 2, 0.06, '#4b3a2c'); B.box(-l * 0.22, 1, w / 2 + 0.02, 0.9, 0.9, 0.06, '#33383a'); if (K.pitched) B.roof('gable', -l / 2, l / 2, -w / 2, w / 2, 2.7, Math.min(2.2, w * 0.3), LAY.tile, K.roof, { over: 0.5, wall: LAY.plain, wallCol: K.col }); else B.terrace(-l / 2, l / 2, -w / 2, w / 2, 2.7, 'low', K.col); } }
       else if (kind === 'shed') PART.hall(B, 0, 0, l, w, clamp(4 + Math.sqrt(l * w) * 0.13, 4.6, 13), r, { roof: '#' + K.roof.getHexString(), wall: '#' + K.col.getHexString(), kind: l * w > 1500 ? undefined : 'gable' });
@@ -231,9 +260,9 @@ export class RealLand {
   // factories, water towers, masts, tanks, and shrines that have no building on the map: seen from far off, so made once and kept
   *worksOf(cell) {
     const B = new Builder({ tile: 600 }), g = new THREE.Group(), puffs = []; B.lod = 1;
-    for (const [x, z, l, w, a, inside] of cell.fac) { yield; const y = this.surface(x, z), c = Math.cos(a), s = Math.sin(a), reg = this.route.works || this.styleAt({ x, z }).reg, full = inside > 14; B.at(x, z, y, -a); const free = (u, v, R) => { for (const [e, f] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + (u + e * R) * c - (v + f * R) * s, Z = z + (u + e * R) * s + (v + f * R) * c, q = this.near(X, Z); if (this.isTaken(X, Z) || (q && Math.abs(q.d - 2.6) < 34) || Math.abs(this.surface(X, Z) - y) > 2.6) return false; } return true; };
+    for (const [x, z, l, w, a, inside] of cell.fac) { yield; const y = this.surface(x, z), c = Math.cos(a), s = Math.sin(a), reg = this.route.works || this.styleAt({ x, z }).reg, full = inside > 14; B.at(x, z, y, -a); const free = (u, v, R) => { for (const [e, f] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + (u + e * R) * c - (v + f * R) * s, Z = z + (u + e * R) * s + (v + f * R) * c, q = this.near(X, Z); if (this.isTaken(X, Z) || (q && Math.abs(q.d - this.mid) < 34) || Math.abs(this.surface(X, Z) - y) > 2.6) return false; } return true; };
       for (const p of factory(B, reg, full ? l * 1.1 : l * 0.9, full ? w * 1.1 : w * 0.9, Math.round(x * 7 + z), free)) { const [X, Z] = B.world(p[0], p[2]); puffs.push({ pos: new THREE.Vector3(X, y + p[1], Z), rate: 5, spread: 1, rise: 2.4, s0: 2, s1: 15, life: 12, alpha: 0.4, shade: p[3] }); } for (let u = -0.5; u <= 0.5; u += 0.12) for (let v = -0.5; v <= 0.5; v += 0.16) this.mark(x + u * l * c - v * w * s, z + u * l * s + v * w * c); }
-    for (const [t, x, z, nm] of cell.pts) { const q = this.near(x, z); if (q && Math.abs(q.d - 2.6) < 16) continue; const y = this.surface(x, z), r = rng(Math.round(x * 3 + z * 7)); B.at(x, z, y, r() * 6.28); const E = this.styleAt({ x, z });
+    for (const [t, x, z, nm] of cell.pts) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < 16) continue; const y = this.surface(x, z), r = rng(Math.round(x * 3 + z * 7)); B.at(x, z, y, r() * 6.28); const E = this.styleAt({ x, z });
       if (t === 20) { const H = 26; for (const a of [-1, 1]) for (const b of [-1, 1]) for (let i = 0; i < 4; i++) { const u = 2.6 * (1 - i / 4.6), v = 2.6 * (1 - (i + 1) / 4.6); B.box(a * (u + v) / 2, i * H / 4, b * (u + v) / 2, 0.2, H / 4, 0.2, '#a9b0b2'); } for (const [h, w] of [[H * 0.72, 9], [H * 0.86, 7.4], [H, 5.4]]) B.box(0, h, 0, w, 0.3, 0.4, '#a9b0b2'); }
       else if (t === 21) CIVIC.tower(B, r, E.S); else if (t === 22) CIVIC.mast(B, r); else if (t === 23) PART.tanks(B, 0, 0, 1, r); else if (t === 24) PART.silos(B, 0, 0, 2, 3, 13, r); else if (t === 25) { const c = PART.chimney(B, 0, 0, 34 + r() * 14, r, r() < 0.5 ? 'brick' : 'band'); puffs.push({ pos: new THREE.Vector3(x, y + c[1], z), rate: 4, spread: 1, rise: 2.2, s0: 2, s1: 12, life: 11, alpha: 0.35, shade: 0.4 }); }
       else if (t >= 3 && t <= 6 && !this.isTaken(x, z)) { B.at(x, z, y, r() * 6.28, 0.55); const n = shrineOf(E.S, r); SHRINES[t === 4 ? 'mosque' : t === 5 ? 'gurdwara' : t === 6 ? 'church' : ['mosque', 'church', 'churchk', 'gurdwara'].includes(n) ? 'nagara' : n](B, r); this.mark(x, z); }
@@ -254,7 +283,7 @@ export class RealLand {
   // sight to it anywhere on the way.
   hidden(cam, x, z, top) { const dx = x - cam.x, dz = z - cam.z, dy = top - cam.y, L = Math.hypot(dx, dz); if (L < 260) return false; const n = Math.min(14, 4 + L / 140 | 0); for (let i = 1; i < n; i++) { const t = i / n; if (t * L < 60 || (1 - t) * L < 90) continue; if (this.raw(cam.x + dx * t, cam.z + dz * t) > cam.y + dy * t + 4) return true; } return false; }
   cull(cam, groups) {
-    const T = this.route.tunnels, q = this.near(cam.x, cam.z), under = q && T.some((t) => q.s > t.s0 + 45 && q.s < t.s1 - 45) && Math.abs(q.d - 2.6) < 9 && cam.y < this.path.at(q.s, SP).y + 9; this.under = !!under; this.group.visible = !under; let hid = 0;
+    const T = this.route.tunnels, q = this.near(cam.x, cam.z), under = q && T.some((t) => q.s > t.s0 + 45 && q.s < t.s1 - 45) && Math.abs(q.d - this.mid) < 9 && cam.y < this.path.at(q.s, SP).y + 9; this.under = !!under; this.group.visible = !under; let hid = 0;
     if (!under && this.hilly) for (const c of this.cells.values()) { if (c.dist > 2800) continue; if (!c.top) c.top = this.raw(c.x + 250, c.z + 250) + 18; let h = c.dist > 200; for (const [a, b] of [[250, 250], [0, 0], [500, 500], [0, 500], [500, 0]]) { if (!h) break; h = this.hidden(cam, c.x + a, c.z + b, Math.max(c.top, this.raw(c.x + a, c.z + b) + 16)); } if (h) hid++; if (c.occ !== h) { c.occ = h; this.showCell(c); } }
     for (const [g, x, z, top] of groups) { const h = under || (this.hilly && this.hidden(cam, x, z, top)); if (h) hid++; g.visible = !h; } this.hid = hid;
   }
@@ -314,19 +343,39 @@ export class RealGround extends Ground {
 // towns; the light baked into the land; and the shade of the hills at the hour of the day
 export function realGround(mat, land) {
   mat.vertexColors = false; const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey.bind(mat); mat.onBeforeCompile = (sh, r) => {
+    if (land.corridor) sh.defines = { ...sh.defines, BIHAR_FIELDS: 1 };
     prev.call(mat, sh, r); Object.assign(sh.uniforms, land.uni); sh.vertexShader = 'attribute vec4 aLand, aHor, aSky, aCol; varying vec4 vLand, vHor; varying vec4 vSkyC;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLand = aLand; vHor = aHor; vSkyC = vec4(aCol.rgb, aSky.x);');
     sh.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uSat; uniform int uSatIdx[81]; uniform vec2 uSatO; uniform sampler2D uSatFar; uniform vec4 uFarR; uniform vec3 uSunW; varying vec4 vLand, vHor; varying vec4 vSkyC;
 float fHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = dFdx(at / 3840.0), gy = dFdy(at / 3840.0), c = floor(g); ivec2 i = ivec2(c - uSatO); int l = -1; if (i.x >= 0 && i.y >= 0 && i.x < 9 && i.y < 9) l = uSatIdx[i.y * 9 + i.x]; vec2 t = (g - c) * 384.0 - 0.5, k = floor(t), f = t - k, z = vec2(clamp(length(gx) * 384.0 * 1.5, 0.06, 0.5), clamp(length(gy) * 384.0 * 1.5, 0.06, 0.5)); float e = max(z.x, z.y); f = smoothstep(0.5 - e, 0.5 + e, f); t = (k + f + 0.5) / 384.0; // near by, fields end in an edge and not in a blur
-  vec3 s = l >= 0 ? textureGrad(uSat, vec3(clamp(t, 0.0015, 0.9985), float(l)), gx, gy).rgb : texture2D(uSatFar, (w - uFarR.xy) * uFarR.zw).rgb; return s * s * 0.4; }
+vec2 satDx, satDy;
+vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = satDx, gy = satDy, c = floor(g); ivec2 i = ivec2(c - uSatO); int l = -1; if (i.x >= 0 && i.y >= 0 && i.x < 9 && i.y < 9) l = uSatIdx[i.y * 9 + i.x]; vec2 t = (g - c) * 384.0 - 0.5, k = floor(t), f = t - k, z = vec2(clamp(length(gx) * 384.0 * 1.5, 0.06, 0.5), clamp(length(gy) * 384.0 * 1.5, 0.06, 0.5)); float e = max(z.x, z.y); f = smoothstep(0.5 - e, 0.5 + e, f); t = (k + f + 0.5) / 384.0; // near by, fields end in an edge and not in a blur
+  vec3 s = l >= 0 ? textureGrad(uSat, vec3(clamp(t, 0.0015, 0.9985), float(l)), gx, gy).rgb : textureGrad(uSatFar, (w - uFarR.xy) * uFarR.zw, gx * 3840.0 * uFarR.zw, gy * 3840.0 * uFarR.zw).rgb; return s * s * 0.4; }
 ` + sh.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  roughnessFactor = max(roughnessFactor, 0.94 * smoothstep(25.0, 110.0, length(vViewPosition) + (1.0 - smoothstep(0.93, 0.985, normalize(cross(dFdx(vWPos), dFdy(vWPos))).y * sign(cross(dFdx(vWPos), dFdy(vWPos)).y))) * 110.0)); // puddles near by and on level ground only').replace('#include <color_fragment>', `#include <color_fragment>
   diffuseColor.rgb *= vSkyC.rgb;
-  { float far = length(vViewPosition); vec2 w = vWPos.xz; vec3 jit = vec3(n1.r - 0.5, n1.g - 0.5, n2.b - 0.5), sat = fromSpace(w, (n2.rg - 0.5) * 13.0 + (n1.ba - 0.5) * 2.6);
+  { float far = length(vViewPosition); vec2 w = vWPos.xz; vec3 jit = vec3(n1.r - 0.5, n1.g - 0.5, n2.b - 0.5), sat;
+    satDx = dFdx(w / 3840.0); satDy = dFdy(w / 3840.0);
+    #ifdef BIHAR_FIELDS
+      sat = fromSpace(w, (n1.ba - 0.5) * 1.5);
+    #else
+      sat = fromSpace(w, (n2.rg - 0.5) * 13.0 + (n1.ba - 0.5) * 2.6);
+    #endif
     float lum = dot(sat, vec3(0.3, 0.59, 0.11)), clear = smoothstep(9.0, 22.0, ad);
     // the photo from space gives the colour, the ground close by its grain
     float lean = 1.0 - abs(normalize(cross(dFdx(vWPos), dFdy(vWPos))).y), bareK = max(gBare, 0.85 * smoothstep(0.03, 0.14, lean)); // a cut or a steep bank shows the earth below
     vec3 tone = mix(sat, gHue * max(lum, gLight), bareK * 0.8 * (1.0 - smoothstep(60.0, 700.0, far))) * (0.8 + 0.4 * n1.b) * mix(1.0, 0.8 + 0.4 * n2.g, 0.5) * mix(vec3(1.0), gPhoto, 0.92); float crop = smoothstep(0.35, 0.6, vLand.y);
+    #ifdef BIHAR_FIELDS
+    // Contrast between neighbouring 10 m Sentinel samples locates likely
+    // field edges. Fade in the distance and avoid artificial parcel grids.
+    if (crop > 0.01 && far < 450.0) {
+      vec3 east = fromSpace(w, vec2(5.0, 0.0)) - fromSpace(w, vec2(-5.0, 0.0));
+      vec3 south = fromSpace(w, vec2(0.0, 5.0)) - fromSpace(w, vec2(0.0, -5.0));
+      vec2 grad = vec2(dot(east, vec3(0.3,0.59,0.11)), dot(south, vec3(0.3,0.59,0.11)));
+      float edge = smoothstep(0.014, 0.055, length(grad));
+      tone *= 1.0 - 0.22 * edge * crop * (1.0 - smoothstep(90.0, 450.0, far));
+    }
+    #else
     if (crop > 0.01) { float a = fHash(floor(w / 430.0)) * 3.0, fw = clamp(far * 0.0012, 0.02, 0.5); vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * w, b = abs(fract(q / vec2(47.0, 31.0)) - 0.5); tone *= mix(1.0, 0.84 + 0.16 * smoothstep(-0.3, 0.8, sin(q.x * 5.2 + n1.g * 2.0)), crop * clamp(1.0 - far * 0.018, 0.0, 1.0)); tone = mix(tone, vec3(0.12, 0.125, 0.05), crop * 0.55 * smoothstep(0.5 - fw * 0.1, 0.5 - fw * 0.03, max(b.x, b.y)) * (1.0 - smoothstep(150.0, 420.0, far))); }
+    #endif
     float wet = uWet; tone = mix(tone, vec3(0.062, 0.112, 0.022) * (0.65 + 0.7 * n1.b) * (0.75 + 0.5 * n2.g), wet * (1.0 - vLand.w * 0.7) * (1.0 - smoothstep(0.3, 0.8, vLand.z)) * 0.72);
     diffuseColor.rgb = mix(diffuseColor.rgb, tone, max(clear, smoothstep(3.0, 6.0, ad)) * mix(0.9, 0.96, smoothstep(20.0, 160.0, far)));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.105, 0.08) * (0.6 + 0.8 * n1.g), vLand.w * 0.55 * (1.0 - 0.5 * smoothstep(300.0, 1500.0, far)));
@@ -334,5 +383,5 @@ vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = 
       float cr = texture2D(uNoise, w * 0.021).r * 0.5 + texture2D(uNoise, w * 0.0083 + 0.3).g * 0.5, k = smoothstep(0.3, 0.7, cr); vec3 can = mix(vec3(0.017, 0.03, 0.009), vec3(0.075, 0.1, 0.028), k) * (0.8 + 0.5 * n3.g); can = mix(can, sat * mix(0.55, 1.15, k), 0.5 * smoothstep(400.0, 1600.0, far)); diffuseColor.rgb = mix(diffuseColor.rgb, can, wood * mix(gFall * 0.47, 0.9, smoothstep(50.0, 240.0, far)) * clear); } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   { reflectedLight.indirectDiffuse *= vSkyC.a * (1.0 - 0.3 * vLand.x * (1.0 - smoothstep(60.0, 260.0, length(vViewPosition)))); float el = asin(clamp(uSunW.y, -1.0, 1.0)); if (el > 0.0) { vec2 a = normalize(uSunW.xz + 1e-5); vec4 q = vec4(max(a.x, 0.0), max(a.y, 0.0), max(-a.x, 0.0), max(-a.y, 0.0)); q *= q; float sun = smoothstep(-0.02, 0.03, el - dot(q, vHor) * 1.5708); reflectedLight.directDiffuse *= sun; reflectedLight.directSpecular *= sun; } }`);
-  }; mat.customProgramCacheKey = () => key() + '-real11'; return mat;
+  }; mat.customProgramCacheKey = () => key() + (land.corridor ? '-bihar12' : '-real11'); return mat;
 }

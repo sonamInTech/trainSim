@@ -1,0 +1,47 @@
+// Run offline with node scripts/test-bihar.mjs. Test against the shipped
+// route files, so a new map export cannot silently shift the comparison pins.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { REAL } from '../www/js/data/real/lines.js';
+import { locationAt, satelliteURL, mapped, footprint, crossTrackRadius } from '../www/js/world/corridor.js';
+
+const read = (id, name) => JSON.parse(readFileSync(new URL(
+  '../www/assets/real/' + id + '/' + name + '.json', import.meta.url), 'utf8'));
+assert.equal(mapped(REAL.r_ghats), false);
+assert.equal(mapped(null), false);
+assert.equal(crossTrackRadius(40, 8, 0), 4);
+assert.equal(crossTrackRadius(40, 8, Math.PI / 2), 20);
+assert.ok(crossTrackRadius(40, 8, Math.PI / 4) > 16);
+let stations = 0, buildings = 0, sections = 0;
+for (const route of [REAL.r_mithila, REAL.r_tirhut]) {
+  assert.ok(mapped(route));
+  const { line, n } = read(route.real, 'line');
+  for (const st of route.stations) {
+    const i = Math.round(st.s / line.step);
+    const [lat,lon] = locationAt(route.real, line.x[i] / 10, line.z[i] / 10);
+    // A mapped station point may be on the platform/building rather than
+    // the centreline, and samples are spaced twenty metres apart.
+    const offset = Math.hypot((lat-st.lat)*110650,(lon-st.lon)*111320*Math.cos(lat*Math.PI/180));
+    assert.ok(offset < 65, st.name + ' offset ' + offset);
+    const url = new URL(satelliteURL(lat, lon));
+    assert.equal(url.hostname, 'www.google.com');
+    assert.equal(url.searchParams.get('basemap'), 'satellite');
+    assert.equal(url.searchParams.get('center'), lat.toFixed(6)+','+lon.toFixed(6));
+    stations++;
+  }
+  for (let k = 0; k < n; k++) {
+    const d = read(route.real, 's'+k);
+    const bytes = gunzipSync(Buffer.from(d.b,'base64'));
+    assert.equal(bytes.byteLength, 10*d.bn);
+    d.b = new Int16Array(bytes.buffer,bytes.byteOffset,d.bn*5);
+    for (let j = 0; j < d.bn; j++) {
+      const h = footprint(d,j);
+      assert.ok(h.l >= 3 && h.w >= 2 && h.a >= 0 && h.a <= Math.PI);
+      assert.ok(Number.isFinite(h.x + h.z));
+      buildings++;
+    }
+    sections++;
+  }
+}
+console.log('Checked', stations, 'station positions,', sections, 'map sections and', buildings, 'footprint records.');
