@@ -33,7 +33,7 @@ function signMat(text) { // green board with white lettering, one texture per wo
 // plats: [{ z, label, wide }] stair positions; ends: { left, right } street stairs at these z (null = none)
 export function footbridge(f, S, { plats, ends = {}, ident = null, plat = 0.8, street = -0.6, escalators = 0 }) {
   const b = new Batch(), main = new Soup(), fine = new Soup(), style = ident ? ident.fobStyle : 'standard_truss', W = widthOf(ident), hw = W / 2, own = ident && ident.id !== 'generic';
-  const steel = own ? C(ident.fobColor).lerp(C('#8b949a'), 0.25) : C('#5f7480'), pale = C('#b4b4ae'), deckC = C('#8f8c85'), roofC = own ? C(ident.shelterColor) : C('#4d7f69'), yellow = C('#d8a520');
+  const steel = own ? C(ident.fobColor).lerp(C('#8b949a'), 0.25) : C('#5f7480'), pale = C('#b4b4ae'), deckC = C('#8f8c85'), roofC = own ? C(ident.bridgeRoof || ident.shelterColor) : C('#4d7f69'), yellow = C('#d8a520');
   const P = (size, x, y, z, c, rx = 0, ry = 0, rz = 0) => main.add(size, x, y, z, c, _q.setFromEuler(_e.set(rx, ry, rz)));
   const Q = (size, x, y, z, c, rx = 0, ry = 0, rz = 0) => fine.add(size, x, y, z, c, _q.setFromEuler(_e.set(rx, ry, rz))); // small parts throw no shadow of their own
   const rod = (a, c, r, col = steel) => { _d.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); const l = _d.length(); main.add([r * 1.7, l, r * 1.7], (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2, col, _q.setFromUnitVectors(_y, _d.divideScalar(l))); };

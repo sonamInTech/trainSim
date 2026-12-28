@@ -45,3 +45,29 @@ for (const route of [REAL.r_mithila, REAL.r_tirhut]) {
   }
 }
 console.log('Checked', stations, 'station positions,', sections, 'map sections and', buildings, 'footprint records.');
+
+// A shoreline must survive streaming a neighbouring map section out of
+// memory, and a dry island inside a pond must stay dry.
+const { PondBed } = await import('../www/js/world/pondBed.js');
+const mask = new PondBed();
+const square = (lo,hi) => [lo,lo,10,hi,lo,10,hi,hi,10,lo,hi,10];
+const section = { D: { o: [-12,-12], water: [['l',null,[square(0,24),square(6,18)]]] } };
+const other = { D: { o: [20,20], water: [['l',null,[square(0,24)]]] } };
+for (const s of [section, other]) for (const _ of mask.attach(s)) {}
+assert.ok(mask.at(-10,-10) < 1);
+assert.equal(mask.at(0,0),Infinity);
+assert.equal(mask.at(14,14),Infinity);
+mask.detach(section);
+assert.equal(mask.at(-10,-10),Infinity);
+assert.ok(mask.at(21,21) < 1);
+mask.detach(other);
+assert.equal(mask.cells.size,0);
+
+const water = { D: read('r_mithila','s0') };
+for (const _ of mask.attach(water)) {}
+const { line } = read('r_mithila','line');
+const i = REAL.r_mithila.stations[0].s / line.step;
+const x = line.x[i]/10, z = line.z[i]/10;
+assert.ok(Number.isFinite(mask.at(x+45,z)), 'Madhubani pond missing');
+assert.equal(mask.at(x,z),Infinity);
+console.log('Verified the Madhubani pond, dry islands and section unloading.');

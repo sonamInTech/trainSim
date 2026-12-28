@@ -1,4 +1,5 @@
 import { synthesizeCorridorRoute } from '../game/RoutePlanner.js';
+import { stationProfile } from './biharStations.js';
 import { REAL } from '../data/real/lines.js';
 export { REAL };
 import { planCities } from './cityPlan.js';
@@ -224,7 +225,7 @@ export function buildLayout(route, path) {
     const outerEnd = plats[plats.length - 1].b;
     const gD = yard ? (n % 2 === 0 ? outerEnd + 4.2 : LINE_DS[n - 1] + 5.3) : null;
     const rightMax = Math.max(outerEnd, gD !== null ? gD + 2.8 : 0);
-    return { ...st, index: i, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
+    return { ...st, bihar: stationProfile(route, st), index: i, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
   });
   planCities(route, stations, path.length); // extent of every city; crossings inside them turn into flyovers
   const signals = [];

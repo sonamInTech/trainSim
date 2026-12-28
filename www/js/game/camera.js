@@ -3,7 +3,7 @@
 import { THREE, V3, clamp, lerp } from '../lib/util.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-export const CAM_MODES = [['follow', 'Follow'], ['iso', 'Isometric'], ['cab', 'Cab'], ['side', 'Side'], ['free', 'Free'], ['arrival', 'Station']];
+export const CAM_MODES = [['follow', 'Follow'], ['iso', 'Isometric'], ['cab', 'Cab'], ['side', 'Side'], ['free', 'Free'], ['arrival', 'Station'], ['aerial', 'Aerial']];
 export class CameraRig {
   constructor(camera, dom) {
     this.cam = camera; this.dom = dom; this.mode = 'follow';
@@ -58,6 +58,20 @@ export class CameraRig {
       const tgt = trackPoint(sHead - 6, 0, 2.6, new V3());
       const a = hdg + Math.PI + S.yaw, cd = Math.cos(S.pitch) * S.dist;
       pos.set(tgt.x + Math.cos(a) * cd, tgt.y + Math.sin(S.pitch) * S.dist + 1.5, tgt.z + Math.sin(a) * cd); look.copy(tgt);
+    } else if (mode === 'aerial') {
+      // Hold the platform centre during a stop. Blend back to following
+      // the train on the open line, even when passing through at speed.
+      look.copy(mid);
+      for (const st of ctx.platforms || []) {
+        const gap = Math.max(0, st.s0 - sHead, sHead - st.s1);
+        if (gap >= 300) continue;
+        const t = 1 - gap / 300;
+        look.lerp(path.world(st.s, (st.rightMax || 0) / 2, 2, new V3()), t*t*(3-2*t));
+        break;
+      }
+      const angle = hdg + S.yaw - 1.03, pitch = Math.min(1.54, S.pitch + .46);
+      const range = clamp(S.dist * 8, 64, 600), ground = Math.cos(pitch) * range;
+      pos.set(look.x + Math.cos(angle)*ground, look.y + Math.sin(pitch)*range, look.z + Math.sin(angle)*ground);
     } else if (mode === 'iso') {
       look.copy(mid); pos.copy(mid).add(new V3(38, 46, 38).multiplyScalar(S.dist / 34));
     } else if (mode === 'cab') {

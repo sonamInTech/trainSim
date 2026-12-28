@@ -648,4 +648,37 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   }
   console.log(`19. Verified ${Object.keys(REAL).length} real lines: stations, bridges and an hour of busy traffic without a conflict (${trains} trains besides the player's).`);
 }
+// Build every Bihar station with the same platform layout as the drive.
+{
+  const { REAL } = await import('../www/js/data/real/lines.js');
+  const { stationBridges } = await import('../www/js/world/station.js');
+  const { shelterRuns } = await import('../www/js/world/biharStations.js');
+  const { bridgeGap } = await import('../www/js/world/footbridge.js');
+  const { getStationIdentity } = await import('../www/js/world/StationIdentityManager.js');
+  const { readFileSync } = await import('node:fs');
+  const assert = (await import('node:assert/strict')).default;
+  let count = 0;
+  for (const r of [REAL.r_mithila, REAL.r_tirhut]) {
+    const { line: raw } = JSON.parse(readFileSync(path.join(wwwDir,'assets/real',r.real,'line.json')));
+    const route = { ...r, line: { step: raw.step, x:raw.x.map(v=>v/10), z:raw.z.map(v=>v/10), y:raw.y.map(v=>v/100) } };
+    const line = new Path(route);
+    for (const st of buildLayout(route,line).stations) {
+      const scene = buildStation(line,st,route.region,st.index+1);
+      assert.ok(scene.group.children.length > 0);
+      count++;
+      if (!st.bihar) continue;
+      const bridges = stationBridges(st,route.region), gap = bridgeGap(getStationIdentity(st),0.8);
+      assert.equal(new Set(bridges).size, st.bihar.bridges.length, st.id);
+      for (const platform of st.plats) {
+        const runs = shelterRuns(st,platform,bridges,gap);
+        assert.ok(runs.length, st.id);
+        for (const [a,b] of runs) {
+          assert.ok(a >= st.s0 && b <= st.s1 && b > a, st.id);
+          assert.ok(bridges.every(s => a >= s+gap || b <= s-gap),st.id);
+        }
+      }
+    }
+  }
+  console.log('Verified',count,'Bihar station builds and shelter clearances.');
+}
 console.log('ALL TESTS PASSED!');

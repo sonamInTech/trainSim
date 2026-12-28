@@ -1,6 +1,8 @@
 // Station construction kit: swept platforms, canopies, regional station buildings, foot overbridge,
 // yellow name boards (Hindi / regional / English), benches, lamps, tea stall, passengers and staff.
 import { THREE, V3, PI, Batch, box, boxUV, cyl, canvasTex, rng, FONT, lerp, clamp } from '../lib/util.js';
+import { entranceBays, entranceHalf, buildEntrance } from './biharEntrance.js';
+import { shelterRuns } from './biharStations.js';
 import { sweep, SPAN } from './track.js';
 import { turnedPath } from '../rail/network.js';
 import { footbridge, bridgeAt, bridgeGap } from './footbridge.js';
@@ -60,20 +62,24 @@ export function frameAt(path, s, d = 0, up = 0) {
 const PLAT_H = 0.8;
 const bigOf = (st) => (st.category === 'rural_halt' ? 0.28 : st.size === 'major' ? 1 : st.size === 'medium' ? 0.7 : 0.45);
 const canopyHalf = (st, big, plan) => (st.category === 'rural_halt' ? 36 : st.platLen * (.19 + .21 * big + .015 * (plan.seed % 4)));
-const shedAt = (st, big, plan) => { if (st.open) return null; const span = Math.min(canopyHalf(st, big, plan) - 12, 64 + 10 * (plan.seed % 6)); return big >= 1 ? [st.s - span, st.s + span] : null; };
+const shedAt = (st, big, plan) => { if (st.open || st.bihar) return null; const span = Math.min(canopyHalf(st, big, plan) - 12, 64 + 10 * (plan.seed % 6)); return big >= 1 ? [st.s - span, st.s + span] : null; };
 // where the footbridges of a station stand, and half the length of ground its building takes: the station yard keeps clear
 export function stationBridges(st, region) {
+  if (st.bihar) return st.bihar.bridges.map(k => bridgeAt(st.s + k * st.platLen))
+    .filter(s => s > st.s0 + 22 && s < st.s1 - 22);
   if (st.category === 'rural_halt') return []; const big = bigOf(st), shed = shedAt(st, big, architecture(st, region));
   return (st.fobs ? [0.22, -0.25, -0.02].slice(0, st.fobs) : big >= 0.7 ? [0.22, -0.25] : [0.22]).map((k) => k * st.platLen).map((ds) => { let s = bridgeAt(st.s + ds); while (shed && s > shed[0] - 21 && s < shed[1] + 21) s += Math.sign(ds) * SPAN; return s; }).filter((s) => s > st.s0 + 22 && s < st.s1 - 22);
 }
 export function stationHalf(st, region) {
+  const bays = entranceBays(st);
+  if (bays) return entranceHalf(bays);
   const big = bigOf(st), id = getStationIdentity(st).id; if (st.code || DISTINCT_MAJOR_STYLES.has(id) || architecture(st).named || !['stone', 'brick', 'rajput', 'konkan'].includes(st.style) || big < 0.7) return (distinctLength(st, region, big) + 12) / 2 + 1;
   return region !== 'himalaya' && ['stone', 'brick', 'rajput'].includes(st.style) ? ((big >= 1 ? 160 : 110) + 26) / 2 : (30 + 60 * big + 20) / 2 + 1;
 }
 // side: 1 when the station building stands on the right of the line (d > 0): it is then built on the line as seen from there
 export const turnShift = (st) => Math.max(st.plats.at(-1).b, st.rightMax || 0) + st.plats[0].a;
 // the railway's own ground at a station, from the left of the line to its right
-export const stationLand = (st, m = 0) => (st.side ? [st.plats[0].a - 16 - m, (st.rightMax || 9.5) + 33 + m] : [-40 - m, (st.rightMax || 9.5) + 12 + m]);
+export const stationLand = (st, m = 0) => (st.side ? [st.plats[0].a - (st.bihar?.pondSide ? 3 : 16) - m, (st.rightMax || 9.5) + 33 + m] : [-40 - m, (st.rightMax || 9.5) + 12 + m]);
 export function buildStation(...a) { const it = buildStationGen(...a); let r; while (!(r = it.next()).done); return r.value; }
 // built in slices: the streaming scheduler spreads a big station over many frames instead of stopping the game for it
 export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
@@ -99,9 +105,15 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   }
   yield;
   // canopies, columns, lamps, benches, number and name boards on every platform
-  const plan=architecture(st,region);
+  const plan = { ...architecture(st, region) };
   const cL = canopyHalf(st, big, plan);
   const stIdent = getStationIdentity(st);
+  if (st.bihar) {
+    stIdent.shelterColor = st.bihar.roof;
+    stIdent.bridgeRoof = st.bihar.bridge || st.bihar.roof;
+    stIdent.fasciaColor = '#dfded5';
+    plan.canopy = 'gable';
+  }
   const canopyMat = stIdent && stIdent.id !== 'generic' ? (() => { const m = S.roofTop.clone(); m.color = new THREE.Color(stIdent.shelterColor); m.userData.own = true; return m; })() : S.roofTop;
   const trim=S.roofTop.clone(); trim.userData.own=true; trim.color.set(stIdent.fasciaColor); trim.metalness=.12;
   // major stations: a multi-bay arched shed covers the 220 m beside the station building; platform canopies run on beyond it
@@ -109,8 +121,9 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   const rlOf = (p) => Math.min(cL, p === specs[0] ? cL : cL * (0.75 + 0.25 * big));
   // foot overbridges: between two masts, clear of the arched shed; the platform roofs stop short of their stairs
   const bridgeS = stationBridges(st, region), gapH = bridgeGap(stIdent, PLAT_H);
+  const shelters = st.bihar && new Map(specs.map(p => [p, shelterRuns(st, p, bridgeS, gapH)]));
   const underBridge = (s, m = 0) => bridgeS.some((q) => Math.abs(s - q) < gapH + m);
-  const covered = (s, p) => !underBridge(s) && ((shed && s > shed[0] && s < shed[1]) || Math.abs(s - st.s) < rlOf(p) - 1);
+  const covered = (s, p) => shelters ? shelters.get(p).some(([a,b]) => a <= s && s <= b) : !underBridge(s) && ((shed && s > shed[0] && s < shed[1]) || Math.abs(s - st.s) < rlOf(p) - 1);
   const lines = [[st.hi, FONT.dev]];
   if (st.reg && st.reg !== st.hi) lines.push([st.reg, st.script === 'gur' ? FONT.gur : FONT.dev]);
   lines.push([st.name.toUpperCase(), FONT.bar]);
@@ -119,15 +132,28 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
     const a=p.a-(p.lo?0:.3), z=p.b+(p.hi?0:.3);
     const roof = plan.canopy==='vault' ? Array.from({length:9},(_,i)=>[a+(z-a)*i/8,4.72+1.28*Math.sin(PI*i/8)]) :
       plan.canopy==='wing' ? [[a,5.62],[c-.28,4.91],[c+.28,4.91],[z,5.62]] : [[a,4.76],[c,6.15],[z,4.76]];
-    const runs = shed ? [[st.s - rl, shed[0]], [shed[1], st.s + rl]].filter(([a, c]) => c - a > 4) : [[st.s - rl, st.s + rl]];
-    for (const q of bridgeS) for (let i = runs.length - 1; i >= 0; i--) { const [ra, rb] = runs[i], a0 = q - gapH, a1 = q + gapH; if (a1 < ra || a0 > rb) continue; runs.splice(i, 1, ...[[ra, a0], [a1, rb]].filter(([u, v]) => v - u > 5)); }
-    for (const [ra, rb] of runs) { const rm = new THREE.Mesh(sweep(path, ra, rb, roof, { step: 4 }), canopyMat); rm.castShadow = true; rm.receiveShadow=true; g.add(rm);
+    const runs = shelters ? shelters.get(p) : shed ? [[st.s - rl, shed[0]], [shed[1], st.s + rl]].filter(([a, c]) => c - a > 4) : [[st.s - rl, st.s + rl]];
+    if (!shelters) for (const q of bridgeS) for (let i = runs.length - 1; i >= 0; i--) { const [ra, rb] = runs[i], a0 = q - gapH, a1 = q + gapH; if (a1 < ra || a0 > rb) continue; runs.splice(i, 1, ...[[ra, a0], [a1, rb]].filter(([u, v]) => v - u > 5)); }
+    for (const [ra, rb] of runs) {
+      let sheet = sweep(path, ra, rb, roof, { step: st.bihar?.stripe ? 2 : 4 });
+      if (st.bihar?.stripe) {
+        // Alternate pale daylight panels with darker weathered metal.
+        const flat = sheet.toNonIndexed(); sheet.dispose(); sheet = flat;
+        const tint = new Float32Array(sheet.attributes.position.count * 3);
+        const row = (roof.length - 1) * 6;
+        for (let j = 0; j < tint.length; j += 3 * row)
+          tint.fill(j / (3 * row) % 3 === 1 ? 1.48 : 0.80, j, j + 3 * row);
+        sheet.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+        canopyMat.vertexColors = true;
+      }
+      const rm = new THREE.Mesh(sheet, canopyMat); rm.castShadow = true; rm.receiveShadow=true; g.add(rm);
       for (const [edge,h] of [roof[0],roof.at(-1)]) {
         const fascia = new THREE.Mesh(sweep(path,ra,rb,[[edge,h],[edge,h-.26]],{step:6}),trim);
         g.add(fascia);
       }
     }
-    for (let s = st.s - rl + 4; s < st.s + rl; s += 8) {
+    const supports = shelters ? runs : [[st.s - rl, st.s + rl]];
+    for (const [start, end] of supports) for (let s = start + 4; s < end; s += 8) {
       if ((shed && s > shed[0] - 2 && s < shed[1] + 2) || underBridge(s, -0.5)) continue;
       const f = frameAt(path, s, c, PLAT_H); const b = new Batch();
       b.add(cyl(0.12, 4.2, 10), S.steel, 0, 2.1, 0); b.add(box(0.2, 0.25, w - 0.8), S.steel, 0, 4.1, 0);
@@ -156,7 +182,9 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
         bb.build(fb, { cast: false }); g.add(fb);
       }
     }
-    for (const ds of [-rl * 0.6, rl * 0.6]) { const lb = label(p), f = frameAt(path, st.s + ds, c, PLAT_H + 3.4); const nb = textBoard(lb, lb.length > 1 ? 1.3 : 0.7, 0.7, '#1b3d7a'); nb.rotation.y = PI / 2; f.add(nb); g.add(f); }
+    // Put each number just beside the central 8 m support, clear of its post.
+    const numbers = shelters ? runs.map(([a,b]) => a + 4.16 + 8 * Math.floor((b-a-8)/16) - st.s) : [-rl * 0.6, rl * 0.6];
+    for (const ds of numbers) { const lb = label(p), f = frameAt(path, st.s + ds, c, PLAT_H + 3.4); const nb = textBoard(lb, lb.length > 1 ? 1.3 : 0.7, 0.7, '#1b3d7a'); nb.rotation.y = PI / 2; f.add(nb); g.add(f); }
     for (const ds of [-st.platLen * 0.42, 0.07 * st.platLen, st.platLen * 0.42]) {
       const f = frameAt(path, st.s + ds, p === specs[0] ? -8.2 : c, PLAT_H); const b = new Batch();
       for (const x of [-1.8, 1.8]) b.add(cyl(0.06, 3.2, 8), S.steel, x, 1.6, 0);
@@ -191,7 +219,7 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   const fobs = [], bridges = [], R0 = Math.max(30, (st.rightMax || 9.5) + 22);
   for (const s of bridgeS) { // the street stairs keep clear of the station building; the outer ones land beyond the last line
     const zOf = (p) => (p.b < 0 ? -6.2 : mid(p)), c = (zOf(specs[0]) + zOf(specs.at(-1))) / 2, f = frameAt(path, s, c, 0), free = s - gapH - 6 > g.userData.building[1] || s + 6 < g.userData.building[0], right = Math.max(specs.at(-1).b, st.rightMax || 0) + 4.2;
-    footbridge(f, S, { plats: specs.map((p) => ({ z: zOf(p) - c, label: label(p).replaceAll(' · ', ' & '), wide: big >= 1 })), ends: { left: (free || st.side) && region !== 'himalaya' ? -15.5 - c : null, right: (st.side ? free : big >= 0.7) && region !== 'himalaya' ? right - c : null, road: { left: 46 - 15.5 - 5.6, right: R0 - right - 5.6 } }, ident: stIdent, plat: PLAT_H, escalators: big >= 1 ? 2 : 0 });
+    footbridge(f, S, { plats: specs.map((p) => ({ z: zOf(p) - c, label: label(p).replaceAll(' · ', ' & '), wide: big >= 1 })), ends: { left: !st.bihar?.pondSide && (free || st.side) && region !== 'himalaya' ? -15.5 - c : null, right: (st.side ? free : big >= 0.7) && region !== 'himalaya' ? right - c : null, road: { left: 46 - 15.5 - 5.6, right: R0 - right - 5.6 } }, ident: stIdent, plat: PLAT_H, escalators: big >= 1 ? 2 : 0 });
     g.add(f); f.updateMatrixWorld(true); fobs.push(s); bridges.push(f); yield;
   }
   const fob = bridges[0] || null;
@@ -294,6 +322,8 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   return api;
 }
 function stationBuilding(path, st, region, big, r) {
+  const bays = entranceBays(st);
+  if (bays) return buildEntrance(frameAt(path, st.s, -12, -.6), st, bays, stationMaterials(), boardDecal);
   if (st.code || DISTINCT_MAJOR_STYLES.has(getStationIdentity(st).id) || architecture(st).named || !['stone','brick','rajput','konkan'].includes(st.style) || big<.7) return buildDistinctStation(path, st, region, big, r);
   if (region !== 'himalaya' && big >= 0.7 && ['stone', 'brick', 'rajput'].includes(st.style)) {
     const { group, info } = grandBuilding(path, st, st.style, big >= 1 ? 160 : 110);

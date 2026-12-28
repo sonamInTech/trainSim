@@ -62,7 +62,7 @@ export class Session {
     this.holds = new Map(); this.events = []; this.violations = []; this.hornLog = new Set(); this.hornedLC = new Set(); this.passedLC = new Set();
     this.overspeedT = 0; this.ebUsed = 0; this.failed = null; this.finished = false; this.toast = []; this.announced = new Set();
     this.controls = { throttle: 0, brake: 0, eb: false, horn: false, reverser: 1, handbrake: false };
-    this.rig = new CameraRig(app.camera, app.renderer.domElement); this.rig.setMode(this.attract ? 'side' : (app.save.data.settings.cam || 'follow'));
+    this.rig = new CameraRig(app.camera, app.renderer.domElement); this.rig.setMode(this.attract ? 'side' : opts.aerial ? 'aerial' : (app.save.data.settings.cam || 'follow'));
     this.schedule = back && opts.resume.schedule || this.makeSchedule(); if (back && opts.resume.violations) this.violations = opts.resume.violations;
     if (m && m.obstacle) this.makeObstacle(m.obstacle);
     W.preload(this.s);

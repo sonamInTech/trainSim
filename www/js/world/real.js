@@ -7,6 +7,7 @@
 //   RealLand     the shape and colour of the ground; streams sections, tiles, houses, works, roads, lakes
 //   RealGround   what the rest of the game asks for: ground.height(s, d)
 import { THREE, clamp, lerp, smooth, noise2, fbm, hash2, rng } from '../lib/util.js';
+import { PondBed } from './pondBed.js';
 import { footprint, crossTrackRadius, mapped } from './corridor.js';
 import { Ground } from './terrain.js';
 import { section, cutSlope, CREST } from './tunnel.js';
@@ -51,6 +52,7 @@ export class RealLand {
     Object.assign(this, { data, route, path, layout, net }); this.group = new THREE.Group(); this.bore = section(!!route.double); this.tiles = new Map(); this.p = {}; this.q = { s: 0, d: 0 }; this.rgb = [0, 0, 0]; for (const st of layout.stations) { const w = path.world(st.s); st.lx = w.x; st.lz = w.z; }
     this.sq = new Map(); this.secs = new Map(); this.cells = new Map(); this.lanes = []; this.pool = []; this.inbox = []; this.n10 = Math.floor((path.length - 1) / 10); this.last = null; this.lastK = -1; this.lcs = layout.crossings.map((c) => ({ ...c, ...(route.lc[c.s] || {}) })); for (const c of layout.crossings) Object.assign(c, route.lc[c.s] || {});
     this.roads = new Roads(this); this.hilly = !!route.hilly; this.fields = []; this.spans = []; for (const b of route.bridges) { const p = this.spans.at(-1); if (p && p.more) { const a = p.s - p.len / 2, e = b.s + b.len / 2; p.s = (a + e) / 2; p.len = e - a; p.depth = Math.max(p.depth, b.depth); p.more = b.more; } else this.spans.push({ ...b }); } /* a long bridge comes in lengths: for the land it is one */ this.corridor = mapped(route);
+    this.ponds = this.corridor ? new PondBed() : null;
     this.mid = route.double ? 2.65 : 0;
     this.rough = this.corridor ? 0.08 : this.hilly ? 1.5 : 0.3; this.clock = 0;
     // colours from space: the squares round the viewer in full (10 m a dot), everything else from the coarse picture
@@ -67,6 +69,7 @@ export class RealLand {
     for (const q of S.sq) this.sq.set(key(q.a, q.b), q); this.last = null; this.moved = true;
     // room for the landmarks: nothing else grows or stands there
     for (const i of this.route.icons || []) { const R = i.r || 0; if (!S.sq.some((q) => i.x > q.x0 - R && i.x < q.x0 + Q + R && i.z > q.z0 - R && i.z < q.z0 + Q + R)) continue; S.icons.push(i); for (let u = -R; u <= R; u += 9) for (let v = -R; v <= R; v += 9) if (u * u + v * v < R * R) this.mark(i.x + u, i.z + v); if (i.l && !this.fields.includes(i)) { const c = Math.cos(i.a) * i.l / 2, s = -Math.sin(i.a) * i.l / 2; i.h0 = this.raw(i.x - c, i.z - s); i.h1 = this.raw(i.x + c, i.z + s); this.fields.push(i); } if (i.l) for (let u = -i.l / 2; u <= i.l / 2; u += 9) for (let v = -465; v <= 60; v += 9) if (v > -130 || u > i.l * 0.15 && u < i.l * 0.36) this.mark(i.x + u * Math.cos(i.a) + v * Math.sin(i.a), i.z - u * Math.sin(i.a) + v * Math.cos(i.a)); }
+    if (this.ponds) yield* this.ponds.attach(S);
     yield; S.water = yield* this.makeWater(D); this.group.add(S.water); yield* this.roads.build(D, S); yield* this.sortHouses(D, S);
     for (const [, t] of this.tiles) if (t.mesh && S.sq.some((q) => t.x < q.x0 + Q && t.x + t.size > q.x0 && t.z < q.z0 + Q && t.z + t.size > q.z0)) t.old = true; this.stale = true; // the land is laid once its roads are known
     for (const p of D.pts) { const x = p[1] + ox, z = p[2] + oz; if (p[0] >= 20 || p[4]) this.cellAt(S, x, z).pts.push([p[0], x, z, p[3]]); }
@@ -74,7 +77,7 @@ export class RealLand {
     for (const i of this.route.icons || []) if (S.sq.some((q) => i.x >= q.x0 && i.x < q.x0 + Q && i.z >= q.z0 && i.z < q.z0 + Q)) this.cellAt(S, i.x, i.z).icon = true;
     this.lanes.push(...S.lanes);
   }
-  detach(k, keep = false) { const S = this.secs.get(k); if (!S) return; this.secs.delete(k); this.roads.leave(S); for (const q of S.sq) { if (this.sq.get(key(q.a, q.b)) === q) this.sq.delete(key(q.a, q.b)); if (q.layer >= 0) this.layers[q.layer] = null; } this.last = null; for (const c of S.cells) { for (const p of ['near', 'far', 'major', 'minor', 'works']) this.drop(c, p); this.cells.delete(c.key); } this.lanes = this.lanes.filter((l) => !S.lanes.includes(l)); if (S.water) { this.group.remove(S.water); S.water.traverse((o) => o.geometry && o.geometry.dispose()); } if (!keep) this.data.sec.delete(k); this.moved = true; }
+  detach(k, keep = false) { const S = this.secs.get(k); if (!S) return; this.secs.delete(k); this.ponds?.detach(S); this.roads.leave(S); for (const q of S.sq) { if (this.sq.get(key(q.a, q.b)) === q) this.sq.delete(key(q.a, q.b)); if (q.layer >= 0) this.layers[q.layer] = null; } this.last = null; for (const c of S.cells) { for (const p of ['near', 'far', 'major', 'minor', 'works']) this.drop(c, p); this.cells.delete(c.key); } this.lanes = this.lanes.filter((l) => !S.lanes.includes(l)); if (S.water) { this.group.remove(S.water); S.water.traverse((o) => o.geometry && o.geometry.dispose()); } if (!keep) this.data.sec.delete(k); this.moved = true; }
   cellAt(S, x, z) { const cx = Math.floor(x / 500), cz = Math.floor(z / 500), k = S.D.k + ':' + cx + ',' + cz; let c = this.cells.get(k); if (!c) { this.cells.set(k, c = { key: k, x: cx * 500, z: cz * 500, list: [], roads: [], piers: [], pts: [], fac: [], top: 0 }); S.cells.push(c); } return c; }
   square(x, z) { const a = Math.floor(x / Q), b = Math.floor(z / Q), L = this.last; if (L && L.a === a && L.b === b) return L; const q = this.sq.get(key(a, b)); if (q) this.last = q; return q; }
   /* ---------- the ground ---------- */
@@ -90,7 +93,9 @@ export class RealLand {
   wet(x, z) { let n = 0; const u = x / 20 - 0.5, v = z / 20 - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; for (let e = 0; e < 4; e++) { const p = e & 1, q = e >> 1; if (this.cover((i + p + 0.5) * 20, (j + q + 0.5) * 20) === WATER) n += (p ? a : 1 - a) * (q ? b : 1 - b); } return n; }
   // colour of the ground from space at a point: share of light given back, red green blue
   hue(x, z) { const q = this.square(x, z), o = this.rgb; if (!q) return null; const k = (Math.min(383, (z - q.z0) / 10 | 0) * 384 + Math.min(383, (x - q.x0) / 10 | 0)) * 4; for (let e = 0; e < 3; e++) o[e] = (q.sat[k + e] / 255) ** 2 * 0.4; return o; }
-  base(x, z) { const h = this.fields.length ? this.level(this.raw(x, z), x, z) : this.raw(x, z), c = this.cover(x, z), w = c === WATER || this.cover(x + 20, z) === WATER || this.cover(x - 20, z) === WATER || this.cover(x, z + 20) === WATER || this.cover(x, z - 20) === WATER ? this.wet(x, z) : 0; return h + this.rough * fbm(x / 64, z / 64, 3) * (1 - w) - (this.hilly ? 4.2 : 3) * smooth(0.3, 0.8, w); }
+  base(x, z) { const h = this.fields.length ? this.level(this.raw(x, z), x, z) : this.raw(x, z), c = this.cover(x, z), w = c === WATER || this.cover(x + 20, z) === WATER || this.cover(x - 20, z) === WATER || this.cover(x, z + 20) === WATER || this.cover(x, z - 20) === WATER ? this.wet(x, z) : 0; const terrain = h + this.rough * fbm(x / 64, z / 64, 3) * (1 - w) - (this.hilly ? 4.2 : 3) * smooth(0.3, 0.8, w);
+    return this.ponds ? Math.min(terrain, this.ponds.at(x,z)) : terrain;
+  }
   // where on the line a point lies: { s, d } or null when it is further off than 600 m
   onField(i, x, z) { const c = Math.cos(i.a), s = Math.sin(i.a), u = (x - i.x) * c - (z - i.z) * s, v = (x - i.x) * s + (z - i.z) * c; return Math.abs(u) < i.l / 2 + 60 && v < 66 && (v > -135 || u > i.l * 0.14 && u < i.l * 0.37 && v > -475); }
   near(x, z) {
@@ -125,6 +130,7 @@ export class RealLand {
   bare(s, d, small) {
     if (!small && Math.abs(d - this.mid) < 22 && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
+    if (this.ponds && Number.isFinite(this.ponds.at(x,z))) return true;
     const g = this.square(x, z); if (!g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] || this.wet(x, z) > 0.12 || this.roads.hit(x, z) < (small ? 1.1 : 3)) return true;
     const c = this.cover(x, z); if (c === BUILT) return hash2(x * 3 | 0, z * 3 | 0) < (small ? 0.5 : 0.6); if (c === CROP) return small ? this.crop(x, z) !== 0 : hash2(x * 3 | 0, z * 3 | 0) < 0.93; return c === BARE && hash2(x | 0, z | 0) < 0.8;
   }
@@ -192,6 +198,7 @@ export class RealLand {
       // near() reuses a scratch record. Road clearance checks below call it
       // again, so keep the centre's chainage independent of the last corner.
       const centre = this.near(x, z), q = centre && { s: centre.s, d: centre.d };
+      if (this.ponds && Number.isFinite(this.ponds.at(x,z))) continue;
       if (S.icons.some((e) => e.l ? this.isTaken(x, z) && this.onField(e, x, z) : (x - e.x) ** 2 + (z - e.z) ** 2 < ((e.r || 0) + l * 0.4) ** 2)) continue;
       if (q) {
         const half = this.corridor ? crossTrackRadius(l, w, a - this.path.at(q.s, SP).h) : Math.max(w, l) * 0.5;
