@@ -497,7 +497,7 @@ function openFree() {
     if (!customPlan) resetCustom();
     syncTeControls();
     const c = customPlan;
-    const lenMap = { wap7: 20.56, wap7ad: 20.56, wap7hs: 20.56, wag9: 20.56, wag12b: 38.3, wap5: 18.16, wdm3a: 15.86, wdg4: 21.24, vb: 24, memu: 22.3, demu: 23.4, lhb: 24.4, icf: 22.3, boxn: 10.71, blc: 13.6 };
+    const lenMap = { wap7: 20.56, wap7ad: 20.56, wap7hs: 20.56, wag9: 20.56, wag12b: 38.3, wap5: 18.16, wdm3a: 17.13, wdg4: 21.24, vb: 24, memu: 22.3, demu: 23.4, lhb: 24.4, icf: 22.3, boxn: 10.71, blc: 13.6 };
     const chips = [];
     if (c.trainset) {
       c.cars.forEach((car, i) => {

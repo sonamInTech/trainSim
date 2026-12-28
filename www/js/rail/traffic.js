@@ -43,7 +43,7 @@ const effPri = (t, now) => (t.pri || 0) + (t.platformSince != null && now - t.pl
 const visKey = (c) => `${c.formation}|${c.loco || ''}|${c.livery || ''}|${c.maxCars || ''}`;
 // vehicle lengths of each rake (measured from the builders), so trains run, occupy track and draw as proxies
 // without building their full models; full models are built only for the nearest trains
-const LHB = 24.4, ICF = 22.3, BOXN = 10.71, BLC = 13.6, WAP7 = 20.56, WAG9 = 20.56, WAG12B = 19.15, WAP5 = 18.16, WDM = 15.86, WDG4 = 21.24, MEMU = 22.3;
+const LHB = 24.4, ICF = 22.3, BOXN = 10.71, BLC = 13.6, WAP7 = 20.56, WAG9 = 20.56, WAG12B = 19.15, WAP5 = 18.16, WDM = 17.13, WDG4 = 21.24, MEMU = 22.3;
 // rake lengths follow the real formations in database.js
 const nCars = (f) => FORMATIONS[f].cars.length;
 const SPEC = {

@@ -68,10 +68,10 @@ export const TRAINS = {
   wdm3a: {
     id: 'wdm3a', name: 'WDM-3A', category: 'diesel', builder: (lv) => buildWDM3A(lv), liveries: WDM3A_LIVERIES, defaultLivery: 'classic',
     desc: 'DLW-built 3,100 hp ALCO mixed-traffic diesel. High short hood, Co-Co running gear and a blue and cream 16556 livery.',
-    specs: [['Axle arrangement', 'Co-Co (ALCO cast trimount)'], ['Length over buffers', '15,862 mm'], ['Weight', '112.8 t'], ['Axle load', '18.8 t'], ['Engine', 'ALCO 251-C, 16 cyl'], ['Power', '3,100 hp (later 3,300 hp)'], ['Starting tractive effort', '30.4 t (298 kN)'], ['Max speed', '120 km/h']],
+    specs: [['Axle arrangement', 'Co-Co (ALCO cast trimount)'], ['Length overall', '17,132 mm'], ['Length over buffer beams', '15,862 mm'], ['Bogie centres', '10,516 mm'], ['Height', '4,185 mm'], ['Wheel diameter', '1,092 mm'], ['Weight', '112.8 t'], ['Axle load', '18.8 t'], ['Engine', 'ALCO 251-C, 16 cyl'], ['Power', '3,100 hp (later 3,300 hp)'], ['Starting tractive effort', '30.4 t (298 kN)'], ['Max speed', '120 km/h']],
     phys: { powerKW: 1900, teKN: 298, vmax: 120, mass: 112.8, service: 0.5, emergency: 0.95, sound: 'diesel', horn: [233, 294] },
     unlock: { rank: 0, coins: 0 }, sources: [SRC.irfcaD, SRC.serDiesel, SRC.wdm3awiki],
-    notes: 'Rail power of 1,900 kW is estimated from the 3,100 hp gross rating. Trimount axle spacing estimated. Liveries are representative.',
+    notes: 'Rail power of 1,900 kW is estimated from the 3,100 hp gross rating. Sizes after the Indian Railways data sheet, shapes and the red 16447 after photographs (Wikimedia Commons); the other liveries are representative.',
   },
   vb: {
     id: 'vb', name: 'Vande Bharat', category: 'trainset', liveries: VB_LIVERIES, defaultLivery: 'blue',
