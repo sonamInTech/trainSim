@@ -5,37 +5,45 @@ import { M, liveryMaterial, bands } from '../lib/materials.js';
 import { locoShell } from '../lib/shell.js';
 import { bogieBoBo, makePantograph } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
-import { wornRoof } from './roof.js';
+import { wornRoof, roofMaterial, grime } from './roof.js';
 
 export const WAG12B_LIVERIES = {
   gmo: {
     name: 'Gomoh / Royal Blue Chevrons · 60027', number: '60027', shed: 'GMO', zone: 'ECR',
-    body: '#064eb8', lower: '#50befb', sideText: 'INDIAN RAILWAYS', chevrons: true,
+    body: '#0f4f9c', lower: '#3f97cc', sideText: 'INDIAN RAILWAYS', chevrons: true, zoneHi: 'पू.म.रे', shedHi: 'गोमोह',
   },
   sre: {
     name: 'Saharanpur (SRE) Sky Blue · 60033', number: '60033', shed: 'SRE', zone: 'N.RLY',
-    body: '#1584db', lower: '#60cbff', sideText: 'भारतीय रेल',
+    body: '#2372bd', lower: '#4a9fd6', sideText: 'भारतीय रेल', chevrons: true, zoneHi: 'उ.रे', shedHi: 'स.पु',
   },
   sre77: {
     name: 'Saharanpur (SRE) Sky Blue · 60077', number: '60077', shed: 'SRE', zone: 'N.RLY',
-    body: '#1584db', lower: '#60cbff', sideText: 'भारतीय रेल',
+    body: '#2372bd', lower: '#4a9fd6', sideText: 'भारतीय रेल', chevrons: true, zoneHi: 'उ.रे', shedHi: 'स.पु',
   }
 };
 
 const sides=[-1,1], W2=1.6, L2=9.35, y0=1.51, yTop=4.27;
 const rake=y=>.415 + Math.max(0,y-2.66)*.466 + Math.max(0,y-3.95)*.41;
+// upright sides, then the two sloping planes of the roof
 const rows=[[1.51,1.60],[1.57,1.60],[2.12,1.60],[2.65,1.60],[2.66,1.60],
-  [2.84,1.6],[3.47,1.6],[3.69,1.6],[3.77,1.59],[3.85,1.55],[3.95,1.42],
-  [4.054,1.211],[4.164,.94],[4.21,.81],[4.244,.7],[4.27,.61]];
-const red=new THREE.MeshStandardMaterial({color:0xce2421,roughness:.42,metalness:.23});
+  [2.84,1.6],[3.47,1.6],[3.74,1.6],[3.8,1.595],[3.84,1.55],[3.92,1.38],
+  [4.0,1.21],[4.08,1.04],[4.16,.88],[4.22,.76],[4.27,.64]];
 const rim=new THREE.MeshStandardMaterial({color:0x99a3ae,roughness:.41,metalness:.39});
 const iron=new THREE.MeshStandardMaterial({color:0x353942,roughness:.58,metalness:.23,side:THREE.DoubleSide});
 const dark=new THREE.MeshStandardMaterial({color:0x151922,roughness:.46,metalness:.12,side:THREE.DoubleSide});
+const dusty=new THREE.MeshStandardMaterial({color:0x544b40,roughness:.9,metalness:.05,side:THREE.DoubleSide});
+const dustyPale=new THREE.MeshStandardMaterial({color:0x665c4f,roughness:.88,metalness:.06,side:THREE.DoubleSide});
+const dustyDark=new THREE.MeshStandardMaterial({color:0x37322b,roughness:.92,side:THREE.DoubleSide});
+const sill=new THREE.MeshStandardMaterial({color:0x302e2c,roughness:.75,metalness:.1,side:THREE.DoubleSide});
+const pale=new THREE.MeshStandardMaterial({color:0xb9b9b2,roughness:.7,metalness:.08,side:THREE.DoubleSide});
+// The running gear is the colour of the road it runs on.
+const DUST=new Map([[M.hood,dusty],[M.dark,dustyDark],[M.black,dustyDark],[M.grey,dusty],[M.midGrey,dustyPale],[iron,null],[dark,null]]);
+const dust=root=>root.traverse(o=>{if(o.isMesh&&DUST.has(o.material))o.material=DUST.get(o.material)||(o.material===iron?dusty:dustyDark);});
 const bolt=(b,x,y,z,side=0,r=.018,m=rim)=>b.add(cyl(r,.022,6),m,x,y,z,side?PI/2:0,0,side?0:PI/2);
 const rod=(b,a,c,r,m)=>b.rod(new V3(...a),new V3(...c),r,m,7);
 
 function shell(H,lv) {
-  const {geos,fx}=locoShell({L2,W2,y0,yTop,rc:.22,rf:.06,rake,rakeRear:false,capUV:true,rows,nL:5});
+  const {geos,fx}=locoShell({L2,W2,y0,yTop,rc:.11,rf:.04,rake,rakeRear:false,capUV:true,rows,nL:5});
   // Use physical positions for UVs so the raked cab cannot skew the door and stripes.
   const {position,uv}=geos[0].attributes;
   for(let i=0;i<position.count;i++) uv.setX(i,(position.getX(i)+L2)/(2*L2));
@@ -46,26 +54,27 @@ function shell(H,lv) {
       pts.forEach(([x,y],i)=>i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y)));
       g.closePath();g.fill();
     };
-    bands(g,w,Y,lv.body,[[1.51,1.674,lv.lower],[3.68,3.865,lv.lower],[3.88,4.27,'#46505c']]);
-    poly([[6.38,3.71],[6.66,2.78],[9,2.78],[9,3.874],[6.38,3.874]],'#171d28');
+    bands(g,w,Y,lv.body,[[1.51,1.674,lv.lower],[3.68,3.865,lv.lower],[3.88,4.27,'#a9aaa4']]);
+    poly([[6.38,3.71],[6.66,2.78],[9,2.78],[9,3.874],[6.38,3.874]],'#26272b');
     poly([[6.35,3.86],[9,3.86],[9,4.28],[6.58,4.28]],lv.body);
     if(lv.chevrons) for(const x of [-8.36,-7.28]){
       poly([[x,1.658],[x+.806,1.658],[x+1.68,2.68],[x+.806,3.71],[x,3.71],[x+.87,2.68]],lv.lower);
     }
-    wornRoof(g,w,Y,3.9,yTop,19);
+    wornRoof(g,w,Y,3.88,yTop,19); grime(g,w,Y,1.51,3.86,.7,23);
     for(const x of [-9.09,6.38]) {
       g.fillStyle='#103873'; g.fillRect(X(x),Y(3.677),2,Y(1.67)-Y(3.677));
     }
   },{w:3072,h:512,rough:.39,clearcoat:.46});
   const cap=liveryMaterial(y0,yTop,(g,w,h,Y)=>{
     bands(g,w,Y,lv.body,[[1.51,1.56,'#173968']]);
-    g.fillStyle='#171d28';g.beginPath();
-    for(const [x,y] of [[0,3.88],[1,3.88],[1,2.78],[.67,2.574],[.33,2.574],[0,2.78]])g.lineTo(x*w,Y(y));
+    g.fillStyle='#26272b';g.beginPath();
+    for(const [x,y] of [[0,3.86],[1,3.86],[1,2.86],[.92,2.8],[.63,2.56],[.37,2.56],[.08,2.8],[0,2.86]])g.lineTo(x*w,Y(y));
     g.closePath();g.fill();
     g.lineWidth=4;g.strokeStyle='#061d43';g.beginPath();
     for(const [x,y] of [[.36,2.58],[.388,2.03],[.398,1.572],[.602,1.572],[.612,2.03],[.64,2.58]])g.lineTo(x*w,Y(y));
     g.stroke();g.beginPath();g.moveTo(.388*w,Y(2.03));g.lineTo(.612*w,Y(2.03));g.stroke();
-  },{w:1024,h:768,rough:.39});
+    grime(g,w,Y,1.51,3.86,.5,29);
+  },{w:1024,h:768,rough:.42});
   const blue=new THREE.MeshStandardMaterial({color:lv.body,roughness:.38,metalness:.075});
   blue.userData.own=true;
   [side,cap,blue].forEach((m,i)=>{
@@ -128,7 +137,7 @@ function sidesAndLettering(H,b,lv) {
     for(const x of [-9.092,6.375]) for(const y of [1.78,2.686,3.56])bolt(b,x,y,z+s*.013,s,.022);
     for(const y of [2.105,2.578,3.067])wall(box(.072,.108,.058),iron,-9.116,y,.032);
   }
-  function letter(str,x,y,w,h,font='bold 140px Arial',colour='#ffffff'){
+  function letter(str,x,y,w,h,font='bold 140px Arial',colour='#cdd5d9'){
     const mesh=decal(Math.round(w/h*224),224,(c,W,H)=>{
       c.font=font;c.textAlign='center';c.textBaseline='middle';c.fillStyle=colour;
       c.fillText(str,W/2,H*.54,W*.978);
@@ -152,7 +161,7 @@ function sidesAndLettering(H,b,lv) {
 function frontPanel(b,points,depth,m,x){
   b.add(extrude(points.map(([z,y])=>[-z,y]),depth,0),m,x,0,0,0,PI/2);
 }
-function cab(H,b,lv,fx,lead){
+function cab(H,b,lv,fx,lead,blue){
   const nose=fx(2),led=lead?M.lens:M.black;
   function lens(x,y,z,r,m){
     for(const [k,d,mat] of [[1.34,0,dark],[1.16,.014,rim],[1,.026,m]]){
@@ -175,7 +184,7 @@ function cab(H,b,lv,fx,lead){
     rod(guard,p(-.623,.641),p(-.046,.231),.011,iron);
     rod(guard,p(-.36,.333),p(.336,.064),.018,M.black);
     guard.add(cyl(.041,.063,12),iron,.122,-.621,s*.603,0,0,PI/2);
-    rod(b,[nose+.039,2.592,s*.406],[nose+.019,2.752,s*1.375],.023,dark);
+    rod(b,[fx(2.56)+.012,2.56,s*.42],[fx(2.8)+.012,2.8,s*1.345],.02,pale);
     frontPanel(b,[[s*.854,1.54],[s*.929,1.94],[s*1.524,2.094],[s*1.56,1.546]],.142,dark,nose-.098);
     frontPanel(b,[[s*.927,1.604],[s*.967,1.89],[s*1.477,2.016],[s*1.477,1.604]],.013,iron,nose+.047);
     lens(nose+.069,1.762,s*1.078,.072,lead?led:M.lensRed);
@@ -186,31 +195,30 @@ function cab(H,b,lv,fx,lead){
   }
   guard.add(box(.11,.154,.128),dark,.089,.566,0);
   guard.build(rack);
-  // Twin upper searchlight above the brow and two central markers below the mask.
-  const top=fx(4.04)-.084;
-  b.add(box(.492,.322,.631),dark,top-.025,4.135,0);
-  b.add(box(.5,.036,.699),iron,top-.016,4.308,0);
-  b.add(panel(.579,.261,.039),M.grey,top+.227,4.135,0,0,PI/2);
-  b.add(frameGeo(.65,.328,.049,.026,.027),dark,nose+.014,2.364,0,0,PI/2);
+  // One lamp under a black hood and a horn stand before the pale case of the air-conditioner.
+  const top=fx(4.2);
+  b.add(cyl(.145,.3,20),dark,top-.12,4.35,0,0,0,PI/2); b.add(box(.3,.17,.29),dark,top-.12,4.265,0); b.add(cyl(.112,.02,20),M.grey,top+.035,4.35,0,0,0,PI/2); b.add(cyl(.092,.02,20),led,top+.045,4.35,0,0,0,PI/2);
+  b.add(cyl(.05,.3,14,.1),dark,top-.12,4.35,-.4,0,0,PI/2); b.add(cyl(.105,.05,18),dark,top+.04,4.35,-.4,0,0,PI/2); b.add(cyl(.085,.02,18),M.black,top+.066,4.35,-.4,0,0,PI/2); b.add(box(.12,.14,.1),dark,top-.12,4.24,-.4);
+  b.add(box(1.5,.3,1.34),pale,top-1.12,4.36,0); b.add(box(1.56,.03,1.4),pale,top-1.12,4.525,0); b.add(cyl(.24,.02,24),dark,top-1.0,4.545,0); for(const s of sides)for(let k=0;k<5;k++)b.add(box(1.2,.022,.02),dark,top-1.12,4.27+k*.05,s*.675);
+  b.add(box(.05,.05,2.72),dark,fx(3.82)+.02,3.82,0);
+  b.add(frameGeo(.65,.328,.049,.012,.012),dark,nose+.014,2.364,0,0,PI/2);
   for(const s of sides){
-    lens(top+.242,4.133,s*.145,.103,led);
     lens(nose+.029,2.368,s*.142,.098,lead?M.lens:M.grey);
-    b.add(cyl(.109,.398,16,.035),iron,7.778,4.378,s*.549,0,0,-PI/2);
-    b.add(cyl(.095,.024,16),M.black,7.982,4.378,s*.549,0,0,-PI/2);
-    b.add(cyl(.057,.18,8),M.grey,7.706,4.318,s*.549);
   }
-  const put=(mesh,y,z)=>{mesh.position.set(nose+.012,y,z);mesh.rotation.y=PI/2;H.add(mesh);};
+  const put=(mesh,y,z)=>{mesh.position.set(fx(y)+.012,y,z);mesh.rotation.y=PI/2;H.add(mesh);};
   put(decal(300,200,flagDraw,.29),2.345,.89);
-  put(textDecal('भारतीय रेल','700 99px '+FONT.dev,'#ffffff',.222),2.348,-.949);
-  put(textDecal('WAG12B','700 96px '+FONT.bar,'white',.218),1.794,.606);
-  put(textDecal(lv.number,'700 96px '+FONT.bar,'white',.247),1.794,-.591);
-  put(textDecal('ALSTOM','bold 90px Arial','#e8f3ff',.092),2.114,0);
+  const white='#cdd5d9';
+  put(textDecal(lv.zoneHi,'700 99px '+FONT.dev,white,.17),2.1,1.12); put(textDecal(lv.shedHi,'700 99px '+FONT.dev,white,.17),2.12,-1.12);
+  put(textDecal('WAG','700 96px '+FONT.bar,white,.27),1.77,.7); put(textDecal('12B','700 96px '+FONT.bar,white,.13),1.73,.47);
+  put(textDecal(lv.number,'700 96px '+FONT.bar,white,.27),1.77,-.62);
+  { const m=textDecal('ALSTOM','bold 90px Arial',white,.075); m.position.set(fx(2.64)+.02,2.64,0); m.rotation.y=PI/2; H.add(m); b.add(new THREE.TorusGeometry(.052,.012,8,24),pale,fx(2.745)+.02,2.745,0,0,PI/2); }
 
   // Continuous sloping pilot and buffer beam, with a separate lower wear strip.
   b.add(box(.658,.502,3.07),iron,nose-.212,1.229,0);
   b.add(box(.182,.092,3.164),dark,nose+.088,1.431,0);
   frontPanel(b,[[-1.49,1.176],[1.49,1.176],[1.49,.495],[1.211,.148],[-1.211,.148],[-1.49,.495]],.411,iron,nose-.387);
-  frontPanel(b,[[-1.28,.287],[1.28,.287],[1.147,.137],[-1.147,.137]],.026,M.grey,nose+.028);
+  frontPanel(b,[[-1.52,1.1],[-1.36,1.1],[-1.3,.9],[-.62,.8],[0,.66],[.62,.8],[1.3,.9],[1.36,1.1],[1.52,1.1],[1.52,.5],[1.24,.2],[-1.24,.2],[-1.52,.5]],.04,blue,nose+.03);
+  for(const e of sides)b.add(box(.72,.66,.05),blue,nose-.3,.78,e*1.5);
   // Knuckle, shank, lock pin, guard cheeks and retainer.
   b.add(box(.409,.208,.214),M.black,nose+.287,1.067,0);
   b.add(box(.134,.357,.49),dark,nose+.339,1.08,0);
@@ -228,15 +236,15 @@ function cab(H,b,lv,fx,lead){
     for(const d of sides)for(const k of sides)bolt(b,nose+.258,1.082+d*.172,z+k*.207,0,.023,M.brass);
     b.add(box(.211,.091,.168),M.grey,nose+.145,.847,s*1.374);
     b.add(box(.197,.048,.124),dark,nose+.169,.847,s*1.374);
-    for(const [dx,r,d,m] of [[.302,.202,.298,iron],[.492,.164,.126,rim],[.548,.262,.042,rim],[.579,.272,.056,M.hood],[.614,.197,.019,M.grey]]){
+    for(const [dx,r,d,m] of [[.302,.18,.298,iron],[.492,.12,.126,rim],[.548,.262,.042,iron],[.579,.272,.056,M.dark],[.612,.262,.012,M.hood]]){
       b.add(cyl(r,d,28),m,nose+dx,1.088,z,0,0,PI/2);
     }
     for(const k of [.35,.552]){
       b.add(cyl(.059,.236,10),iron,nose+.217,1.038,s*k,0,0,PI/2);
-      b.add(box(.064,.095,.064),red,nose+.343,1.042,s*k);
+      b.add(box(.05,.08,.05),M.grey,nose+.343,1.042,s*k);
       b.add(tubeAlong([new V3(nose+.354,1.033,s*k),new V3(nose+.417,.8,s*k),
         new V3(nose+.396,.458,s*(k+.077)),new V3(nose+.089,.335,s*(k+.206))],.033,10,6),M.rubber);
-      b.add(cyl(.048,.102,8),M.yellow,nose+.395,.903,s*k,0,0,.23);
+      b.add(cyl(.044,.09,8),M.dark,nose+.395,.903,s*k,0,0,.23);
       b.add(cyl(.044,.093,8),M.brass,nose+.107,.35,s*(k+.207),0,0,PI/2);
     }
     for(const [y,d] of [[.211,1.038],[.53,1.402],[.815,1.407],[.21,.366],[1.32,.665]])bolt(b,nose+(y>1 ? .188 : y<.3 ? .057 : .034),y,s*d,0,.023,M.brass);
@@ -266,14 +274,14 @@ function interSection(b,blue){
 }
 
 function chassis(b){
-  b.add(box(18.18,.433,3.128),iron,-.243,1.315,0);
+  b.add(box(18.18,.433,3.128),sill,-.243,1.315,0);
   b.add(box(7.19,.477,2.072),dark,0,.833,0);
   for(const s of sides){
-    b.add(box(18.19,.054,.092),M.grey,-.239,1.479,s*1.551);
+    b.add(box(18.19,.03,.092),pale,-.239,1.492,s*1.551);
     b.add(box(18.15,.08,.109),dark,-.239,1.129,s*1.532);
     for(let i=0;i<17;i++){
       const x=i*1.051-8.692;
-      b.add(box(.117,.078,.034),dark,x,1.329,s*1.574);
+      b.add(box(.117,.078,.034),M.rubber,x,1.329,s*1.574);
       bolt(b,x+.211,1.412,s*1.57,s,.018,M.midGrey);
     }
     for(const x of [-5.87,5.87]){
@@ -341,52 +349,30 @@ function wheelDetail(bg){
     w.build(obj);
   }
 }
-function roof(H,b){
-  b.add(box(15.945,.137,2.12),M.grey,-1.219,4.21,0);
-  for(const x of [-8.964,-5.133,-2.241,.525,3.084,5.971]){
-    b.add(box(.04,.066,2.03),M.midGrey,x,4.269,0);
-    for(const z of [-.877,-.338,.338,.877])b.add(cyl(.03,.038,6),iron,x,4.313,z);
+function roof(H,b,lead){
+  const sheet=roofMaterial(0xc3c2ba), Y=4.28;
+  b.add(box(15.3,.03,1.3),sheet,-1.45,Y-.005,0);
+  for(const x of [-8.96,-6.4,-3.84,-1.28,1.28,3.84,6.1]){
+    b.add(box(.05,.03,1.34),pale,x,Y+.012,0);
+    for(const s of sides){b.add(box(.05,.025,.92),pale,x,4.072,s*1.13,s*.447);b.add(box(.1,.05,.1),dark,x,3.9,s*1.5);}
   }
-  for(const x of [-3.37,-.74,1.785,6.934]){
-    const hvac=x>6;
-    b.add(box(hvac?1.37:2.201,.149,1.533),iron,x,4.338,0);
-    b.add(box(hvac?1.419:2.22,.038,1.578),M.midGrey,x,4.419,0);
-    if(hvac||x< -2){
-      for(const s of sides) {
-        b.add(box(.976,.034,.574),dark,x,4.446,s*.366);
-        for(let i=-6;i<=6;i++)b.add(box(.023,.032,.592),M.grey,x+i*.069,4.462,s*.366);
-      }
-    }else{
-      for(const d of sides)b.add(box(.035,.018,1.507),M.grey,x+d*.836,4.447,0);
-    }
+  for(const s of sides)b.add(box(15.3,.05,.05),pale,-1.45,3.875,s*1.585);
+  // cooling-air intakes: four wire grilles let into the slopes behind the machine room
+  for(const x of [1.75,3.1])for(const s of sides){
+    b.add(box(1.16,.05,.78),pale,x,4.105,s*1.12,s*.447);b.add(box(1.04,.03,.66),M.black,x,4.125,s*1.13,s*.447);
+    for(let i=0;i<=5;i++)b.add(box(.02,.03,.66),M.grey,x-.5+i*.2,4.142,s*1.137,s*.447);
+    for(const d of [-.2,0,.2])b.add(box(1.04,.03,.018),M.grey,x,4.142-Math.abs(0)-d*.44,s*(1.137+d*.9),s*.447);
   }
-  for(const s of sides){
-    b.add(box(15.992,.074,.073),dark,-1.168,4.138,s*1.123);
-    for(let j=0;j<15;j++)b.add(box(.104,.092,.162),M.hood,-8.812+j*1.071,4.16,s*1.091);
-    for(const x of [-1.398,1.201,6.849]){
-      b.add(box(.958,.147,.054),M.black,x,4.352,s*.773);
-      for(let i=0;i<10;i++)b.add(box(.028,.128,.063),M.midGrey,x-.412+i*.092,4.35,s*.784);
-    }
-    for(const x of [-7.99,-5.22,-4.138,-2.35,-.795,1.414,2.846,5.556,6.294]){
-      b.add(insulatorGeo(.321,5,.044,.086),M.insul,x,4.273,s*.973);
-      b.add(cyl(.093,.046,10),rim,x,4.599,s*.973);
-    }
-    rod(b,[-8.01,4.637,s*.973],[6.321,4.637,s*.973],.022,M.copper);
-    for(const x of [-4.659,3.133]){
-      b.add(box(.32,.217,.317),M.midGrey,x,4.379,s*.484);
-      b.add(tubeAlong([new V3(x,4.472,s*.484),new V3(x,4.598,s*.652),new V3(x,4.639,s*.973)],.024,7,6),iron);
-    }
-  }
-  // One active collector and one stowed spare per section.
-  let live;
-  for(const x of [-6.569,4.321]){
-    b.add(box(2.53,.059,1.642),M.hood,x,4.303,0);
-    const p=makePantograph(4.32,{armMat:red,insulH:.148});
-    p.group.position.x=x;p.group.rotation.y=x>0?PI:0;
-    p.target=x<0?1:0;p.set(p.target);H.add(p.group);
-    if(x<0)live=p;
-  }
-  return live;
+  // bar from the pantograph to the breaker and on to the other half, on a few brown insulators
+  const wire=[[-8.7,.2],[-7.5,.2],[-6.7,.2],[-3.2,.3],[-2.2,.3],[-1.1,.3]];
+  for(const [x,z] of wire){b.add(insulatorGeo(.3,5,.045,.09,14),M.insul,x,Y,z);b.add(cyl(.05,.05,10),pale,x,Y+.32,z);}
+  rod(b,[-9.2,Y+.34,.2],[-6.7,Y+.34,.2],.018,M.midGrey);rod(b,[-3.6,Y+.34,.3],[-1.1,Y+.34,.3],.018,M.midGrey);
+  b.add(cyl(.09,.6,16),M.insul,-1.65,Y+.42,.3,0,0,PI/2);b.add(box(.2,.24,.24),pale,-1.05,Y+.42,.3);b.add(cyl(.12,.3,16),M.insulGrey,-2.7,Y+.15,-.3);
+  for(const [x,z,w,d] of [[-.2,0,1.1,.9],[4.9,0,1.2,.9],[-7.6,-.35,.8,.5]]){b.add(box(w,.05,d),pale,x,Y+.03,z);for(const e of sides)b.add(box(.08,.03,.04),M.grey,x+e*w*.36,Y+.07,z+d*.4);}
+  // one collector on each half, close to the coupling; the engine runs with the rear one up
+  const p=makePantograph(Y,{armMat:M.midGrey,headMat:M.midGrey,hornMat:M.grey,insulMat:M.insul,insulH:.16,fold:.2});
+  p.group.position.x=-4.9;p.target=lead?0:1;p.set(p.target);H.add(p.group);
+  return p;
 }
 
 function buildSection(lv,lead){
@@ -394,14 +380,14 @@ function buildSection(lv,lead){
   group.add(body);body.add(H);
   const {fx,blue}=shell(H,lv), b=new Batch();
   sidesAndLettering(H,b,lv);
-  cab(H,b,lv,fx,lead);
-  chassis(b);
+  cab(H,b,lv,fx,lead,blue);
+  const under=new Batch(), floor=new THREE.Group(); chassis(under); under.build(floor); dust(floor); H.add(floor);
   interSection(b,blue);
-  const live=roof(H,b);
+  const live=roof(H,b,lead);
   b.build(H);
   if(!lead)H.rotation.y=PI;
   const bogies=[1,-1].map(dir=>({...bogieBoBo({lifeguard:dir===(lead?1:-1)?dir:0}),x:dir*5.87}));
-  for(const bg of bogies)wheelDetail(bg);
+  for(const bg of bogies){wheelDetail(bg);dust(bg.group);}
   const v=makeVehicle({group,body,bogies,length:19.15,mass:90,kind:'loco',pantos:[live],name:'WAG-12B',
     cab:lead?{x:9.08,y:3.38}:null,height:yTop});
   v.decals=collectDecals(body);

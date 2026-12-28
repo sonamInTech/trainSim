@@ -12,7 +12,7 @@ import { wornRoof } from './roof.js';
 export const WAP5_LIVERIES = {
   gzb30022: {
     name: 'Ghaziabad "30022 भारतीय रेल"', number: '30022', shed: 'गाजियाबाद', brand: 'भारतीय रेल', brandFont: 'dev', brandCol: '#1f416f', banner: true,
-    base: '#ece5d9', red: '#e2360f', low: '#3f434b', note: 'Matches the supplied drawings of 30022 (side, front, roof and three-quarter view).',
+    base: '#ece5d9', red: '#c4310f', low: '#3f434b', note: 'Matches the supplied drawings of 30022 (side, front, roof and three-quarter view).',
   },
   gzb: {
     name: 'Ghaziabad (GZB) "30012 NAVJAGRAN"', number: '30012', shed: 'गाजियाबाद', brand: 'INDIAN RAILWAYS', brandFont: 'en', brandCol: '#22252a', named: 'NAVJAGRAN', namedFont: 'en',
@@ -29,19 +29,19 @@ export const WAP5_LIVERIES = {
 };
 
 const W = 1.576, NOSE = 8.66, BEAM = 8.36, y0 = 1.30, yTop = 4.02, SOLE = 1.666, EAVE = 3.57, RED = [[1.78, 2.025], [2.156, 2.41]], SLOPE = 0.47, DOOR = 5.85, sides = [-1, 1];
-// Nose behind its foremost line: tucked under at the sill, upright past the sockets, leaning back at the windows, then the domed roof.
+// Nose behind its foremost line: tucked under at the sill, upright past the sockets, leaning back at the windows, then the sloping cab roof.
 const rake = (y) => {
   if (y < 1.6) return 0.27 * ((1.6 - y) / 0.3) ** 2;
   if (y < 1.75) return 0;
   if (y < 2.1) return SLOPE * (y - 1.75) ** 2 / 0.7;
   if (y < 3.6) return 0.0823 + (y - 2.1) * SLOPE;
-  const d = y - 3.6; return 0.7873 + d * SLOPE + 5 * d * d;
+  const d = y - 3.6; return 0.7873 + d * SLOPE + 1.9 * Math.max(0, d - 0.02); // the cab roof falls to the windscreens as one plane
 };
 const rows = [];
 for (let i = 0; i <= 24; i++) rows.push([y0 + (3.62 - y0) * (i / 24), W - 0.012 * Math.max(0, y0 + (3.62 - y0) * (i / 24) - 2.6)]);
-for (let i = 1; i <= 9; i++) { const a = (i / 9) * PI / 2; rows.push([3.62 + (yTop - 3.62) * Math.sin(a), 0.94 + (W - 0.012 - 0.94) * Math.cos(a)]); }
+rows.push([3.645, 1.54], [3.7, 1.45], [3.78, 1.33], [3.86, 1.2], [3.93, 1.05], [3.98, 0.92], [yTop, 0.78]); // sloping shoulders like a house roof
 const ts = [0, 0.012, 0.025, 0.04, 0.055, 0.07, 0.085, 0.1, 0.12, 0.15, 0.3, 0.5, 0.7, 0.85, 0.88, 0.9, 0.915, 0.93, 0.945, 0.96, 0.975, 0.988, 1];
-const SHAPE = { L2: NOSE, W2: W, y0, yTop, rc: 0.58, rf: 0.01, rake, rows, ts, x0: 6.3, x1: 7.9, pinch: 0.06, p0: 2.1, ph: 1.9, bow: 0.12 };
+const SHAPE = { L2: NOSE, W2: W, y0, yTop, rc: 0.13, rf: 0.01, rake, rows, ts, x0: 6.3, x1: 7.9, pinch: 0.05, p0: 2.1, ph: 1.9, bow: 0.05 };
 
 let A5 = null; // materials of this type, made once
 function mats() {
@@ -49,11 +49,11 @@ function mats() {
   const buffer = canvasTex(256, 256, (g, w) => { const r = rng(7); g.fillStyle = '#313134'; g.fillRect(0, 0, w, w); const v = g.createRadialGradient(128, 128, 40, 128, 128, 128); v.addColorStop(0, 'rgba(38,38,42,.75)'); v.addColorStop(0.8, 'rgba(48,44,42,.4)'); v.addColorStop(0.95, 'rgba(84,66,54,.7)'); v.addColorStop(1, 'rgba(112,86,66,.85)'); g.fillStyle = v; g.fillRect(0, 0, w, w); for (let i = 0; i < 300; i++) { g.fillStyle = ['rgba(112,82,60,.38)', 'rgba(24,24,27,.5)', 'rgba(150,140,130,.3)'][i % 3]; const a = r() * 7, d = Math.sqrt(r()) * 126; g.beginPath(); g.ellipse(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 1 + r() * 4, 1 + r() * 2, a, 0, 7); g.fill(); } });
   const hose = canvasTex(16, 16, (g) => { g.fillStyle = '#2b2c2f'; g.fillRect(0, 0, 16, 16); g.fillStyle = '#0d0e10'; g.fillRect(0, 0, 6, 16); g.fillStyle = '#505257'; g.fillRect(9, 0, 3, 16); }); hose.wrapS = hose.wrapT = THREE.RepeatWrapping; hose.repeat.set(26, 1);
   const lamp = canvasTex(128, 128, (g, w) => { const v = g.createRadialGradient(64, 58, 4, 64, 64, 64); v.addColorStop(0, '#ffffff'); v.addColorStop(0.35, '#d9dedf'); v.addColorStop(0.8, '#8f979a'); v.addColorStop(1, '#5c6366'); g.fillStyle = v; g.fillRect(0, 0, w, w); g.strokeStyle = 'rgba(70,78,82,.35)'; g.lineWidth = 2; for (let i = 4; i < w; i += 9) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, w); g.stroke(); } });
-  const glass = canvasTex(256, 192, (g, w, h) => { g.fillStyle = '#50686f'; g.fillRect(0, 0, w, h); g.fillStyle = '#7f979b'; g.beginPath(); g.moveTo(w * 0.26, 0); g.lineTo(w * 0.8, 0); g.lineTo(w * 0.84, h); g.lineTo(w * 0.3, h); g.fill(); g.strokeStyle = 'rgba(60,80,86,.4)'; g.lineWidth = 5; for (const x of [0.36, 0.47, 0.6, 0.72]) { g.beginPath(); g.moveTo(w * x, 0); g.lineTo(w * (x + 0.03), h); g.stroke(); } const v = g.createLinearGradient(0, 0, w, h); v.addColorStop(0, 'rgba(230,242,246,.35)'); v.addColorStop(0.4, 'rgba(230,242,246,0)'); v.addColorStop(1, 'rgba(10,18,22,.35)'); g.fillStyle = v; g.fillRect(0, 0, w, h); });
+  const glass = canvasTex(256, 192, (g, w, h) => { g.fillStyle = '#27343a'; g.fillRect(0, 0, w, h); g.fillStyle = '#3d4f56'; g.beginPath(); g.moveTo(w * 0.26, 0); g.lineTo(w * 0.8, 0); g.lineTo(w * 0.84, h); g.lineTo(w * 0.3, h); g.fill(); g.strokeStyle = 'rgba(60,80,86,.4)'; g.lineWidth = 5; for (const x of [0.36, 0.47, 0.6, 0.72]) { g.beginPath(); g.moveTo(w * x, 0); g.lineTo(w * (x + 0.03), h); g.stroke(); } const v = g.createLinearGradient(0, 0, w, h); v.addColorStop(0, 'rgba(230,242,246,.35)'); v.addColorStop(0.4, 'rgba(230,242,246,0)'); v.addColorStop(1, 'rgba(10,18,22,.35)'); g.fillStyle = v; g.fillRect(0, 0, w, h); });
   A5 = {
     // running gear under its brown dust, a lighter shade for boxes; vertex colours carry shadow (soil)
-    paint: std({ color: 0x7f6c50, roughness: 0.82, metalness: 0.04, vertexColors: true }), pale: std({ color: 0x927d5f, roughness: 0.8, metalness: 0.04, vertexColors: true }), wheel: std({ color: 0x3f382f, roughness: 0.75, metalness: 0.2 }), rim: std({ color: 0x8f7f68, roughness: 0.45, metalness: 0.45 }),
-    front: std({ color: 0x3c3f44, roughness: 0.72, metalness: 0.15 }), rust: std({ color: 0x413b3a, roughness: 0.8, metalness: 0.25 }), roof: std({ color: 0x84868b, roughness: 0.6, metalness: 0.25 }), steel: std({ color: 0x9d9c98, roughness: 0.5, metalness: 0.45 }), cream: std({ color: 0xcfc7b8, roughness: 0.55 }), copper: std({ color: 0xc0623a, roughness: 0.4, metalness: 0.5 }), lead: std({ color: 0xe05a22, roughness: 0.5 }), cock: std({ color: 0xe0b01c, roughness: 0.45 }),
+    paint: std({ color: 0x675b49, roughness: 0.82, metalness: 0.04, vertexColors: true }), pale: std({ color: 0x7a6d58, roughness: 0.8, metalness: 0.04, vertexColors: true }), wheel: std({ color: 0x3f382f, roughness: 0.75, metalness: 0.2 }), rim: std({ color: 0x8f7f68, roughness: 0.45, metalness: 0.45 }),
+    front: std({ color: 0x3c3f44, roughness: 0.72, metalness: 0.15 }), rust: std({ color: 0x413b3a, roughness: 0.8, metalness: 0.25 }), roof: std({ color: 0x8d9093, roughness: 0.6, metalness: 0.25 }), steel: std({ color: 0x9d9c98, roughness: 0.5, metalness: 0.45 }), cream: std({ color: 0xcfc7b8, roughness: 0.55 }), copper: std({ color: 0xc0623a, roughness: 0.4, metalness: 0.5 }), lead: std({ color: 0xe05a22, roughness: 0.5 }), cock: std({ color: 0xe0b01c, roughness: 0.45 }),
     buffer: std({ map: buffer, roughness: 0.75, metalness: 0.2 }), hose: std({ map: hose, roughness: 0.7 }), lamp: std({ map: lamp, roughness: 0.15, metalness: 0.25 }), glass: std({ map: glass, roughness: 0.1, metalness: 0.15 }), bronze: std({ color: 0x6f6654, roughness: 0.6, metalness: 0.35 }),
   };
   return A5;
@@ -69,7 +69,7 @@ export function buildWAP5(liveryId = 'gzb30022') {
   const lv = WAP5_LIVERIES[liveryId] || WAP5_LIVERIES.gzb30022, X = locoMats(), A = mats();
   const { shell, cap, back, fx, hwAt, skin, flank, fitter } = bentLoco(SHAPE);
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
-  const stripes = [[y0, SOLE, lv.low], [SOLE, SOLE + 0.01, '#23262b'], ...RED.map(([a, c]) => [a, c, lv.red]), [EAVE, yTop, '#84868b']];
+  const stripes = [[y0, SOLE, lv.low], [SOLE, SOLE + 0.01, '#23262b'], ...RED.map(([a, c]) => [a, c, lv.red]), [EAVE, yTop, '#8f9294']];
   const roofWear = (g, w, Y, k) => { const r = rng(11); g.fillStyle = 'rgba(50,54,60,.5)'; g.fillRect(0, Y(EAVE) - 1, w, 2); g.fillRect(0, Y(3.68), w, 2 * k); for (let i = 0; i < 260; i++) { g.fillStyle = i % 3 ? 'rgba(60,60,62,.22)' : 'rgba(200,205,212,.2)'; g.fillRect(r() * w, Y(EAVE + r() * 0.44), (2 + r() * 16) * k, (1 + r() * 2) * k); } };
   const sidePaint = liveryMaterial(y0, yTop, (g, w, h, Y) => { bands(g, w, Y, lv.base, stripes); wear(g, w, h, Y, 1100, 3); roofWear(g, w, Y, 1); wornRoof(g, w, Y, EAVE, yTop, 17); }, { rough: 0.5, clearcoat: 0.25 });
   const endPaint = liveryMaterial(y0, yTop, (g, w, h, Y) => {
@@ -96,14 +96,14 @@ export function buildWAP5(liveryId = 'gzb30022') {
 
   // roof: joints, lifting clamps, copper bus bar over brown posts, breaker, grille, hatches
   const R = yTop, clampX = [6.1, 4.77, 2.73, 0.61, -1.5, -2.96, -4.97, -6.3];
-  for (const x of [6.1, 2.73, 0.61, -1.5, -2.96, -6.3]) { b.add(box(0.014, 0.008, 1.9), M.black, x, R + 0.003, 0); for (const s of sides) b.add(box(0.014, 0.008, 0.62), M.black, x, 3.93, s * 1.18, s * 0.42); }
-  for (const x of clampX) for (const s of sides) { b.add(box(0.13, 0.03, 0.26), A.roof, x, R - 0.02, s * 1.05, s * 0.2); b.add(box(0.05, 0.07, 0.17), A.steel, x, R + 0.02, s * 1.05, s * 0.2); b.add(cyl(0.022, 0.09, 8), A.steel, x, R + 0.04, s * 1.0, 0, 0, PI / 2); }
+  for (const x of [6.1, 2.73, 0.61, -1.5, -2.96, -6.3]) { b.add(box(0.014, 0.008, 1.9), M.black, x, R + 0.003, 0); for (const s of sides) b.add(box(0.014, 0.008, 0.72), M.black, x, 3.858, s * 1.215, s * 0.55); }
+  for (const x of clampX) for (const s of sides) { b.add(box(0.13, 0.03, 0.26), A.roof, x, R - 0.085, s * 1.06, s * 0.5); b.add(box(0.05, 0.07, 0.17), A.steel, x, R - 0.05, s * 1.06, s * 0.5); b.add(cyl(0.022, 0.09, 8), A.steel, x, R - 0.01, s * 1.0, 0, 0, PI / 2); }
   const post = (x, z, h, r, n) => { b.add(insulatorGeo(h, n, r * 0.55, r, 16), X.porcelain, x, R + 0.03, z); b.add(box(r * 2.6, 0.03, r * 3.4), A.roof, x, R + 0.015, z); b.add(cyl(r * 0.45, 0.05, 10), A.steel, x, R + h + 0.05, z); };
   post(0.97, 0, 0.5, 0.13, 6); post(-0.63, 0, 0.36, 0.2, 6); post(-1.2, 0, 0.38, 0.21, 6);
   b.add(tubeAlong([new V3(2.52, R + 0.12, 0), new V3(2.3, R + 0.13, 0), new V3(2.24, R + 0.27, 0), new V3(1.9, R + 0.3, 0), new V3(0.97, R + 0.33, 0.02), new V3(-0.4, R + 0.44, 0), new V3(-0.6, R + 0.43, 0), new V3(-0.63, R + 0.36, 0)], 0.018, 60, 7), A.copper);
   for (const x of [2.7, -2.92]) { b.add(box(0.42, 0.04, 0.5), A.roof, x, R + 0.02, 0); b.add(box(0.34, 0.13, 0.34), A.steel, x, R + 0.1, 0); for (const c of sides) for (const d of sides) b.add(cyl(0.013, 0.01, 6), M.dark, x + c * 0.13, R + 0.17, d * 0.13); } b.add(cyl(0.016, 0.3, 7), A.copper, -2.6, R + 0.1, 0, 0, 0, PI / 2);
   b.add(box(0.98, 0.1, 0.66), A.steel, -2.05, R + 0.05, 0); { const g = sheet(0.84, 0.52, 0.08); b.add(g, X.mesh, -2.05, R + 0.108, 0, -PI / 2); }
-  for (const [x, z, w, d] of [[1.75, 0.68, 0.96, 0.62], [1.75, -0.86, 0.92, 0.4]]) { b.add(box(w, 0.03, d), A.steel, x, R + (Math.abs(z) > 0.8 ? 0.0 : 0.012), z, z < -0.8 ? -0.1 : 0); for (const c of [-1, 0, 1]) for (const q of sides) b.add(cyl(0.016, 0.014, 6), M.dark, x + c * (w / 2 - 0.05), R + (z < -0.8 ? 0.012 : 0.03), z + q * (d / 2 - 0.05)); }
+  for (const [x, z, w, d] of [[1.75, 0.5, 0.96, 0.56], [1.75, -0.86, 0.92, 0.4]]) { b.add(box(w, 0.03, d), A.steel, x, R + (Math.abs(z) > 0.8 ? -0.03 : 0.012), z, z < -0.8 ? -0.33 : 0); for (const c of [-1, 0, 1]) for (const q of sides) b.add(cyl(0.016, 0.014, 6), M.dark, x + c * (w / 2 - 0.05), R + (z < -0.8 ? 0.012 : 0.03), z + q * (d / 2 - 0.05)); }
   // orange flexible leads from the pantograph foot down to the roof box
   for (const e of sides) for (const d of [0, 0.1]) b.add(tubeAlong([new V3(e * (3.55 + d), R + 0.42, 0.42), new V3(e * (3.25 + d), R + 0.47, 0.36), new V3(e * (3.05 + d * 0.5), R + 0.36, 0.2), new V3(e * (2.98 + d * 0.5), R + 0.14, 0.06)], 0.02, 20, 7), A.lead);
   for (const e of sides) { b.add(box(0.5, 0.05, 0.5), A.roof, e * 5.5, R + 0.025, 0); b.add(box(0.42, 0.24, 0.42), A.steel, e * 5.5, R + 0.16, 0); }
@@ -166,7 +166,7 @@ function cabEnd(sign, { skin, flank, hwAt, fitter, X, A, lv }) {
 
   // windscreens deep in black rubber behind their cages, with clamps, wipers and the drip strip above
   for (const c of [0.6, -0.6]) {
-    const cy = 3.183, w = 1.09, h = 0.87; lay(panel(w, h, 0.17).rotateY(PI / 2), M.rubber, cy, c, 0.022); lay(frameGeo(w, h, 0.17, 0.15, 0.05).rotateY(PI / 2), M.rubber, cy, c, 0.012); const p = new THREE.PlaneGeometry(0.76, 0.56, 4, 2).rotateY(PI / 2); lay(p, A.glass, cy, c, 0.036);
+    const cy = 3.183, w = 0.98, h = 0.76; lay(panel(w, h, 0.12).rotateY(PI / 2), M.rubber, cy, c, 0.014); lay(frameGeo(w, h, 0.12, 0.045, 0.03).rotateY(PI / 2), A.rust, cy, c, 0.012); lay(panel(0.88, 0.66, 0.08).rotateY(PI / 2), A.glass, cy, c, 0.022);
     const pts = [], r = 0.15, cw = 1.04, ch = 0.8; for (let k = 0; k <= 28; k++) { const q = Math.floor(k / 7) % 4, a = (k % 7) / 7 * PI / 2 + q * PI / 2, sx = [1, -1, -1, 1][q], sy = [1, 1, -1, -1][q]; pts.push(S(cy + 0.015 + sy * (ch / 2 - r) + Math.sin(a) * r, c + sx * (cw / 2 - r) + Math.cos(a) * r, 0.115)); } for (let i = 1; i < pts.length; i++) rod(pts[i - 1], pts[i], 0.012, M.black);
     for (let i = 1; i < 18; i++) { const z = c - cw / 2 + i * cw / 18, e = i < 3 || i > 15 ? 0.07 : 0; rod(S(cy - 0.38 + e, z, 0.115), S(cy + 0.41 - e, z, 0.115), 0.0055, M.black, 4); }
     for (const y of [3.4, 2.94]) for (const d of sides) { lay(box(0.05, 0.07, 0.1), A.cream, y, c + d * 0.545, 0.06); lay(box(0.03, 0.05, 0.05), A.cream, y, c + d * 0.545, 0.1); }
@@ -196,7 +196,8 @@ function cabEnd(sign, { skin, flank, hwAt, fitter, X, A, lv }) {
   hose([[0.14, 1.0, 0.44], [0.2, 0.85, 0.47], [0.24, 0.6, 0.53], [0.2, 0.4, 0.58]]); hose([[0.2, 0.88, 0.25], [0.26, 0.74, 0.31], [0.28, 0.56, 0.42], [0.22, 0.4, 0.53]]); hose([[0.14, 1.0, -0.56], [0.22, 0.82, -0.61], [0.24, 0.6, -0.69], [0.2, 0.4, -0.76]]); end(0.14, 1.06, 0.43); b.add(box(0.05, 0.05, 0.2), A.steel, BEAM + 0.14, 1.14, 0.48); end(0.2, 0.9, 0.25); end(0.2, 0.37, 0.59); end(0.22, 0.37, 0.53); end(0.2, 0.36, -0.77);
   b.add(cyl(0.05, 0.11, 12), A.cock, BEAM + 0.14, 1.05, -0.55); b.add(cyl(0.032, 0.2, 10), A.cock, BEAM + 0.14, 1.07, -0.55, PI / 2); b.add(cyl(0.018, 0.16, 8), A.cock, BEAM + 0.14, 1.18, -0.57); b.add(cyl(0.03, 0.03, 12), A.cock, BEAM + 0.14, 1.27, -0.57, PI / 2); b.add(cyl(0.045, 0.1, 12), X.red, BEAM + 0.16, 0.9, -0.42, PI / 2); b.add(cyl(0.035, 0.09, 12), X.red, BEAM + 0.15, 0.95, -0.46); b.add(cyl(0.028, 0.06, 10), X.red, BEAM + 0.16, 0.89, -0.35, PI / 2);
 
-  // cab roof: two horns on one stand, lifting eyes
+  // cab roof: hooded lamp, two horns on one stand, lifting eyes
+  b.add(box(0.16, 0.14, 0.2), A.roof, 6.98, yTop + 0.03, 0); b.add(cyl(0.11, 0.2, 18), M.dark, 7.0, yTop + 0.2, 0, 0, 0, PI / 2); b.add(cyl(0.088, 0.02, 18), M.black, 7.1, yTop + 0.2, 0, 0, 0, PI / 2); b.add(box(0.12, 0.02, 0.2), M.dark, 7.12, yTop + 0.31, 0);
   const bell = new THREE.LatheGeometry([[0.035, 0], [0.038, 0.12], [0.034, 0.3], [0.045, 0.42], [0.075, 0.5], [0.11, 0.54], [0.115, 0.55], [0.103, 0.548], [0.065, 0.48], [0.03, 0.38]].map(([r, h]) => new THREE.Vector2(r, h)), 20), rt = yTop;
   b.add(box(0.62, 0.05, 0.46), A.roof, 6.62, rt + 0.02, 0); for (const [z, x, y] of [[0.13, 6.44, 0.3], [-0.13, 6.36, 0.22]]) { b.add(bell, A.rust, x, rt + y, z, 0, 0, -PI / 2); b.add(cyl(0.055, 0.07, 12), A.rust, x, rt + y, z, 0, 0, PI / 2); b.add(cyl(0.034, 0.02, 12), M.black, x + 0.42, rt + y, z, 0, 0, PI / 2); for (const d of [0.06, 0.32]) b.add(box(0.06, y - 0.03, 0.07), A.rust, x + d, rt + y / 2, z); }
   for (const s of sides) { const e = new V3(6.55, rt - 0.03, s * 0.92); b.add(cyl(0.05, 0.03, 12), A.steel, e.x, e.y + 0.02, e.z); b.add(new THREE.TorusGeometry(0.035, 0.011, 6, 14), A.steel, e.x, e.y + 0.08, e.z); }

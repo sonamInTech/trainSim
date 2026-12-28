@@ -90,7 +90,7 @@ export const TRAINS = {
     notes: 'The same body as the WAP-7, in green with the yellow V on its front, drawn after photographs of 31179 (Wikimedia Commons). Built for heavy coal and container rakes.',
   },
   wag12b: {
-    id: 'wag12b', name: 'WAG-12B', category: 'electric', builder: (lv) => buildWAG12B(lv), liveries: WAG12B_LIVERIES, defaultLivery: 'gmo',
+    id: 'wag12b', name: 'WAG-12B', category: 'electric', builder: (lv) => buildWAG12B(lv), liveries: WAG12B_LIVERIES, defaultLivery: 'sre',
     desc: 'Alstom Prima T8 twin-section 25 kV AC heavy electric freight locomotive built at Madhepura; India\'s most powerful locomotive at 12,000 kW (16,000 hp).',
     specs: [['Axle arrangement', 'Bo-Bo + Bo-Bo (twin articulated sections)'], ['Length (overall)', '38,300 mm (2 × 19,150 mm)'], ['Width', '3,200 mm'], ['Height (roof)', '4,260 mm (pantograph locked)'], ['Weight', '180 t (2 × 90 t)'], ['Power', '12,000 kW (16,000 hp)'], ['Starting tractive effort', '706 kN'], ['Max speed', '120 km/h'], ['Traction', '25 kV AC, 50 Hz IGBT']],
     phys: { powerKW: 12000, teKN: 706, vmax: 120, mass: 180, service: 0.55, emergency: 1.0, sound: 'electric', horn: [293, 370, 440] },

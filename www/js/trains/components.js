@@ -298,7 +298,7 @@ export function locoMats() {
   if (OWN) return OWN;
   const std = (o) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });
   const rep = (t, u, v) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(u, v); t.anisotropy = 4; return t; };
-  const mesh = canvasTex(64, 64, (g, w) => { g.fillStyle = '#23211f'; g.fillRect(0, 0, w, w); for (let i = 0; i < 4; i++) { g.fillStyle = '#6d6962'; g.fillRect(0, i * 16, w, 6); g.fillStyle = '#85817a'; g.fillRect(i * 16, 0, 5, w); } });
+  const mesh = canvasTex(64, 64, (g, w) => { g.fillStyle = '#23211f'; g.fillRect(0, 0, w, w); for (let i = 0; i < 4; i++) { g.fillStyle = '#45423c'; g.fillRect(0, i * 16, w, 6); g.fillStyle = '#57534b'; g.fillRect(i * 16, 0, 5, w); } });
   const slats = canvasTex(32, 128, (g, w, h) => { for (let i = 0; i < 8; i++) { const v = g.createLinearGradient(0, i * 16, 0, i * 16 + 16); v.addColorStop(0, '#8b8f92'); v.addColorStop(0.5, '#4c4f52'); v.addColorStop(1, '#17181a'); g.fillStyle = v; g.fillRect(0, i * 16, w, 16); } });
   const buffer = canvasTex(256, 256, (g, w) => {
     g.fillStyle = '#c9cbcc'; g.fillRect(0, 0, w, w); g.fillStyle = 'rgba(110,104,96,.25)'; for (let i = 0; i < 60; i++) { const a = i * 2.4, r = 30 + (i * 37) % 95; g.beginPath(); g.arc(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r, 2 + (i * 7) % 6, 0, 7); g.fill(); }
