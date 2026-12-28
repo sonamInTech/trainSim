@@ -39,10 +39,10 @@ export function stationMaterials() {
   return SM;
 }
 const C = (h) => new THREE.Color(h);
-function boardDecal(lines, w = 4.2, h = 1.5) {
+function boardDecal(lines, w = 4.2, h = 1.5, bg = '#f5c518', ink = '#111') {
   const t = canvasTex(1024, 366, (g, W, H) => {
-    g.fillStyle = '#f5c518'; g.fillRect(0, 0, W, H); g.strokeStyle = '#111'; g.lineWidth = 14; g.strokeRect(7, 7, W - 14, H - 14);
-    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = bg; g.fillRect(0, 0, W, H); g.strokeStyle = ink; g.lineWidth = 14; g.strokeRect(7, 7, W - 14, H - 14);
+    g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
     const n = lines.length;
     lines.forEach(([txt, font], i) => { let size = n === 3 ? 92 : 120; g.font = `800 ${size}px ${font}`; while (g.measureText(txt).width > W - 80 && size > 40) { size -= 4; g.font = `800 ${size}px ${font}`; } g.fillText(txt, W / 2, H * (i + 0.55) / n); });
   });

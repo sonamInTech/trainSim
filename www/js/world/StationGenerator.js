@@ -179,6 +179,42 @@ export function buildDistinctStation(path, st, region, big, r) {
     }
     addEntranceCanopy(b, S, 36, -D, y0, white);
     addBuildingSign(f, st, y0 + H + 2.6, 26, 1.5, D);
+  } else if (stStyle === 'pnbe_arch' && st.bihar) {
+    // Patna north entrance. Broad, shallow arches span both levels of the wings.
+    const cream = C('#f2e8d7'), dark = C('#324248'), H = 11.6;
+    const wall = (x,y,z,w,h,d,col) => b.add(box(w,h,d),S.plain,x,y,z,0,0,0,1,1,1,col);
+    wall(0,y0+H/2,-D/2,L,H,D,cream);
+    wall(0,y0+H,-D/2,L+.6,.36,D+.8,C('#ded4c6'));
+    const opening = new THREE.Shape();
+    opening.moveTo(-4,0); opening.lineTo(-4,2.2);
+    opening.quadraticCurveTo(0,3.9,4,2.2); opening.lineTo(4,0); opening.closePath();
+    const arch = new THREE.ExtrudeGeometry(opening,{depth:.24,bevelEnabled:false,curveSegments:10});
+    const n = Math.floor((L/2-15)/9);
+    for (const side of [1,-1]) {
+      const z = side>0 ? 0 : -D;
+      for (let i=-n-1;i<=n+1;i++) {
+        const x = i*9;
+        wall(x,y0+2.08,z+side*.08,7.9,4.16,.25,dark);
+        for (const dx of [-2.6,0,2.6])
+          wall(x+dx,y0+2.1,z+side*.27,.13,4.2,.19,cream);
+        b.add(arch,S.plain,x,y0+7,z-.12,0,0,0,1,1,1,dark);
+        for (const dx of [-2,0,2]) wall(x+dx,y0+8.44,z+side*.15,.08,2.88,.1,cream);
+        wall(x,y0+6.78,z+side*.35,8.6,.25,1,C('#cabdaf'));
+        for (const dx of [-4.27,4.27])
+          wall(x+dx,y0+H/2,z+side*.5,.5,H,1.3,cream);
+      }
+      for (const dir of [-1,1]) {
+        const title=boardMesh(dir*side<0 ? st.hi : 'PATNA JN.',10,2.1,'#211e23','#ff5637',dir*side<0?FONT.dev:FONT.bar);
+        title.material.emissiveMap=title.material.map;
+        title.material.emissive.setHex(0xffffff);
+        title.material.emissiveIntensity=.85;
+        title.position.set(dir*7,y0+H+1.63,z+side*.24);
+        title.rotation.y=side>0?0:PI;
+        f.add(title);
+      }
+    }
+    wall(0,y0+H+1.36,-D/2,26,2.72,D+.35,cream);
+    addEntranceCanopy(b,S,30,-D,y0,cream);
   } else if (stStyle === 'lko_charbagh' || stStyle === 'pnbe_arch') {
     // Lucknow Charbagh (Mughal-Awadhi chessboard cupolas) & Patna Jn (creamy arched Indo-Saracenic terminal)
     const pink = C(stStyle === 'lko_charbagh' ? '#b35640' : '#f3e9da'), trim = C('#f9f3e7'), H = 13;

@@ -664,7 +664,7 @@ function openFree() {
       return;
     }
     startSession({
-      aerial: freeRoute === requested && new URLSearchParams(location.search).get('view') === 'aerial',
+      initialView: freeRoute === requested ? new URLSearchParams(location.search).get('view') : null,
       route: freeRoute, from: parseInt($('#fFrom').value, 10) || 0, to: parseInt($('#fTo').value, 10),
       formation: f, loco: FORMATIONS[f].trainset ? undefined : $('#fLoco').value, locoLivery: $('#fLivery').value,
       weather: $('#fWeather').value, time: parseFloat($('#fTime').value),

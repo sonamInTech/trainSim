@@ -652,7 +652,10 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
 // Build every Bihar station with the same platform layout as the drive.
 {
   const { REAL } = await import('../www/js/data/real/lines.js');
-  const { stationBridges } = await import('../www/js/world/station.js');
+  const { stationBridges, stationMaterials, turnShift, frameAt } = await import('../www/js/world/station.js');
+  const { turnedPath } = await import('../www/js/rail/network.js');
+  const { CameraRig } = await import('../www/js/game/camera.js');
+  const { forecourt } = await import('../www/js/world/biharForecourt.js');
   const { decodeLine } = await import('../www/js/world/corridor.js');
   const { shelterRuns } = await import('../www/js/world/biharStations.js');
   const { bridgeGap } = await import('../www/js/world/footbridge.js');
@@ -676,6 +679,24 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
       assert.ok(net.nearTrack(p.s,p.d)>=4.8);
     }
     for (const st of layout.stations) {
+      if (['MBI','SPJ','PNBE'].includes(st.id)) {
+        const path = st.side ? turnedPath(line,st.s,turnShift(st)) : line;
+        const frame = frameAt(path,st.s,0,-.39), cars = [];
+        forecourt(frame,st.id,stationMaterials(),cars,false);
+        assert.ok(cars.some(v => v.type==='auto'));
+        for (const car of cars) {
+          const local = frame.worldToLocal(new THREE.Vector3(car.x,car.y,car.z));
+          assert.ok(local.z < -30 && local.z > -45 && Math.abs(local.y)<.01,st.id);
+        }
+        const cam = new THREE.PerspectiveCamera();
+        const rig = new CameraRig(cam,{style:{},addEventListener(){},removeEventListener(){}});
+        const train = {length:100,vehicles:[{}],headWorld:v=>line.world(st.s,0,2,v)};
+        rig.setMode('entrance');
+        rig.update(.1,{path:line,train,sHead:st.s,heading:line.at(st.s,{}).h,platforms:[st]});
+        assert.ok(frame.worldToLocal(cam.position.clone()).z < -45,'street side at '+st.id);
+        assert.ok(rig.look.distanceTo(path.world(st.s,-28,4.2))<.01,'entrance focus at '+st.id);
+        rig.dispose();
+      }
       if (st.id==='SPJ') {
         const sign = st.side ? -1 : 1;
         junction.push([-240,0,240].flatMap(s => [0,28.6,57.2].map(d => {

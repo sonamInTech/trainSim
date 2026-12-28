@@ -6,7 +6,8 @@ import { yardDetail } from './yardDetail.js';
 import { Builder } from './buildings.js';
 import { cityLook, townSize } from './cityStyles.js';
 import { buildStationYard } from './stationYard.js';
-import { stationBridges, turnShift } from './station.js';
+import { forecourt } from './biharForecourt.js';
+import { stationBridges, turnShift, frameAt, stationMaterials } from './station.js';
 import { turnedPath } from '../rail/network.js';
 import { parkMany } from './vehicles.js';
 
@@ -21,6 +22,18 @@ export function* realYardGen(world, st) {
   const clear = (s, d) => { const p = P.world(s, d, 0), x = p.x, z = p.z; return !officeAt(st,own(s),st.side?k-d:d,14) && !land.isTaken(x, z) && land.wet(x, z) < 0.1 && land.roads.hit(x, z) > 1.5 && Math.abs(land.surface(x, z) - world.path.at(own(s), {}).y) < 2.4; };
   const ok = (s, d) => d === 0 || (d < 0 ? [-11.5, 0, 11.5] : [-4, 0, 4]).every((u) => clear(s, d + u)), reach = size > 0.85 ? 80 : size > 0.45 ? 40 : -60; // a small station has a stand and an office, no more
   const yard = yield* buildStationYard({ B, F, g, st, S, r, region, size, bench: false, ok, lite: world.lite, s0: st.s0 - reach, s1: st.s1 + reach, bridges: stationBridges(st, region).map(own), track: (s, d) => world.net.nearTrack(own(s), st.side ? k - d : d) }); yield;
+  if (st.bihar && ['MBI','SPJ','PNBE'].includes(st.id)) {
+    const frame = frameAt(P,c,0,-.39);
+    forecourt(frame,st.id,stationMaterials(),yard.cars,world.lite);
+    if (st.id === 'MBI') {
+      B.at(frame.position.x,frame.position.z,frame.position.y,frame.rotation.y);
+      for (const side of [-1,1]) {
+        B.tree(side*20,-39,'neem',.74);
+        B.tree(side*31,-34,'mango',.85);
+      }
+    }
+    g.add(frame);
+  }
   yield* B.buildGen(g);
   if (land.sidings) yield* yardDetail(world,st,g,B.trees);
   yield* parkMany(g, yard.cars, region, world.gfx.shadows !== 'off', world.lite); return g;

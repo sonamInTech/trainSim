@@ -16,6 +16,20 @@ The 10 m Sentinel-2 imagery and 30 m Copernicus terrain cannot resolve individua
 
 Use the Aerial camera to inspect a station from above. Drag to rotate and use the wheel or pinch to change altitude. The links can select this view with `&view=aerial`.
 
+Choose **Entrance** with the camera button, or add `&view=entrance` to a route link and press **Start driving**. Drag to orbit the entrance. Pinch or scroll to zoom. The camera follows the train from above between stations. Select **Follow** or **Cab** for driving.
+
+### Street-level references
+
+Google Maps was inspected manually for visible details. The game draws original 3D models and artwork offline. Forecourt depths, stall and vehicle positions, artwork and building dimensions are estimates fitted to the simulator. These views come from different years and can predate redevelopment.
+
+| Station | Reference | Details used |
+| --- | --- | --- |
+| Madhubani | December 2019 contributor panorama and July 2023 Street View on the Madhubani–Sakri highway | Low mural frontage, yellow supports, roof sign, Maithili welcome gate, trees and auto stand |
+| Samastipur Junction | June 2023 Street View on Station Road | Broad gate with red lettering, painted office frontage, stalls and a green steam locomotive on display |
+| Patna Junction | November 2018 contributor panorama at the main entrance | Two-storey arcades, red roof signs, high lighting masts and parking |
+
+### Map geometry
+
 The map overlays tracks around 42 station sites, with platform features at 20 of them. Station pins use each site's latitude and longitude. The train marker follows its dispatched track. Both approaches to Samastipur use a shared track axis. Several other yards have a lateral adjustment based on the mapped platform edges.
 
 The source geometry is in `www/js/data/real/biharRail.js`. The import script `scripts/real/bihar_detail.py` includes the Overpass queries and accepts the two local JSON exports. Outlying sidings in the 3D scene are scenery. They stop short of conflicting tracks, roads and water. Footbridges snap to the spacing of the overhead wires, and platform shelters fit the driveable railway. The buildings at Khudiram Bose Pusa, Muzaffarpur and the south side of Patna use mapped wall outlines. Those that conflict with the simulated platforms move outward. Heights, paint and windows are estimates.

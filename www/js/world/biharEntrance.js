@@ -12,7 +12,7 @@ export function entranceBays(st) {
 
 export const entranceHalf = bays => bays * bay / 2 + 3;
 
-function paintedPanel() {
+function paintedPanel(floral = false) {
   const map = canvasTex(512, 256, (g,w,h) => {
     g.fillStyle = '#f9d992'; g.fillRect(0,0,w,h);
     g.strokeStyle = '#472421'; g.lineWidth = 5;
@@ -21,6 +21,20 @@ function paintedPanel() {
       g.fillStyle = (x & 32) ? '#b53728' : '#105f62';
       g.beginPath(); g.moveTo(x-13,y); g.lineTo(x,y-11); g.lineTo(x+13,y);
       g.lineTo(x,y+11); g.fill();
+    }
+    if (floral) {
+      for (const x of [94,256,418]) {
+        g.save(); g.translate(x,128);
+        for (let i=0;i<12;i++) {
+          g.rotate(Math.PI/6);
+          g.fillStyle = i%2 ? '#1d7468' : '#b53728';
+          g.beginPath(); g.ellipse(0,51,10,27,0,0,Math.PI*2); g.fill(); g.stroke();
+        }
+        g.fillStyle = '#f89b29';
+        g.beginPath(); g.arc(0,0,23,0,Math.PI*2); g.fill(); g.stroke();
+        g.restore();
+      }
+      return;
     }
     // Two facing fish, with striped fins and a flowering stem between them.
     g.translate(256,128);
@@ -51,24 +65,40 @@ function paintedPanel() {
 
 export function buildEntrance(frame, st, bays, S, boardDecal) {
   const b = new Batch(), small = bays === 3, L = bay*bays, D = small ? 6 : 14;
-  const junction = st.id === 'SPJ';
-  const plaster = junction ? '#efdfc7' : '#f8e4bc', trim = junction ? '#9c5446' : '#a44532', shade = '#303e42';
+  const junction = st.id === 'SPJ', mithila = st.id === 'MBI';
+  const plaster = junction ? '#f8f4ea' : '#f8e4bc', trim = mithila ? '#872336' : '#a44532', shade = '#303e42';
   const block = (x,y,z,w,h,d,color) =>
     b.add(box(w,h,d), S.plain, x,y,z, 0,0,0, 1,1,1, new THREE.Color(color));
   block(0,.7,-D/2,L+5,1.4,D+5,'#9e9686');
   block(0,3.4,-D/2,L,4,D,plaster);
   block(0,1.72,-D/2,L+.08,.64,D+.08,trim);
   block(0,5.46,-D/2,L+.8,.24,D+.8,'#bdb6a9');
-  const panel = st.id === 'MBI' && paintedPanel();
+  const panel = mithila && paintedPanel();
+  const flowers = mithila && paintedPanel(true);
+  const yellow = '#f2b332';
+  if (mithila) {
+    // A low, continuous painted parapet and a freestanding rooftop nameboard.
+    block(0,6.18,-D/2,L,1.9,D,plaster);
+    block(0,7.25,-D/2,L+.9,.33,D+.9,trim);
+    block(0,7.43,-D/2,L-.1,.06,D-.12,'#c5baaa');
+    block(0,8.72,-D/2,6.25,2.85,.28,'#fff8e7');
+  }
   for (const side of [1,-1]) {
     const face = side===1 ? 0 : -D;
     const at = z => face + side*z;
     block(0,4.93,at(1.12),L+.6,.19,2.7,'#d7c5a8');
-    block(0,4.85,at(2.46),L+.6,.28,.13,trim);
+    block(0,4.85,at(2.46),L+.6,.28,.13,mithila ? yellow : trim);
+    if (mithila) {
+      block(0,6.07,at(2.05),L+.34,2.1,.5,plaster);
+      block(0,7.25,at(1.4),L+.9,.33,2.64,trim);
+    }
     for (let i=0;i<=bays;i++) {
       const x = i*bay-L/2;
-      block(x,3.1,at(2.08),.29,3.4,.29,plaster);
-      block(x,1.84,at(2.08),.37,.88,.37,trim);
+      if (mithila) {
+        block(x,4.25,at(2.29),.38,5.7,.56,yellow);
+        if (i<bays) b.add(panel.geometry,i%2 ? flowers.material : panel.material,x+bay/2,6.07,at(2.32),0,side<0?Math.PI:0,0,1.25,1,1);
+      } else block(x,3.1,at(2.08),.29,3.4,.29,plaster);
+      block(x,1.84,at(mithila ? 2.29 : 2.08),.43,.88,.61,trim);
       if (i===bays) continue;
       const k=i-(bays-1)/2, mid=k*bay;
       if (Math.abs(k) <= (small ? 0 : 1)) {
@@ -84,19 +114,32 @@ export function buildEntrance(frame, st, bays, S, boardDecal) {
         for (let j=-3;j<=3;j++) block(mid+j*.31,3.33,at(.17),.045,1.65,.05,'#b6aca0');
       }
     }
-    const board = boardDecal([[st.hi,FONT.dev],[st.name.toUpperCase(),FONT.bar]],small?4.8:7,small?1.5:2.2);
-    board.position.set(0,small?5.99:7.46,at(.32)); board.rotation.y=side===1 ? 0 : Math.PI;
+    const lines = [[st.hi,FONT.dev],[st.name.toUpperCase(),FONT.bar]];
+    const board = mithila ? boardDecal(lines,6.2,2.8,'#fff8e7','#ac1f24')
+      : boardDecal(lines,small?4.8:7,small?1.5:2.2);
+    board.position.set(0,mithila?8.72:small?5.99:7.46,mithila ? -D/2+side*.16 : at(.32)); board.rotation.y=side===1 ? 0 : Math.PI;
     frame.add(board);
   }
-  const W = small ? 6 : junction ? L : bay*5, H = small ? 1.4 : 3.6;
+  if (mithila) { b.build(frame); return frame; }
+  const W = small ? 6 : L, H = small ? 1.4 : 3.6;
   block(0,5.5+H/2,-D/2,W,H,D+.46,plaster);
-  block(0,5.5+H,-D/2,W+.7,.22,D+1,trim);
+  block(0,5.5+H,-D/2,W+.7,.22,D+1,junction ? plaster : trim);
   if (!small) for (const x of [-10,-6,6,10]) {
     block(x,7.35,-D/2,3,1.88,D+.55,shade);
     for (const dx of [-1,0,1]) block(x+dx,7.35,-D/2,.09,1.88,D+.6,plaster);
   }
   if (junction) {
-    // A long upper office block and shaded central portico on the street.
+    // Street-facing upper arcade with painted bands and white ribs.
+    for (let i=0;i<=bays;i++) {
+      const x=i*bay-L/2;
+      block(x,7.43,-D-.38,.45,4.22,.55,plaster);
+      block(x,8.2,-D-.4,.47,.32,.57,'#ed8939');
+      block(x,6.94,-D-.4,.47,.49,.57,'#249766');
+    }
+    for (const sign of [-1,1]) {
+      block(sign*L/4,8.64,-D-.32,L/2,.4,.16,'#ec8938');
+      block(sign*L/4,6.12,-D-.32,L/2,.44,.16,'#238658');
+    }
     for (let i=-12;i<=12;i++) {
       if (Math.abs(i) <= 2) continue;
       const x = i*bay;

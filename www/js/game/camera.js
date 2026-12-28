@@ -1,9 +1,10 @@
 // Camera rig: train follow (drag to orbit, pinch/wheel zoom), elevated isometric, cab, side tracking,
 // free orbit and automatic station-arrival shots. All transitions are smoothed.
 import { THREE, V3, clamp, lerp } from '../lib/util.js';
+import { turnShift } from '../world/station.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-export const CAM_MODES = [['follow', 'Follow'], ['iso', 'Isometric'], ['cab', 'Cab'], ['side', 'Side'], ['free', 'Free'], ['arrival', 'Station'], ['aerial', 'Aerial']];
+export const CAM_MODES = [['follow', 'Follow'], ['iso', 'Isometric'], ['cab', 'Cab'], ['side', 'Side'], ['free', 'Free'], ['arrival', 'Station'], ['aerial', 'Aerial'], ['entrance', 'Entrance']];
 export class CameraRig {
   constructor(camera, dom) {
     this.cam = camera; this.dom = dom; this.mode = 'follow';
@@ -50,7 +51,7 @@ export class CameraRig {
     if (ctx.tunnel && mode !== 'free') mode = 'cab';
     if (train.cabin && this.eff !== mode && (this.eff === 'cab' || mode === 'cab')) this.blendT = 1; // step straight in and out of a furnished cab, never through its walls
     this.eff = mode; const cabin = train.cabin && mode === 'cab', cab = train.vehicles[0].cab || {};
-    { const fov = (mode === 'cab' && (cabin || this.mode === 'cab') ? (cab.fov || 62) * this.cabZoom : 40), near = cabin ? 0.12 : 0.3; if (Math.abs(fov - this.cam.fov) > 0.01 || near !== this.cam.near) { this.cam.fov = fov; this.cam.near = near; this.cam.updateProjectionMatrix(); } }
+    { const fov = (mode === 'cab' && (cabin || this.mode === 'cab') ? (cab.fov || 62) * this.cabZoom : mode === 'entrance' ? 54 : 40), near = cabin ? 0.12 : 0.3; if (Math.abs(fov - this.cam.fov) > 0.01 || near !== this.cam.near) { this.cam.fov = fov; this.cam.near = near; this.cam.updateProjectionMatrix(); } }
     // The high ALCO hood would occlude the track from the cab camera.
     const hood = train.vehicles[0].cab?.hood;
     if (hood) hood.visible = mode !== 'cab';
@@ -58,20 +59,34 @@ export class CameraRig {
       const tgt = trackPoint(sHead - 6, 0, 2.6, new V3());
       const a = hdg + Math.PI + S.yaw, cd = Math.cos(S.pitch) * S.dist;
       pos.set(tgt.x + Math.cos(a) * cd, tgt.y + Math.sin(S.pitch) * S.dist + 1.5, tgt.z + Math.sin(a) * cd); look.copy(tgt);
-    } else if (mode === 'aerial') {
+    } else if (mode === 'aerial' || mode === 'entrance') {
       // Hold the platform centre during a stop. Blend back to following
       // the train on the open line, even when passing through at speed.
       look.copy(mid);
+      let front, weight;
       for (const st of ctx.platforms || []) {
         const gap = Math.max(0, st.s0 - sHead, sHead - st.s1);
         if (gap >= 300) continue;
         const t = 1 - gap / 300;
-        look.lerp(path.world(st.s, (st.rightMax || 0) / 2, 2, new V3()), t*t*(3-2*t));
+        weight = t*t*(3-2*t);
+        look.lerp(path.world(st.s, (st.rightMax || 0) / 2, 2, new V3()), weight);
+        if (mode === 'entrance') front = st;
         break;
       }
       const angle = hdg + S.yaw - 1.03, pitch = Math.min(1.54, S.pitch + .46);
       const range = clamp(S.dist * 8, 64, 600), ground = Math.cos(pitch) * range;
       pos.set(look.x + Math.cos(angle)*ground, look.y + Math.sin(pitch)*range, look.z + Math.sin(angle)*ground);
+      if (front) {
+        // Work in the entrance frame so reversing a route preserves the street side.
+        const turn = front.side ? -1 : 1;
+        const shift = front.side ? turnShift(front) : 0;
+        const focus = path.world(front.s,shift-turn*28,4.2,new V3());
+        const az = path.at(front.s,{}).h + S.yaw - .67 - turn*Math.PI/2;
+        const el = clamp(S.pitch+.09,.035,1.42), radius = clamp(S.dist*1.25,10,155);
+        const eye = new V3(Math.cos(az)*Math.cos(el),Math.sin(el),Math.sin(az)*Math.cos(el));
+        pos.lerp(eye.multiplyScalar(radius).add(focus),weight);
+        look.lerp(focus,weight);
+      }
     } else if (mode === 'iso') {
       look.copy(mid); pos.copy(mid).add(new V3(38, 46, 38).multiplyScalar(S.dist / 34));
     } else if (mode === 'cab') {
