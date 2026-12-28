@@ -2,14 +2,14 @@
 // clips (instanced), ballast shoulders and 25 kV overhead equipment.
 import { THREE, PI, canvasTex, rng } from '../lib/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MZ, EARTH, mastGeo, weightsGeo, portalGeo, platesMesh } from './ohe.js';
+import { MZ, EARTH, mastGeo, laceGeo, weightsGeo, portalGeo, platesMesh } from './ohe.js';
 import { photo, weather } from './photo.js';
 import { relief } from './surface.js';
 import { tunnelLight, tunnelLit } from './tunnel.js';
 
 const RAIL = [[-0.075, -0.172], [0.075, -0.172], [0.075, -0.160], [0.012, -0.140], [0.008, -0.06], [0.036, -0.045], [0.036, -0.006], [0.03, 0], [-0.03, 0], [-0.036, -0.006], [-0.036, -0.045], [-0.008, -0.06], [-0.012, -0.140], [-0.075, -0.160]];
 const GAUGE_C = 0.874;
-export const TRACK_MAT = {};
+export const TRACK_MAT = {}, STONE = new THREE.Color().setRGB(0.45, 0.455, 0.475); // the ballast: dark grey granite (rain darkens it in world.js)
 export function initTrackMaterials(lite = false) {
   TRACK_MAT._off = {}; // polygon-offset clones for network tracks are rebuilt with the materials
   TRACK_MAT.lite = lite; // phones / Low: plain box sleepers (12 triangles) and no rail clips (sub-pixel at those resolutions)
@@ -18,19 +18,20 @@ export function initTrackMaterials(lite = false) {
   // ballast: crushed granite (assets/tex, 2.4 x 2.55 m). Where sleepers come so close together on the screen that they would
   // shimmer, they sink out of the bed and the shader goes on with their bands (8 per 4.8 m along u, 2.7 m wide across v). The
   // band has the sleeper's own colour, laid on after the dirt of the stones, so the change cannot be seen
-  TRACK_MAT.ballast = new THREE.MeshStandardMaterial({ map: photo('ballast', { repeat: 2 }), normalMap: photo('ballast-n', { srgb: false, repeat: 2 }), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.96, vertexColors: true });
+  TRACK_MAT.ballast = new THREE.MeshStandardMaterial({ map: photo('ballast', { repeat: 2 }), normalMap: photo('ballast-n', { srgb: false, repeat: 2 }), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.96, vertexColors: true, color: STONE }); // dark grey granite
   TRACK_MAT.ballast.onBeforeCompile = (sh) => {
     sh.fragmentShader = 'float slBand = 0.0;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   { vec2 bu = vMapUv * 0.5; float fw = fwidth(bu.x * 8.0), hw = mix(0.2, 0.27, smoothstep(0.1, 0.35, fw)), band = 1.0 - smoothstep(hw - fw, hw + fw, abs(fract(bu.x * 8.0 + 0.5) - 0.5)); band = mix(band, 0.6, smoothstep(0.35, 0.9, fw)); // low over the track the raised sleepers hide much of the stone between them
-    slBand = band * step(abs(bu.y - 0.5), 0.2647) * smoothstep(0.09, 0.17, fw); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.372, 0.359, 0.33), slBand); }`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, slBand)); rX = mix(rX, vec3(1.0), slBand);');
+    slBand = band * step(abs(bu.y - 0.5), 0.2647) * smoothstep(0.09, 0.17, fw); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.191, 0.18, 0.161), slBand); }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, slBand)); rX = mix(rX, vec3(1.0), slBand);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  { float dry = smoothstep(0.35, 0.7, roughnessFactor); reflectedLight.directSpecular *= 1.0 - 0.8 * dry; reflectedLight.indirectSpecular *= 1.0 - 0.8 * dry; } // dry stones have no sheen, wet ones do');
   };
-  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast2'; tunnelLit(TRACK_MAT.ballast); relief(TRACK_MAT.ballast, 'ballast', { repeat: 2, depth: 0.02, steps: 12, near: 7, far: 18, wet: 0.7 }); // stones stand about 5 cm proud
+  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast3'; tunnelLit(TRACK_MAT.ballast); relief(TRACK_MAT.ballast, 'ballast', { repeat: 2, depth: 0.02, steps: 12, near: 7, far: 18, wet: 0.7 }); // stones stand about 5 cm proud
   // rails: bright worn running band, steel head, rusty web and foot (colours per profile vertex)
   TRACK_MAT.rail = weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.25, side: THREE.DoubleSide }), { scale: 1.3, bump: 0 }); tunnelLit(TRACK_MAT.rail);
-  TRACK_MAT.railTop = new THREE.MeshStandardMaterial({ color: 0xdfe2e4, roughness: 0.14, metalness: 1 }); tunnelLit(TRACK_MAT.railTop);
+  TRACK_MAT.railTop = new THREE.MeshStandardMaterial({ color: 0x8f857d, roughness: 0.36, metalness: 0.9 }); tunnelLit(TRACK_MAT.railTop);
   // PSC sleepers: weathered concrete with aggregate speckle, normal map & smooth distance sink to prevent Moire aliasing
-  TRACK_MAT.sleeper = new THREE.MeshStandardMaterial({ map: photo('grain'), normalMap: photo('grain-n', { srgb: false }), roughness: 0.93, vertexColors: true }); TRACK_MAT.sleeper.color.setRGB(1.75, 1.68, 1.55);
+  TRACK_MAT.sleeper = new THREE.MeshStandardMaterial({ map: photo('grain'), normalMap: photo('grain-n', { srgb: false }), roughness: 0.93, vertexColors: true }); TRACK_MAT.sleeper.color.setRGB(0.9, 0.84, 0.76);
   TRACK_MAT.sleeper.onBeforeCompile = (sh) => {
     sh.uniforms.uWirePx = TRACK_MAT.wirePx;
     sh.vertexShader = 'uniform float uWirePx;\n' + sh.vertexShader.replace(
@@ -128,13 +129,14 @@ export function sweep(path, s0, s1, profile, { step = 2, dOff = 0, yOff = 0, uSc
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
-const BALLAST = [[-2.55, -0.66], [-2.18, -0.44], [-1.78, -0.27], [-1.45, -0.225], [-0.95, -0.245], [-0.35, -0.25], [0.35, -0.25], [0.95, -0.245], [1.45, -0.225], [1.78, -0.27], [2.18, -0.44], [2.55, -0.66]];
+// a full bed: level with the sleepers, a broad crown, and between two tracks one flat field of stones
+const BALLAST = [[-3.2, -0.68], [-2.66, -0.335], [-2.1, -0.225], [-1.5, -0.2], [-0.95, -0.226], [-0.35, -0.236], [0.35, -0.236], [0.95, -0.226], [1.5, -0.2], [2.1, -0.225], [2.66, -0.335], [3.2, -0.68]];
 const BALLAST_OPTS = { step: 4, uScale: 1 / 4.8, vScale: 1 / 5.1, vOff: 0.5, flatV: true, colors: null };
 // toe of the shoulder fouled with soil, clean stone on the shoulders, rusty brake dust under the rails and in the four-foot
-const BALLAST_C = [[0.62, 0.52, 0.42], [0.82, 0.76, 0.68], [0.98, 0.96, 0.93], [1, 0.98, 0.95], [0.86, 0.76, 0.66], [0.8, 0.7, 0.6], [0.8, 0.7, 0.6], [0.86, 0.76, 0.66], [1, 0.98, 0.95], [0.98, 0.96, 0.93], [0.82, 0.76, 0.68], [0.62, 0.52, 0.42]];
+const BALLAST_C = [[0.72, 0.66, 0.58], [0.88, 0.86, 0.83], [1, 1, 1], [1, 1, 1], [0.86, 0.8, 0.74], [0.8, 0.74, 0.68], [0.8, 0.74, 0.68], [0.86, 0.8, 0.74], [1, 1, 1], [1, 1, 1], [0.88, 0.86, 0.83], [0.72, 0.66, 0.58]];
 BALLAST_OPTS.colors = BALLAST_C;
-const RAIL_C = RAIL.map(([x, y]) => (y > -0.004 ? [0.6, 0.59, 0.58] : y > -0.05 ? [0.24, 0.16, 0.115] : [0.2, 0.115, 0.075]));
-export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tunnels = [], mastAt = null, banded = null } = {}) {
+const RAIL_C = RAIL.map(([x, y]) => (y > -0.004 ? [0.2, 0.135, 0.105] : y > -0.05 ? [0.135, 0.083, 0.063] : [0.115, 0.066, 0.049])); // rust all over; only the narrow band the wheels touch is bare
+export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tunnels = [], mastAt = null } = {}) {
   const g = new THREE.Group(), M = TRACK_MAT, light = tunnelLight(tunnels, s0, s1), BO = { ...BALLAST_OPTS, light, step: light ? 3 : 4 };
   // ballast, skipped over bridge decks
   let a = s0;
@@ -143,7 +145,7 @@ export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tun
   if (a < s1) g.add(mk(sweep(path, a, s1, BALLAST, BO), M.ballast));
   for (const side of [-1, 1]) {
     g.add(mk(sweep(path, s0, s1, RAIL, { step: 2, dOff: side * GAUGE_C, closed: true, colors: RAIL_C, light }), M.rail, true));
-    g.add(mk(sweep(path, s0, s1, [[-0.028, 0.002], [0.028, 0.002]], { step: 2, dOff: side * GAUGE_C, light }), M.railTop));
+    g.add(mk(sweep(path, s0, s1, [[-0.017, 0.002], [0.017, 0.002]], { step: 2, dOff: side * GAUGE_C, light }), M.railTop));
   }
   const sp = 0.6, n0 = Math.ceil(s0 / sp), n1 = Math.floor((s1 - 0.001) / sp), N = Math.max(0, n1 - n0 + 1);
   const sl = new THREE.InstancedMesh(M.sleeperGeo, M.sleeper, N), cl = new THREE.InstancedMesh(M.clipGeo, M.clip, N * 4);
@@ -155,7 +157,7 @@ export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tun
     for (const d of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { const qq = q2.setFromEuler(e2.set(0, -p.h + (d > -GAUGE_C && d < GAUGE_C ? (d < 0 ? PI / 2 : -PI / 2) : (d < 0 ? -PI / 2 : PI / 2)), 0)); m4.compose(v.set(p.x + rx * d, p.y - 0.165, p.z + rz * d), qq, one); cl.setMatrixAt(i * 4 + k++, m4); }
   }
   sl.receiveShadow = true; sl.userData.nearOnly = 490; g.add(sl); addClips(g, cl, M);
-  if (electrified) g.add(oheChunk(path, s0, s1, tunnels, { mastAt, banded }));
+  if (electrified) g.add(oheChunk(path, s0, s1, tunnels, { mastAt }));
   return g;
 }
 // tint in red; how far green and blue fall short of it carries the lamp glow and the darkness of a tunnel
@@ -165,7 +167,7 @@ export const SPAN = 45, CW = 5.55, MW = 6.95;
 const stagger = (k) => (k & 1 ? 0.2 : -0.2);
 // Collect OHE masts (matrices) and wires (tube vertices) for one track piece. mastAt(s) returns +1 (mast on the
 // right of the track), -1 (left, rotated to face the track) or 0 (no mast here: under a canopy, on a turnout).
-export const oheList = () => ({ masts: [], bands: [], weights: [], plates: [], pos: [], idx: [] });
+export const oheList = () => ({ masts: [], weights: [], plates: [], pos: [], idx: [] });
 export function oheCollect(path, s0, s1, tunnels, dFn, mastAt, out, o = {}) {
   const p = {}, dF = dFn || (() => 0), side = mastAt || (() => 1);
   const inTunnel = (s) => tunnels.some((t) => s > t.s0 - 2 && s < t.s1 + 2);
@@ -173,7 +175,7 @@ export function oheCollect(path, s0, s1, tunnels, dFn, mastAt, out, o = {}) {
   for (let k = Math.ceil(s0 / SPAN); k <= Math.floor((s1 - 0.001) / SPAN); k++) {
     const s = k * SPAN; if (inTunnel(s)) continue; const sd = side(s); if (!sd) continue;
     path.at(s, p); const d = dF(s); e.set(0, -p.h + (sd < 0 ? PI : 0), 0); q.setFromEuler(e);
-    { const m = new THREE.Matrix4().compose(v.set(p.x - Math.sin(p.h) * d, p.y, p.z + Math.cos(p.h) * d), q, one); (o.banded && o.banded(s) ? out.bands : out.masts).push(m); out.plates.push([m, s]); if (((k % 30) + 30) % 30 === 7) out.weights.push(m); }
+    { const m = new THREE.Matrix4().compose(v.set(p.x - Math.sin(p.h) * d, p.y, p.z + Math.cos(p.h) * d), q, one); out.masts.push(m); out.plates.push([m, s]); if (((k % 30) + 30) % 30 === 7) out.weights.push(m); }
   }
   const pos = out.pos, idx = out.idx, light = tunnelLight(tunnels, s0, s1); if (light) out.tun ||= new Array(pos.length / 3 * 2).fill(0);
   // under a tunnel's crown the messenger wire runs lower
@@ -200,9 +202,9 @@ export function oheCollect(path, s0, s1, tunnels, dFn, mastAt, out, o = {}) {
     const ea = !inTunnel(k * SPAN) && side(k * SPAN), eb = !inTunnel((k + 1) * SPAN) && side((k + 1) * SPAN); if (ea && ea === eb) { const ew = [], es = []; for (let i = 0; i <= 3; i++) { const s = sa + (sb - sa) * i / 3, t = (s - k * SPAN) / SPAN; ew.push(pt(s, ea * MZ, EARTH - 0.32 * 4 * t * (1 - t))); es.push(s); } addTube(ew, 0.007, es); }
   }
 }
-// masts of one chunk: plain, banded, those with weights, and their number plates
+// masts of one chunk with their lacing, tensioning weights and number plates
 function addMasts(g, col, M) {
-  for (const [list, geo] of [[col.masts, mastGeo(M.lite, false)], [col.bands, mastGeo(M.lite, true)], [col.weights, weightsGeo(M.lite)]]) if (list.length) { const inst = new THREE.InstancedMesh(geo, M.mast, list.length); list.forEach((m, i) => inst.setMatrixAt(i, m)); inst.castShadow = inst.receiveShadow = true; g.add(inst); }
+  for (const [list, geo] of [[col.masts, mastGeo(M.lite)], [M.lite ? [] : col.masts, laceGeo()], [col.weights, weightsGeo(M.lite)]]) if (list.length) { const lace = geo === laceGeo(), inst = new THREE.InstancedMesh(geo, M.mast, list.length); list.forEach((m, i) => inst.setMatrixAt(i, m)); inst.castShadow = !lace; inst.receiveShadow = true; if (lace) inst.userData.nearOnly = 260; g.add(inst); }
   if (col.plates.length && !M.lite) { const p = platesMesh(col.plates); p.userData.nearAt = new THREE.Vector3().setFromMatrixPosition(col.plates[col.plates.length >> 1][0]); p.userData.nearOnly = 190; g.add(p); }
 }
 function oheChunk(path, s0, s1, tunnels, o = {}) {
@@ -217,7 +219,7 @@ function oheChunk(path, s0, s1, tunnels, o = {}) {
 // All network tracks other than the surveyed main line (second main, loops, turnouts, goods siding, branch) for
 // one chunk, merged per material so a busy station costs the same handful of draw calls as plain line.
 export function netTrackChunk(...a) { const it = netTrackGen(...a); let r; while (!(r = it.next()).done); return r.value; }
-export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = true, tunnels = [], banded = null } = {}) {
+export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = true, tunnels = [] } = {}) {
   const g = new THREE.Group(), M = TRACK_MAT, geo = { ballast: [], rail: [], top: [] }, geoO = { ballast: [], rail: [], top: [] }, slp = [], slpO = [], light = tunnelLight(tunnels, s0, s1), ohe = oheList(), buffers = [];
   // turnouts and loop tracks are drawn with a polygon offset so where they overlap the main line (near the switch toes,
   // ballast shoulders) the main line always wins the depth test instead of flickering on low-precision depth buffers
@@ -235,7 +237,7 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
     if (x0 < b) G.ballast.push(sweep(path, x0, b, BALLAST, bOpts));
     for (const side of [-1, 1]) {
       G.rail.push(sweep(path, a, b, RAIL, { step: st, dOff: side * GAUGE_C, closed: true, colors: RAIL_C, dFn, light }));
-      G.top.push(sweep(path, a, b, [[-0.028, 0.002], [0.028, 0.002]], { step: st, dOff: side * GAUGE_C, dFn, light }));
+      G.top.push(sweep(path, a, b, [[-0.017, 0.002], [0.017, 0.002]], { step: st, dOff: side * GAUGE_C, dFn, light }));
     }
     yield;
     for (let s = Math.ceil(a / 0.6) * 0.6; s < b; s += 0.6) {
@@ -244,7 +246,7 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
       if (sec.turnout && net.graph.at(s).some((t) => t !== sec && s >= t.s0 && s <= t.s1 && Math.abs(t.d(s) - d) < 2.8)) continue;
       SL.push([s, d, Math.atan(dFn(s + 0.5) - dFn(s - 0.5)), yb]);
     }
-    if (electrified && sec.kind !== 'siding') oheCollect(path, a, b, tunnels, dFn, sec.turnout ? () => 0 : (s) => net.mastSide(s, dFn(s), sec), ohe, { banded });
+    if (electrified && sec.kind !== 'siding') oheCollect(path, a, b, tunnels, dFn, sec.turnout ? () => 0 : (s) => net.mastSide(s, dFn(s), sec), ohe);
     if (sec.line === 'G1' && !sec.next.length && sec.s1 <= s1 && sec.s1 >= s0) buffers.push([sec.s1, sec.d1]);
   }
   for (const [GG, o] of [[geo, false], [geoO, true]]) for (const [k, mk, cast] of [['ballast', 'ballast', false], ['rail', 'rail', true], ['top', 'railTop', false]]) if (GG[k].length) { yield; const m = new THREE.Mesh(mergeGeometries(GG[k]), o ? off(mk) : M[mk]); m.receiveShadow = true; m.castShadow = cast; g.add(m); GG[k].forEach((x) => x.dispose()); }

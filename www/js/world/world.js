@@ -26,7 +26,7 @@ import { blendedFogDensityFor } from './env/WeatherManager.js';
 import { STATION_GEO, enu, distKm } from '../data/geo.js';
 import { upgradeGround, cloudShade, detailChunk, updateCover, initTrees, fieldAt, WET } from './nature.js';
 import { TREE_LOD, COVER_K } from './foliage.js';
-import { TRACK_MAT } from './track.js';
+import { TRACK_MAT, STONE } from './track.js';
 import { buildTunnelGen } from './tunnel.js';
 import { horizonMesh } from './horizon.js';
 import { Splash } from './splash.js';
@@ -177,9 +177,9 @@ export class World {
     const R = this.route, P = this.path, inside = (s) => s >= s0 && s < s1;
     this.chunks.set(i, { group: g, dyn, building: true }); this.root.add(g);
     g.add(this.land ? yield* this.land.stripGen(s0, s1, this.groundMat) : yield* terrainChunkGen(this.ground, s0, s1, this.groundMat)); yield;
-    { const net = this.net, banded = (s) => this.layout.stations.some((st) => s > st.s0 - 700 && s < st.s1 + 700) || this.layout.crossings.some((c) => Math.abs(c.s - s) < 200); net.noPortal ||= (s) => { if (!this.land) return this.onFlyover(s, 60); for (let d = -8; d < 60; d += 4) { const w = P.world(s, d, 0); if (this.land.roads.hit(w.x, w.z) < 2.5) return true; } return false; };
-      const tc = trackChunk(P, s0, s1, { banded, bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [], mastAt: (s) => net.mastSide(s, 0, net.section('L1', s)) }); g.add(tc); const c = P.world((s0 + s1) / 2, 0, 0); for (const o of tc.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); yield;
-      const nc = yield* netTrackGen(P, s0, s1, net, { banded, bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [] }); g.add(nc); for (const o of nc.children) if (o.userData.nearOnly) this.nearOnly.set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); } yield;
+    { const net = this.net; net.noPortal ||= (s) => { if (!this.land) return this.onFlyover(s, 60); for (let d = -8; d < 60; d += 4) { const w = P.world(s, d, 0); if (this.land.roads.hit(w.x, w.z) < 2.5) return true; } return false; };
+      const tc = trackChunk(P, s0, s1, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [], mastAt: (s) => net.mastSide(s, 0, net.section('L1', s)) }); g.add(tc); const c = P.world((s0 + s1) / 2, 0, 0); for (const o of tc.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); yield;
+      const nc = yield* netTrackGen(P, s0, s1, net, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [] }); g.add(nc); for (const o of nc.children) if (o.userData.nearOnly) this.nearOnly.set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); } yield;
     { const veg = yield* vegetationGen(P, this.ground, this.region, s0, s1, i * 7919 + 13, (s, d) => this.avoid(s, d), this.gfx.veg); g.add(veg); (this.vegLod ||= new Map()).set(i, veg); } yield;
     yield* farWoods(P, this.ground, this.region, s0, s1, i * 6421 + 5, (s, d) => this.avoid(s, d), this.gfx.veg, g); yield;
     for (const [a, b, d] of R.roads) if (b > s0 && a < s1) g.add(roadChunk(P, this.ground, Math.max(a, s0), Math.min(b, s1), d, a, b));
@@ -428,7 +428,7 @@ export class World {
     NIGHT.set(this.sky.night); NIGHT_U.value = this.sky.night; setInteriorLights(Math.max(this.sky.night, this.sky.weather.dark * 0.6) * 1.2);
     // wet weather: darker, glossier ballast, sleepers, rails and roads; puddles in the ground shader
     const wet = { clear: 0, cloudy: 0.05, snow: 0.15, fog: 0.3, rain: 0.75, monsoon: 1, storm: 0.95 }[weather] ?? 0; WET.value = wet; this.wet = wet;
-    const T = TRACK_MAT; if (T.ballast) { T.ballast.roughness = 1 - wet * 0.45; T.ballast.color.set(0xd8d4cc).multiplyScalar(1 - wet * 0.35); T.sleeper.roughness = 0.95 - wet * 0.5; T.rail.roughness = 0.5 - wet * 0.3; T.railTop.roughness = 0.18 - wet * 0.12; }
+    const T = TRACK_MAT; if (T.ballast) { T.ballast.roughness = 1 - wet * 0.45; T.ballast.color.copy(STONE).multiplyScalar(1 - wet * 0.35); T.sleeper.roughness = 0.95 - wet * 0.5; T.rail.roughness = 0.5 - wet * 0.3; T.railTop.roughness = 0.18 - wet * 0.12; }
     const road = this.roadMat && this.roadMat(); if (road) { road.roughness = 0.9 - wet * 0.62; road.color.set(0xffffff).multiplyScalar(1 - wet * 0.3); }
     cloudShade.value = ({ clear: 0.5, cloudy: 0.95, snow: 0.72, rain: 0.25, monsoon: 0.12, fog: 0.05, storm: 0.15 }[weather] ?? 0.4) * (1 - this.sky.night);
     const S = stationMaterials(); S.lamp.emissiveIntensity = night ? 3 : 0.1; S.glass.emissiveIntensity = night ? 0.6 : 0;

@@ -1,11 +1,11 @@
-// 25 kV overhead equipment as it stands beside Indian tracks: H-section masts with tubular cantilevers on brown insulators, black and
-// white bands at the foot near stations, number plates (kilometre / mast), tensioning weights; and over yards the lattice portals that
+// 25 kV overhead equipment as it stands beside Indian tracks: fabricated steel lattice masts with tubular cantilevers on brown insulators,
+// all in plain galvanised grey, number plates (kilometre / mast), tensioning weights; and over yards the lattice portals that
 // span every track, with a drop arm and a cantilever for each. Local frame of a mast: x along the track, z across it (the track's middle
 // at z = 0, the mast at z = MZ), y = 0 at rail level.
-import { THREE, V3, PI, Batch, box, cyl, insulatorGeo, tubeAlong, canvasTex, FONT } from '../lib/util.js';
+import { THREE, V3, PI, Batch, box, cyl, insulatorGeo, tubeAlong, canvasTex, FONT, clamp } from '../lib/util.js';
 
 export const MZ = 3.4, MAST_TOP = 8.05, EARTH = 7.86; // distance from the track, top of the mast, earth wire along the mast tops
-const C = (h) => new THREE.Color(h), ZINC = C('#a4a9ab'), TUBE = C('#b6babb'), RUST = C('#7f7a72'), INS = C('#6b3322'), CONC = C('#b3afa4'), INK = C('#1c1d1f'), PALE = C('#ecebe6'), VC = new THREE.MeshStandardMaterial({ vertexColors: true });
+const C = (h) => new THREE.Color(h), ZINC = C('#848b8e'), TUBE = C('#92999c'), RUST = C('#7f7a72'), INS = C('#6b3322'), CONC = C('#8f8b81'), VC = new THREE.MeshStandardMaterial({ vertexColors: true });
 function merged(fill) { const b = new Batch(), g = new THREE.Group(); fill(b, VC); b.build(g); const q = g.children[0].geometry; q.computeBoundingSphere(); return q; }
 const put = (b, m, geo, x, y, z, c, rx = 0, ry = 0, rz = 0) => b.add(geo, m, x, y, z, rx, ry, rz, 1, 1, 1, c);
 // insulator lying along the line from a to b, its foot at a
@@ -18,12 +18,17 @@ function cantilever(b, m, zm, x = 0, z0 = 0, lite = false) {
   for (const y of [7.32, 5.98]) put(b, m, box(0.16, 0.12, 0.09), x, y, z0 + zm - s * 0.1, ZINC);
 }
 const KEEP = new Map(), once = (k, f) => { let g = KEEP.get(k); if (!g) { g = f(); g.userData.shared = true; KEEP.set(k, g); } return g; };
-export const mastGeo = (lite, banded) => once('mast' + !!lite + !!banded, () => merged((b, m) => {
-  // broad-flange beam on a muffed concrete foundation
-  const H = MAST_TOP + 0.55, y = MAST_TOP - H / 2; for (const x of [-0.094, 0.094]) put(b, m, box(0.014, H, 0.2), x, y, MZ, ZINC); put(b, m, box(0.18, H, 0.012), 0, y, MZ, ZINC);
-  put(b, m, box(0.78, 0.5, 0.78), 0, -0.56, MZ, CONC); put(b, m, cyl(0.27, 0.16, 4, 0.5), 0, -0.23, MZ, CONC, 0, PI / 4);
-  if (banded) for (let k = 0; k < 6; k++) put(b, m, box(0.212, 0.25, 0.212), 0, 0.42 + k * 0.25, MZ, k % 2 ? PALE : INK);
-  cantilever(b, m, MZ, 0, 0, lite); put(b, m, box(0.1, 0.16, 0.26), 0, EARTH + 0.02, MZ, ZINC); if (!lite) { b.rod(new V3(0.12, EARTH, MZ), new V3(0.12, 0.1, MZ), 0.006, m, 3, RUST); for (const h of [3.0, 4.6]) put(b, m, box(0.21, 0.02, 0.21), 0, h, MZ, RUST); }
+// half width of the lattice at height h: a little broader at the foot
+const HW = (h) => 0.17 - 0.05 * clamp((h + 0.4) / (MAST_TOP + 0.4), 0, 1);
+export const mastGeo = (lite) => once('mast' + !!lite, () => merged((b, m) => {
+  // four steel angles on a concrete footing; their lacing is laceGeo
+  for (const x of [-1, 1]) for (const q of [-1, 1]) b.rod(new V3(x * HW(-0.4), -0.45, MZ + q * HW(-0.4)), new V3(x * HW(MAST_TOP), MAST_TOP, MZ + q * HW(MAST_TOP)), 0.03, m, 4, ZINC);
+  put(b, m, box(0.66, 0.5, 0.66), 0, -0.57, MZ, CONC); put(b, m, box(0.46, 0.03, 0.46), 0, -0.305, MZ, ZINC); for (const h of [0, 2.7, 5.4, MAST_TOP]) for (const s of [-1, 1]) { put(b, m, box(HW(h) * 2, 0.06, 0.012), 0, h, MZ + s * HW(h), ZINC); put(b, m, box(0.012, 0.06, HW(h) * 2), s * HW(h), h, MZ, ZINC); }
+  cantilever(b, m, MZ, 0, 0, lite); put(b, m, box(0.1, 0.16, 0.26), 0, EARTH + 0.02, MZ, ZINC); for (const h of [5.98, 7.32]) put(b, m, box(0.3, 0.1, 0.1), 0, h, MZ - 0.1, ZINC);
+}));
+// the lacing between the angles, on all four sides; drawn near by only
+export const laceGeo = () => once('lace', () => merged((b, m) => {
+  const n = 19, h0 = -0.15, D = (MAST_TOP - 0.05 - h0) / n; for (let k = 0; k < n; k++) { const u = h0 + k * D, v = u + D, a = HW(u), c = HW(v), f = k % 2 ? 1 : -1; for (const s of [-1, 1]) { b.rod(new V3(-f * a, u, MZ + s * a), new V3(f * c, v, MZ + s * c), 0.013, m, 3, ZINC); b.rod(new V3(s * a, u, MZ + f * a), new V3(s * c, v, MZ - f * c), 0.013, m, 3, ZINC); } }
 }));
 // tensioning device on every thirtieth mast: pulleys, wire rope and a stack of cast-iron weights in its guides
 export const weightsGeo = (lite) => once('atd' + !!lite, () => merged((b, m) => {
@@ -38,9 +43,9 @@ export const weightsGeo = (lite) => once('atd' + !!lite, () => merged((b, m) => 
 export function portalGeo(ds, a, z, lite) {
   const main = merged((b, m) => {
     const y0 = 8.2, y1 = 8.72, w = 0.24, R = (p, q, r, c = ZINC) => b.rod(new V3(...p), new V3(...q), r, m, 4, c);
-    for (const x of [-w, w]) for (const y of [y0, y1]) R([x, y, a - 0.5], [x, y, z + 0.5], 0.038);
-    for (const e of [a, z]) { for (const x of [-w, w]) for (const q of [-w, w]) R([x * 1.25, -0.4, e + q * 1.25], [x, y1, e + q], 0.042); put(b, m, box(1.0, 0.6, 1.0), 0, -0.5, e, CONC); for (let k = 0; k < 6; k++) put(b, m, box(0.68, 0.25, 0.68), 0, 0.32 + k * 0.25, e, k % 2 ? PALE : INK); }
-    for (const { d, arm, side } of ds) { if (!arm) continue; const q = d + side * 2.65; for (const x of [-0.07, 0.07]) R([x, y1, q], [x, 5.72, q], 0.03); for (let k = 0; k < 6; k++) put(b, m, box(0.16, 0.03, 0.05), 0, 5.8 + k * 0.45, q, ZINC); cantilever(b, m, side * 2.65, 0, d, lite); }
+    for (const x of [-w, w]) for (const y of [y0, y1]) R([x, y, a - 0.5], [x, y, z + 0.5], 0.031);
+    for (const e of [a, z]) { for (const x of [-w, w]) for (const q of [-w, w]) R([x * 1.25, -0.4, e + q * 1.25], [x, y1, e + q], 0.034); put(b, m, box(0.92, 0.6, 0.92), 0, -0.52, e, CONC); put(b, m, box(0.74, 0.03, 0.74), 0, -0.185, e, ZINC); for (const h of [0.2, 2.8, 5.4, 8.2]) for (const s of [-1, 1]) { const q = w * (1.25 - 0.25 * (h + 0.4) / (y1 + 0.4)); put(b, m, box(q * 2, 0.07, 0.014), 0, h, e + s * q, ZINC); put(b, m, box(0.014, 0.07, q * 2), s * q, h, e, ZINC); } }
+    for (const { d, arm, side } of ds) { if (!arm) continue; const q = d + side * 2.65; b.rod(new V3(0, y1, q), new V3(0, 5.62, q), 0.085, m, lite ? 5 : 8, ZINC); put(b, m, box(0.56, 0.09, 0.24), 0, y0 - 0.02, q, ZINC); cantilever(b, m, side * 2.65, 0, d, lite); }
   });
   if (lite) return [main, null];
   const brace = merged((b, m) => {
@@ -56,6 +61,6 @@ let PLATE = null;
 const plateMat = () => (PLATE ||= new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(512, 64, (g, w, h) => { g.fillStyle = '#efeee8'; g.fillRect(0, 0, w, h); g.fillStyle = '#17181a'; g.font = `800 58px ${FONT.bar}`; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = 0; i < 10; i++) g.fillText(String(i), (i + 0.5) * w / 12, h * 0.55); }) }));
 export function platesMesh(list) { // [matrix of the mast, line position]
   const pos = [], uv = [], nor = [], idx = [], v = new V3(), n = new V3(); const quad = (M, x, y, z, w, h, u0, u1, f) => { const o = pos.length / 3; for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.set(x, y + c * h / 2, z - f * a * w / 2).applyMatrix4(M); pos.push(v.x, v.y, v.z); n.set(f, 0, 0).transformDirection(M); nor.push(n.x, n.y, n.z); uv.push(a < 0 ? u0 : u1, c < 0 ? 0.03 : 0.97); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
-  for (const [M, s] of list) for (const f of [-1, 1]) { const x = f * 0.112, z = MZ - 0.02; quad(M, x, 2.62, z, 0.34, 0.44, 10.3 / 12, 11.7 / 12, f); for (const [t, y] of [[String(Math.floor(s / 1000)), 2.73], [String(1 + Math.floor((s % 1000) / 45)), 2.51]]) for (let k = 0; k < t.length; k++) quad(M, x + f * 0.006, y, z - f * (k - (t.length - 1) / 2) * 0.095, 0.1, 0.18, (+t[k] + 0.12) / 12, (+t[k] + 0.88) / 12, f); }
+  for (const [M, s] of list) for (const f of [-1, 1]) { const x = f * 0.18, z = MZ - 0.02; quad(M, x, 2.62, z, 0.34, 0.44, 10.3 / 12, 11.7 / 12, f); for (const [t, y] of [[String(Math.floor(s / 1000)), 2.73], [String(1 + Math.floor((s % 1000) / 45)), 2.51]]) for (let k = 0; k < t.length; k++) quad(M, x + f * 0.006, y, z - f * (k - (t.length - 1) / 2) * 0.095, 0.1, 0.18, (+t[k] + 0.12) / 12, (+t[k] + 0.88) / 12, f); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const o = new THREE.Mesh(g, plateMat()); o.userData.nearOnly = 95; return o;
 }

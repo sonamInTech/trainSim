@@ -54,7 +54,7 @@ vec3 skyScatter(vec3 dir, vec3 sd, float turb, float ray, float mie, float mieG,
   vec3 L0 = vec3(0.1) * Fex + sunE * 19000.0 * Fex * smoothstep(0.99995, 0.99997, ct);
   return pow((Lin + L0) * 0.04 + vec3(0.0, 0.0003, 0.00075), vec3(1.0 / 1.5));
 }`;
-const frag = `varying vec3 vDir; uniform vec3 sunDir, cSun; uniform float cloud, time, night, dark, flash, envMode, turb, ray, mie, mieG, gain, dust, cScale, deck, deckScale, rough, veil, shower; uniform vec3 cGround, cOver, cNight, cHor, deckHi, deckLo, bolt;
+const frag = `varying vec3 vDir; uniform vec3 sunDir, cSun; uniform float cloud, time, night, dark, flash, envMode, turb, ray, mie, mieG, gain, dust, cScale, deck, deckScale, rough, veil, shower, pale; uniform vec3 cGround, cOver, cNight, cHor, deckHi, deckLo, bolt;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
 float fbm3(vec2 p){ return 0.571*noise(p) + 0.286*noise(p*2.03+vec2(1.7,9.2)) + 0.143*noise(p*4.12+vec2(5.1,27.9)); }
@@ -63,6 +63,7 @@ float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*
 void main(){
   vec3 d = normalize(vDir), dU = vec3(d.x, max(d.y, 0.0), d.z), Fex;
   vec3 col = skyScatter(normalize(dU + vec3(0.0, 0.02, 0.0)), sunDir, turb, ray, mie, mieG, Fex) * gain;
+  col = mix(col, dot(col, vec3(0.25, 0.55, 0.2)) * vec3(0.97, 1.0, 1.035), pale); // thin high haze: the sky over India is seldom deep blue
   // dusty / hazy low air: a warm-grey band hugging the horizon
   col = mix(col, cOver * 1.05, dust * (1.0 - smoothstep(0.0, 0.18, d.y)) * 0.55);
   // overcast weather greys the whole dome
@@ -145,7 +146,7 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 export class SkySystem {
   constructor(scene, renderer, region) {
     this.scene = scene; this.renderer = renderer; this.region = region;
-    this.uni = { sunDir: { value: new V3(0, 1, 0) }, cSun: { value: new THREE.Color(1, 0.9, 0.7) }, turb: { value: 6 }, ray: { value: 2 }, mie: { value: 0.005 }, mieG: { value: 0.8 }, gain: { value: 0.6 }, dust: { value: 0 }, cOver: { value: new THREE.Color(0.6, 0.62, 0.64) }, cNight: { value: new THREE.Color(0.01, 0.015, 0.03) }, cloud: { value: 0.3 }, time: { value: 0 }, night: { value: 0 }, dark: { value: 0 }, flash: { value: 0 }, envMode: { value: 0 }, cGround: { value: new THREE.Color(0.3, 0.32, 0.25) }, cHor: { value: new THREE.Color(0.7, 0.75, 0.8) }, deckHi: { value: new THREE.Color(0.7, 0.7, 0.7) }, deckLo: { value: new THREE.Color(0.4, 0.4, 0.4) }, bolt: { value: new V3(1, 0.3, 0).normalize() }, cScale: { value: 1.5 }, deck: { value: 0 }, deckScale: { value: 1 }, rough: { value: 0 }, veil: { value: 0 }, shower: { value: 0 } };
+    this.uni = { sunDir: { value: new V3(0, 1, 0) }, cSun: { value: new THREE.Color(1, 0.9, 0.7) }, turb: { value: 6 }, ray: { value: 2 }, mie: { value: 0.005 }, mieG: { value: 0.8 }, gain: { value: 0.6 }, dust: { value: 0 }, cOver: { value: new THREE.Color(0.6, 0.62, 0.64) }, cNight: { value: new THREE.Color(0.01, 0.015, 0.03) }, cloud: { value: 0.3 }, pale: { value: 0 }, time: { value: 0 }, night: { value: 0 }, dark: { value: 0 }, flash: { value: 0 }, envMode: { value: 0 }, cGround: { value: new THREE.Color(0.3, 0.32, 0.25) }, cHor: { value: new THREE.Color(0.7, 0.75, 0.8) }, deckHi: { value: new THREE.Color(0.7, 0.7, 0.7) }, deckLo: { value: new THREE.Color(0.4, 0.4, 0.4) }, bolt: { value: new V3(1, 0.3, 0).normalize() }, cScale: { value: 1.5 }, deck: { value: 0 }, deckScale: { value: 1 }, rough: { value: 0 }, veil: { value: 0 }, shower: { value: 0 } };
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: this.uni, side: THREE.BackSide, depthWrite: false }));
     this.dome.renderOrder = -10; this.dome.frustumCulled = false; scene.add(this.dome);
     // a second dome, rendered into a prefiltered environment map whenever time or weather changes:
@@ -226,11 +227,12 @@ export class SkySystem {
     // sunlight: the transmittance of the atmosphere along the sun's path colours it (white at noon, amber low down)
     const sky = (x, y, z) => skyCPU(new V3(x, Math.max(0.0, y), z).normalize(), sd, turb, Math.max(0.6, ray), mie, 0.78);
     const sunT = sky(sd.x, Math.max(sd.y, 0.02), sd.z).fex; const sm = Math.max(sunT.r, sunT.g, sunT.b, 1e-3);
-    const sunCol = new THREE.Color(sunT.r / sm, sunT.g / sm, sunT.b / sm).lerp(new THREE.Color(1, 0.92, 0.82), 0.25);
+    const sunCol = new THREE.Color(sunT.r / sm, sunT.g / sm, sunT.b / sm).lerp(new THREE.Color(1, 0.94, 0.87), lerp(0.25, 0.5, day)); // daylight as a camera with a set white balance sees it
     U.cSun.value.copy(sunCol).multiplyScalar(lerp(0.6, 1.1, day));
     // horizon (fog) and zenith colours, averaged round the compass
     const hor = new THREE.Color(0, 0, 0), top = sky(0, 1, 0).col.multiplyScalar(gain);
     for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; hor.add(sky(Math.cos(a), 0.06, Math.sin(a)).col.multiplyScalar(gain / 8)); }
+    const pale = 0.45 * day * (1 - 0.75 * gold) * (1 - w.dark); U.pale.value = pale; for (const c of [hor, top]) { const l = c.r * 0.25 + c.g * 0.55 + c.b * 0.2; c.lerp(new THREE.Color(l * 0.97, l, l * 1.035), pale); }
     const over = new THREE.Color(this.region === 'rajasthan' ? '#c7bba6' : '#b9bfc3').multiplyScalar(lerp(0.25, 1, day) * lerp(1, 0.62, w.dark));
     U.cOver.value.copy(over); U.cNight.value.setRGB(0.012, 0.018, 0.04);
     const cold = new THREE.Color(1, 1, 1).lerp(new THREE.Color(0.72, 0.9, 1.12), w.blue || 0); U.deckHi.value.copy(over).multiplyScalar(w.hi || 1).multiply(cold); U.deckLo.value.copy(over).multiplyScalar(w.lo || 1).multiply(cold);
@@ -252,7 +254,7 @@ export class SkySystem {
               : this.region === 'himalaya' ? 0x7b8c98
                 : 0x6e7a4c
     );
-    this.hemi.color.copy(top).lerp(new THREE.Color(1, 1, 1), 0.3); this.hemi.groundColor.copy(groundC).lerp(new THREE.Color(0.42, 0.38, 0.32), 0.35 * day).multiplyScalar(lerp(0.15, 0.85, day)); // light thrown back by a sunlit land fills the shade
+    this.hemi.color.copy(top).lerp(new THREE.Color(1, 1, 1), lerp(0.3, 0.6, day)); this.hemi.groundColor.copy(groundC).lerp(new THREE.Color(0.42, 0.38, 0.32), 0.35 * day).multiplyScalar(lerp(0.15, 0.85, day)); // light thrown back by a sunlit land fills the shade
     this.uni.cGround.value.copy(groundC).multiplyScalar(lerp(0.04, 0.55, day) * lerp(1, 0.7, w.dark));
     this.scene.fog.color.copy(hor);
     const base = ({
@@ -263,7 +265,7 @@ export class SkySystem {
     this.baseFogDensity = base * (w.fog * (1 + morning * 0.5)) * (1 + this.night * 0.4);
     this.scene.fog.density = this.baseFogDensity;
     this.scene.environmentIntensity = lerp(0.35, 1.2, day) * lerp(1, 0.8, w.dark) * lerp(w.amb || 1, 1, this.night);
-    this.renderer.toneMappingExposure = lerp(1.6, 1.66, day) * (this.exposure || 1);
+    this.renderer.toneMappingExposure = lerp(2.0, 1.52, day) * (this.exposure || 1);
     this.refreshEnv();
     this.rain.visible = w.rain > 0;
     this.snow.visible = (w.snow || 0) > 0;

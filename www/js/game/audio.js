@@ -48,6 +48,7 @@ const ELECTRIC = {
   vb: { carrier: 1150, k1: 34, k2: 72, blower: 0.025, tone: 0.035, hum: 0.01 },
   demu: { carrier: 900, k1: 28, k2: 60, blower: 0.02, tone: 0.025, hum: 0 },
 };
+const MOTOR = 1.35, id2soft = (id) => (id === 'vb' ? .55 : 1); // the trainset's motors hang under the floor and sing softer
 const HORN = 4.6, WHEELS = .72; // levels of the recorded horn and wheels against the voices they replace
 export class AudioEngine {
   constructor() { this.ctx = null; this.vol = 0.8; this.enabled = true; this.pa = new AnnouncementManager(this); this.trainCfg = null; this.trackCfg = null; }
@@ -208,7 +209,7 @@ export class AudioEngine {
     if (this.rec) { // recorded engine voices of this type
       const add = (v, k, name) => { const r = this.rec.voice(name, this.engBus); v[k] = r; v.nodes.push(r.s, r.g); };
       if (this.eng) { add(this.eng, 'recIdle', id === 'wdg4' ? 'emdIdle' : 'dieselIdle'); add(this.eng, 'recLoad', 'dieselLoad'); }
-      if (this.elec && id !== 'demu') add(this.elec, 'recFan', id === 'vb' || id === 'memu' ? 'electric2' : 'electric');
+      if (this.elec && id !== 'demu') { add(this.elec, 'recFan', id === 'vb' || id === 'memu' ? 'electric2' : 'electric'); add(this.elec, 'recMotor', 'motor'); add(this.elec, 'recHum', 'pullHum'); }
     }
     (this.eng || this.elec).nodes.push(this.engBus);
     // axle and coupler offsets for track impacts and slack action
@@ -452,6 +453,12 @@ export class AudioEngine {
     this.set(e.bg,this.left(.45)*p.blower*1.15*fan*drive.mass,.4);
     if(e.recFan) { this.set(e.recFan.g,p.blower*5.6*fan*drive.mass,.4); this.freq(e.recFan.s.playbackRate,(.86+.22*this.fanLoad)*(drive.fan/95)**.35,.5); }
     this.freq(e.bf.frequency,224+126*this.fanLoad,.33);
+    if(e.recMotor) { // motors and gears of a real electric, at the pitch of this speed: strongest under power, still there when coasting
+      const soft=p.steps ? 1 : id2soft(this.trainCfg.id);
+      this.freq(e.recMotor.s.playbackRate,clamp(p.k1*v/e.recMotor.info.f,.12,2.6),.06);
+      this.set(e.recMotor.g,ease(.8,7,v)*(1-.35*ease(24,42,v))*(.1+.62*Math.sqrt(load))*MOTOR*soft,.14);
+      this.set(e.recHum.g,(.035+.3*load*(1-.75*ease(3,16,v)))*MOTOR*soft,.22);
+    }
     this.set(e.fg,p.blower*.105*fan,.3);
     this.set(e.fanAir.g,this.left(.35)*p.blower*1.15*fan,.35);
     this.freq(e.fanAir.fl.frequency,370+drive.fan+this.fanLoad*330,.18);
@@ -467,8 +474,8 @@ export class AudioEngine {
     this.set(e.cg,power*.29*clamp((13-v)/8,0,1),.08);
     this.freq(e.t1.frequency,Math.max(27,p.k1*v),.06);
     this.freq(e.t2.frequency,Math.max(58,p.k2*v),.065);
-    this.set(e.t1g,power*.31*spin,.11);
-    this.set(e.t2g,power*.105*spin,.115);
+    this.set(e.t1g,this.left(.3)*power*.31*spin,.11);
+    this.set(e.t2g,this.left(.3)*power*.105*spin,.115);
     this.freq(e.gr.frequency,Math.max(45,mesh*2),.056);
     this.set(e.gg,Math.min(1,v/8)*(.0014+.0021*load),.12);
     this.freq(e.mesh.fl.frequency,Math.max(115,mesh),.08);

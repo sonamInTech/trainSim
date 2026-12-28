@@ -102,7 +102,7 @@ export function gradeFor(sky) {
   const n = sky.night, w = sky.weatherId || 'clear', h = sky.hours;
   const gold = Math.max(0, 1 - Math.abs(h - 6.6) / 1.4) + Math.max(0, 1 - Math.abs(h - 17.8) / 1.4);
   let sat = 1.06, con = 1.04, tint = [1, 1, 1], lift = [0.0, 0.0, 0.0];
-  tint = [1 + gold * 0.06, 1 + gold * 0.01, 1 - gold * 0.07];
+  tint = [1.01 + gold * 0.05, 0.985 + gold * 0.025, 1.035 - gold * 0.1]; // neutral greys by day
   if (w === 'rain' || w === 'monsoon' || w === 'storm') { sat = 0.86; con = 1.0; tint = [0.97, 0.99, 1.03]; }
   if (w === 'fog') { sat = 0.82; con = 0.94; lift = [0.02, 0.02, 0.025]; }
   if (w === 'cloudy') { sat = 0.95; con = 1.0; }

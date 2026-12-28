@@ -321,10 +321,10 @@ vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = 
     vec3 tone = sat * (0.72 + 0.56 * n1.b) * (0.86 + 0.28 * n0.r) * mix(1.0, 0.8 + 0.4 * n2.g, 0.6); float crop = smoothstep(0.35, 0.6, vLand.y);
     if (crop > 0.01) { float a = fHash(floor(w / 430.0)) * 3.0, fw = clamp(far * 0.0012, 0.02, 0.5); vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * w, b = abs(fract(q / vec2(47.0, 31.0)) - 0.5); tone *= mix(1.0, 0.84 + 0.16 * smoothstep(-0.3, 0.8, sin(q.x * 5.2 + n1.g * 2.0)), crop * clamp(1.0 - far * 0.018, 0.0, 1.0)); tone = mix(tone, vec3(0.12, 0.125, 0.05), crop * 0.55 * smoothstep(0.5 - fw * 0.1, 0.5 - fw * 0.03, max(b.x, b.y)) * (1.0 - smoothstep(150.0, 420.0, far))); }
     float wet = uWet; tone = mix(tone, vec3(0.062, 0.112, 0.022) * (0.65 + 0.7 * n1.b) * (0.75 + 0.5 * n2.g), wet * (1.0 - vLand.w * 0.7) * (1.0 - smoothstep(0.3, 0.8, vLand.z)) * 0.72);
-    diffuseColor.rgb = mix(diffuseColor.rgb, tone, clear * mix(0.72, 0.96, smoothstep(20.0, 160.0, far)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, tone, max(clear, 0.6 * smoothstep(3.0, 7.0, ad)) * mix(0.72, 0.96, smoothstep(20.0, 160.0, far)));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.105, 0.08) * (0.6 + 0.8 * n1.g), vLand.w * 0.55 * (1.0 - 0.5 * smoothstep(300.0, 1500.0, far)));
     float wood = smoothstep(0.2, 0.55, vLand.x + jit.z * 0.4) * (1.0 - vLand.w * 0.6); if (wood > 0.01) { float cr = texture2D(uNoise, w * 0.021).r * 0.5 + texture2D(uNoise, w * 0.0083 + 0.3).g * 0.5, k = smoothstep(0.3, 0.7, cr); vec3 can = mix(vec3(0.017, 0.03, 0.009), vec3(0.075, 0.1, 0.028), k) * (0.8 + 0.5 * n3.g); can = mix(can, sat * mix(0.55, 1.15, k), 0.5 * smoothstep(400.0, 1600.0, far)); diffuseColor.rgb = mix(diffuseColor.rgb, can, wood * mix(0.35, 0.9, smoothstep(50.0, 240.0, far)) * clear); } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   { reflectedLight.indirectDiffuse *= vSkyC.a * (1.0 - 0.3 * vLand.x * (1.0 - smoothstep(60.0, 260.0, length(vViewPosition)))); float el = asin(clamp(uSunW.y, -1.0, 1.0)); if (el > 0.0) { vec2 a = normalize(uSunW.xz + 1e-5); vec4 q = vec4(max(a.x, 0.0), max(a.y, 0.0), max(-a.x, 0.0), max(-a.y, 0.0)); q *= q; float sun = smoothstep(-0.02, 0.03, el - dot(q, vHor) * 1.5708); reflectedLight.directDiffuse *= sun; reflectedLight.directSpecular *= sun; } }`);
-  }; mat.customProgramCacheKey = () => key() + '-real2'; return mat;
+  }; mat.customProgramCacheKey = () => key() + '-real3'; return mat;
 }

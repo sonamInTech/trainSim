@@ -68,7 +68,7 @@ export class LightPass extends Pass {
     const u = this.u, w = sky.weatherId || 'clear', h = sky.hours, night = sky.night, sh = sky.sun.shadow, region = sky.region || '', plains = /punjab|gangetic|bengal|assam|coalbelt|kerala|konkan/.test(region) ? 1 : 0.5;
     const morning = smooth(4.6, 6.2, h) * (1 - smooth(8.2, 10.5, h)), dusk = smooth(16.2, 17.6, h) * (1 - smooth(18.8, 20, h)), wet = { rain: 0.5, monsoon: 0.6, storm: 0.5, fog: 1, cloudy: 0.12, snow: 0.3 }[w] || 0;
     u.uTime.value = t % 3600; u.uSunDir.value.copy(sky.uni.sunDir.value); u.uFloor.value += (floor - u.uFloor.value) * (Math.abs(floor - u.uFloor.value) > 30 ? 1 : 0.05);
-    u.uAir.value = 0.0021 * (0.45 + 1.0 * morning + 0.8 * dusk + 1.5 * wet); u.uMist.value = (0.012 * morning * plains + 0.016 * wet + 0.004 * night * plains) * (w === 'clear' || wet ? 1 : 0.6); const open = 1 - 0.92 * this.deep; u.uAir.value *= open; u.uMist.value *= open;
+    u.uAir.value = 0.0021 * (0.16 + 0.36 * morning + 0.5 * dusk + 1.5 * wet); u.uMist.value = (0.0035 * morning * plains + 0.016 * wet + 0.004 * night * plains) * (w === 'clear' || wet ? 1 : 0.6); const open = 1 - 0.92 * this.deep; u.uAir.value *= open; u.uMist.value *= open;
     this.m.uSunCol.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * lerp(0.3, 0.42, clamp(morning + dusk, 0, 1)) * (1 - 0.5 * wet)); this.m.uFog.value.copy(this.scene.fog ? this.scene.fog.color : sky.sun.color);
     this.sh = sky.sun.castShadow ? sh : null;
     const b = train && train.beam; u.uHead.value = b && b.intensity > 1 ? 1 : 0; if (u.uHead.value) { b.getWorldPosition(u.uHeadPos.value); b.target.getWorldPosition(u.uHeadDir.value).sub(u.uHeadPos.value).normalize(); this.m.uHeadCol.value.setRGB(1, 0.92, 0.76).multiplyScalar(b.intensity * 0.075); }

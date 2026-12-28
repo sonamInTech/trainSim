@@ -55,6 +55,16 @@ put('dieselIdle',loop(level(untone(filt(load('417553',6,15.35),32),2.4))),'loop'
 put('emdIdle',loop(level(untone(filt(load('234678',30,39.35),30),1.8))),'loop')
 # electric: fans and transformer of a standing train
 put('electric',loop(untone(filt(load('700034',.05,2.15),35,1500)),.3),'loop'); put('electric2',loop(untone(filt(load('647663',.05,2.25),35,1300)),.3),'loop') # without the thin whistle of its converter
+# electric motors and gears as the train gathers speed: their song is followed, straightened to one pitch (f) and freed of the mains hum, so that
+# the game can play it at the pitch of any speed; and the hum of transformer and converter while it pulls away
+x=load('676747',44,86);f,t,Sx=signal.stft(x,SR,nperseg=8192,noverlap=7168);A=np.abs(Sx[0]);guess=np.interp(t+44,[44,52,60,70,80,87],[385,445,490,533,575,602]);f0=np.array([f[(f>g-22)&(f<g+22)][np.argmax(A[(f>g-22)&(f<g+22),i]*(np.abs((f[(f>g-22)&(f<g+22)]+15)%100-15)>7))] for i,g in enumerate(guess)])
+f0=np.polyval(np.polyfit(t,signal.medfilt(f0,31),5),t);hum=np.abs((f+50)%100-50)<4.5;Q=A.copy();idx=np.arange(len(f))
+for i in range(A.shape[1]): Q[hum,i]=np.minimum(A[hum,i],np.interp(idx[hum],idx[~hum],A[~hum,i]))
+_,y=signal.istft(Sx*(Q/np.maximum(A,1e-9))[None],SR,nperseg=8192,noverlap=7168);n=y.shape[1];tt=np.arange(n)/SR;ph=np.cumsum(np.interp(tt,t,f0))/SR;REF=480;u=np.arange(0,ph[-1],REF/SR);y=np.interp(np.interp(u,ph,np.arange(n)),np.arange(n),y[0])[None]
+f,t,Sx=signal.stft(y,SR,nperseg=8192,noverlap=6144);A=np.abs(Sx[0]);B=signal.convolve(A,np.ones((1,9))/9,'same');M=np.stack([signal.medfilt(b,61) for b in B.T],1);own=np.abs((f+REF/2)%REF-REF/2)<14;G=np.minimum(1,1.35*M/np.maximum(B,1e-9));G[own]=1 # what still slides through is hum: only the motor's own notes may stand out
+_,y=signal.istft(Sx*G[None],SR,nperseg=8192,noverlap=6144)
+print('   motor song',f0[[0,len(f0)//2,-1]].round(),'Hz');y=level(filt(y,110,5200));k=.4;seg=y[:,int(4*SR):int(12.4*SR)];put('motor',loop(seg,k),'loop',f=REF)
+put('pullHum',loop(level(filt(load('676747',3.0,7.6),70,1900)),.35),'loop')
 # two-tone horn of an Indian engine, freed of the noise behind it
 h=comb(filt(load('239933',.35,4.35),200));put('horn',loop(level(h)[:,int(.3*SR):int(3.6*SR)],.5),'loop',f=282.6)
 put('rainHeavy',loop(level(filt(load('883604',20,29.35,2),60))),'loop','128k');put('rainLight',loop(level(filt(load('528811',20,29.35,2),90))),'loop','128k')

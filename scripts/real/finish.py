@@ -126,6 +126,18 @@ def route(line):
         n=next((b for b in br if abs(s-b['s'])<b['len']/2+w+5),None)
         if n and n.get('road'): e0=min(n['s']-n['len']/2,s-w);e1=max(n['s']+n['len']/2,s+w);n['s']=round((e0+e1)/2);n['len']=int(e1-e0)
         elif not n: br.append(dict(s=s,len=2*w,type='girder',depth=5.6,road=1))
+    # a road at a bridge of the railway goes below it, whatever the map says of its level; one that meets the line without gates gets a small
+    # subway, as the railway builds them now. Not in stations, tunnels, or right beside a gate or another bridge
+    for s,k,a in sorted((int(s),k,a) for d in sec for s,k,how,x,z,a in d['cross'] if how==0):
+        w=int(np.ceil([9,8,7,6.5,6.5][k]/max(.45,abs(np.sin(a-np.interp(s,S,Z['h'])))))) 
+        on=next((b for b in br if abs(s-b['s'])<b['len']/2+3),None)
+        if on:
+            if on['len']<=60: e0=min(on['s']-on['len']/2,s-w);e1=max(on['s']+on['len']/2,s+w);on.update(s=round((e0+e1)/2),len=int(e1-e0),depth=max(on['depth'],5.6),road=1)
+            continue
+        if s<600 or s>S[-1]-600 or any(abs(s-o)<14 for o in lc) or any(t['s0']-60<s<t['s1']+60 for t in tun) or any(abs(s-o)<75 for o in lc) or any(q['s']-q['platLen']/2-430<s<q['s']+q['platLen']/2+200 for q in st): continue
+        n=next((b for b in br if abs(s-b['s'])<b['len']/2+w+12),None)
+        if n and n.get('road'): e0=min(n['s']-n['len']/2,s-w);e1=max(n['s']+n['len']/2,s+w);n['s']=round((e0+e1)/2);n['len']=int(e1-e0)
+        elif not n: br.append(dict(s=s,len=2*w,type='girder',depth=5.6,road=1))
     br.sort(key=lambda b:b['s'])
     la=[q[0] for q in __import__('make_lines').LINES[line]['way']];lo=[q[1] for q in __import__('make_lines').LINES[line]['way']];LA0,LO0=round((min(la)+max(la))/2,3),round((min(lo)+max(lo))/2,3);KX=np.cos(np.radians(LA0))*111320
     ic=[dict(kind=k,x=round((o-LO0)*KX),z=round(-(a-LA0)*110650)) for k,a,o in c.get('icons',[])]

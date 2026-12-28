@@ -5,7 +5,7 @@ import { THREE } from '../lib/util.js';
 
 // Film-like response (AgX: bright colours roll off towards white instead of turning neon) with a little contrast and
 // colour put back, as a photo lab would.
-const CONTRAST = 1.27, SATURATION = 1.24;
+const CONTRAST = 1.32, SATURATION = 1.1;
 if (!THREE.ShaderChunk.__irLook) {
   THREE.ShaderChunk.__irLook = true;
   const src = THREE.ShaderChunk.tonemapping_pars_fragment, a = src.indexOf('vec3 ACESFilmicToneMapping'), b = src.indexOf('const mat3 LINEAR_REC2020_TO_LINEAR_SRGB');
@@ -24,4 +24,4 @@ vec3 CustomToneMapping`);
 
 // Leaves and grass reflect little light and far less pure green than one expects: olive, slightly warm, never neon.
 export const NATURAL_GREEN = `{ float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), gk = smoothstep(0.0, 0.08, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(gl * vec3(0.9, 1.04, 0.46), diffuseColor.rgb, 0.8) * 0.92, gk); }\n`;
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(gl * vec3(1.0, 1.02, 0.5), diffuseColor.rgb, 0.62) * 0.94, gk); }\n`;

@@ -21,8 +21,16 @@ export class Roads {
     }
     put(V.at(-2), V.at(-1)); return out;
   }
+  // a road that runs along a long bridge of the railway moves aside, clear of its piers
+  aside(T, k) {
+    const L = this.land, long = L.route.bridges.filter((b) => b.len > 90), n = T.length / 2; if (!long.length || n < 6) return; const M = new Float32Array(n), dx = new Float32Array(n), dz = new Float32Array(n); let any = false;
+    for (let i = 0; i < n; i++) { const q = L.near(T[i * 2], T[i * 2 + 1]); if (!q || Math.abs(q.d - 2.6) > 24 || !long.some((b) => Math.abs(b.s - q.s) < b.len / 2 + 12)) continue; const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), h = L.path.at(q.s, {}).h, tx = T[b * 2] - T[a * 2], tz = T[b * 2 + 1] - T[a * 2 + 1], c = Math.abs(tx * Math.cos(h) + tz * Math.sin(h)) / (Math.hypot(tx, tz) || 1); if (c < 0.93) continue;
+      const mid = L.route.double ? 2.65 : 0, o = q.d - mid, want = HALF[k] + mid + 7.5; const sg = o < 0 ? -1 : 1; M[i] = sg * (want - 5); dx[i] = -Math.sin(h); dz[i] = Math.cos(h); any = true; }
+    if (!any) return; for (const d of [1, -1]) for (let i = d > 0 ? 1 : n - 2; i > 0 && i < n - 1; i += d) if (Math.abs(M[i - d]) - 0.9 > Math.abs(M[i])) { M[i] = Math.sign(M[i - d]) * (Math.abs(M[i - d]) - 0.9); dx[i] = dx[i - d]; dz[i] = dz[i - d]; }
+    for (let i = 1; i < n - 1; i++) { T[i * 2] += dx[i] * M[i]; T[i * 2 + 1] += dz[i] * M[i]; }
+  }
   make(P, k, id) {
-    const T = Roads.trace(P, k, k < 3 ? 9 : 10), n = T.length / 2; if (n < 2) return null; const R = { id, k, n, X: new Float32Array(n), Z: new Float32Array(n), Y: new Float32Array(n), G: new Float32Array(n), W: new Float32Array(n).fill(HALF[k]), NX: new Float32Array(n), NZ: new Float32Array(n), F: new Uint8Array(n), cum: new Float32Array(n), one: 0, gates: [], piers: [], ready: false };
+    const T = Roads.trace(P, k, k < 3 ? 9 : 10); if (k < 4) this.aside(T, k); const n = T.length / 2; if (n < 2) return null; const R = { id, k, n, X: new Float32Array(n), Z: new Float32Array(n), Y: new Float32Array(n), G: new Float32Array(n), W: new Float32Array(n).fill(HALF[k]), NX: new Float32Array(n), NZ: new Float32Array(n), F: new Uint8Array(n), cum: new Float32Array(n), one: 0, gates: [], piers: [], ready: false };
     for (let i = 0; i < n; i++) { R.X[i] = T[i * 2]; R.Z[i] = T[i * 2 + 1]; if (i) R.cum[i] = R.cum[i - 1] + Math.hypot(R.X[i] - R.X[i - 1], R.Z[i] - R.Z[i - 1]); }
     for (let i = 0; i < n; i++) { // the cross-section halves the angle of the bend, so the edges run parallel
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dir = (p, q) => { const x = R.X[q] - R.X[p], z = R.Z[q] - R.Z[p], l = Math.hypot(x, z) || 1; return [x / l, z / l]; }, u = i ? dir(a, i) : dir(i, b), v = i < n - 1 ? dir(i, b) : u; let x = u[0] + v[0], z = u[1] + v[1]; const l = Math.hypot(x, z) || 1; x /= l; z /= l; const s = Math.min(1.35, 1 / Math.max(0.5, x * u[0] + z * u[1])); R.NX[i] = -z * s; R.NZ[i] = x * s;
@@ -60,6 +68,8 @@ export class Roads {
     const L = this.land, [ox, oz] = D.o, P = L.path; S.roads = []; S.roadKeys = new Set(); let n = 0;
     const X = D.cross.map(([s, k, how, x, z]) => ({ s, k, how, x: x + ox, z: z + oz, top: P.at(s, {}).y, lc: how === 0 ? L.layout.crossings.find((c) => Math.abs(c.s - s) < 14) : null }));
     for (const c of X) { // above a tunnel a road just follows the hill; right before its mouth it spans the cutting; below the line only where the railway has a bridge
+      if (c.how === 0 && !c.lc && L.route.bridges.some((b) => Math.abs(b.s - c.s) < b.len / 2 + 3)) c.how = 1;
+      if (c.how === 0 && !c.lc && c.k < 3 && !L.layout.stations.some((st) => c.s > st.s0 - 40 && c.s < st.s1 + 40)) c.how = 2; // a main road does not stop at the line: without gates it goes over it
       const T = L.route.tunnels; if (T.some((t) => c.s > t.s0 + 8 && c.s < t.s1 - 8)) c.how = -1; else if (T.some((t) => c.s > t.s0 - 48 && c.s < t.s1 + 48)) c.how = 2; else if (c.how === 1 && !L.route.bridges.some((b) => Math.abs(b.s - c.s) < b.len / 2 + 3)) c.how = -1;
     }
     // small roads are only drawn near the line: leave the others out. Main roads are joined into through routes
@@ -69,6 +79,7 @@ export class Roads {
     const ends = new Map(), at = (x, z) => x + ',' + z; for (const m of main) for (const e of [0, 1]) { const q = e ? at(m.p.at(-2), m.p.at(-1)) : at(m.p[0], m.p[1]); (ends.get(q) || ends.set(q, []).get(q)).push([m, e]); }
     const flip = (p) => { const o = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; }, big = [];
     for (const m of main) { if (m.used) continue; if (++n % 8 === 0) yield; m.used = true; let line = m.p; for (let side = 0; side < 2; side++) { for (let g = 0; g < 60; g++) { const e = line.length, tx = line[e - 2] - line[e - 4], tz = line[e - 1] - line[e - 3], tl = Math.hypot(tx, tz) || 1; let best = null, bc = 0.7; for (const [o, w] of ends.get(at(line[e - 2], line[e - 1])) || []) { if (o.used || o.k !== m.k) continue; const q = w ? flip(o.p) : o.p, ux = q[2] - q[0], uz = q[3] - q[1], c = (ux * tx + uz * tz) / ((Math.hypot(ux, uz) || 1) * tl); if (c > bc) { bc = c; best = [o, q]; } } if (!best) break; best[0].used = true; line = line.concat(best[1].slice(2)); } line = flip(line); } big.push([m.k, line]); }
+    yield; this.mend(big, all); yield;
     big.sort((a, b) => a[0] - b[0]); all.sort((a, b) => a[0] - b[0]); let id = 0, seen = 0; for (const [k, p] of [...big, ...all]) { const R = this.make(p, k, id++); if ((seen += p.length) > 160) { seen = 0; yield; } if (R) { S.roads.push(R); this.enter(R, S); } }
     // two roads side by side share the room between them; of a pair each carries one direction
     for (const R of S.roads) { if (R.k > 2) break; let left = 0, right = 0; for (let i = 0; i < R.n; i++) { if (++n % 60 === 0) yield; const x = R.X[i], z = R.Z[i], nx = R.NX[i], nz = R.NZ[i]; let gap = 1e9, side = 0; for (const [O, a, b] of this.around(x, z) || []) { if (O === R || O.k > 2) continue; for (let j = a; j < b; j++) { const ux = O.X[j + 1] - O.X[j], uz = O.Z[j + 1] - O.Z[j], l = Math.hypot(ux, uz) || 1; if (Math.abs(ux * nz - uz * nx) / l < 0.95) continue; const t = ((x - O.X[j]) * ux + (z - O.Z[j]) * uz) / (l * l); if (t < -0.05 || t > 1.05) continue; const dx = O.X[j] + ux * t - x, dz = O.Z[j] + uz * t - z, e = Math.hypot(dx, dz); if (e < gap) { gap = e; side = dx * nx + dz * nz; } } } if (gap < 24) { side > 0 ? right++ : left++; } if (gap < 2 * R.W[i] + 0.8) R.W[i] = clamp(gap / 2 - 0.35, 1.9, R.W[i]); }
@@ -76,6 +87,15 @@ export class Roads {
     for (const R of S.roads) { yield* this.profile(R, X); R.ready = true; yield; this.share(R, S); }
     for (const R of S.roads) if (R.k < 3 && R.cum[R.n - 1] > 160) S.lanes.push({ kind: 'real', id: 'm' + D.k + '.' + R.id, k: R.k, road: R, gates: R.gates, one: R.one, a: 0, b: R.cum[R.n - 1], d: 0, x: 0 });
   }
+  // The map leaves out a piece of a main road here and there: an end that meets nothing runs on to the next road ahead of it
+  mend(big, all) {
+    const H = new Map(), Q = 24, cell = (x, z) => Math.floor(x / Q) * 100003 + Math.floor(z / Q), lines = [...big, ...all]; lines.forEach(([k, p], n) => { for (let i = 0; i < p.length; i += 2) { const h = cell(p[i], p[i + 1]); let l = H.get(h); if (!l) H.set(h, (l = [])); l.push(p[i], p[i + 1], n, i === 0 || i === p.length - 2 ? 0.5 : 1); } });
+    big.forEach((m, n) => { if (m[0] > 2) return; for (let side = 0; side < 2; side++) { const p = m[1], e = p.length, x = p[e - 2], z = p[e - 1], tx = x - p[e - 4], tz = z - p[e - 3], tl = Math.hypot(tx, tz) || 1; let best = null, bd = 75, loose = true;
+      for (let a = -4; a <= 4 && loose; a++) for (let b = -4; b <= 4 && loose; b++) { const l = H.get(cell(x + a * Q, z + b * Q)); if (l) for (let i = 0; i < l.length; i += 4) { if (l[i + 2] === n) continue; const dx = l[i] - x, dz = l[i + 1] - z, d = Math.hypot(dx, dz); if (d < 1.5) { loose = false; break; } if (d * l[i + 3] < bd && (dx * tx + dz * tz) / (d * tl) > 0.8) { bd = d * l[i + 3]; best = [l[i], l[i + 1]]; } } }
+      if (loose && best) m[1] = p.concat(best); const o = []; for (let i = m[1].length - 2; i >= 0; i -= 2) o.push(m[1][i], m[1][i + 1]); m[1] = o; } });
+  }
+  // does another road, finished or not, touch this point of a road?
+  meets(R, i, m = 1.5) { const x = R.X[i], z = R.Z[i], l = this.around(x, z); if (l) for (const [O, a, b] of l) if (O !== R) for (let j = a; j < b; j++) { if (O.F[j] & GONE) continue; const ux = O.X[j + 1] - O.X[j], uz = O.Z[j + 1] - O.Z[j], t = clamp(((x - O.X[j]) * ux + (z - O.Z[j]) * uz) / (ux * ux + uz * uz || 1), 0, 1); if (Math.hypot(x - O.X[j] - ux * t, z - O.Z[j] - uz * t) < lerp(O.W[j], O.W[j + 1], t) + m) return true; } return false; }
   share(R, S) { for (let i = 0; i < R.n - 1; i += 31) { const j = Math.min(R.n - 1, i + 31), m = (i + j) >> 1; this.land.cellAt(S, R.X[m], R.Z[m]).roads.push([R, i, j]); } for (const p of R.piers) this.land.cellAt(S, p.x, p.z).piers.push(p); }
 
   *profile(R, cross) {
@@ -83,6 +103,8 @@ export class Roads {
     // where it meets the railway: over it on a bridge, under it, or across the rails between gates
     for (const q of cross) { let bi = -1, bd = 17 * 17; for (let i = 0; i < n; i++) { const d = (X[i] - q.x) ** 2 + (Z[i] - q.z) ** 2; if (d < bd) { bd = d; bi = i; } } if (bi < 0) continue; if (q.lc) R.gates.push({ at: cum[bi], id: q.lc.id });
       for (let i = 0; i < n; i++) { const e = Math.abs(cum[i] - cum[bi]); if (q.how === 2) { if (e < 190) lo[i] = Math.max(lo[i], q.top + 9.35 - Math.max(0, e - 16) * 0.062); } else if (q.how === 1) { if (e < 90) hi[i] = Math.min(hi[i], q.top - 5.4 + Math.max(0, e - 9) * 0.07); } else if (q.lc) { if (e < 9) { fix[i] = q.top - 0.06; F[i] |= RAILS; } else if (e < 70) lo[i] = Math.max(lo[i], q.top - 0.15 - (e - 9) * 0.06); if (e < 26) F[i] |= RAILS; } } }
+    // along a bridge of the railway, however it lies to it, a road keeps below the girders
+    for (let i = 0; i < n; i++) { if (++c % 40 === 0) yield; if (lo[i] > -1e8 || fix[i] === fix[i]) continue; const q = L.near(X[i], Z[i]); if (!q || Math.abs(q.d - 2.6) > 15 + W[i]) continue; const b = L.route.bridges.find((b) => Math.abs(b.s - q.s) < b.len / 2 - W[i] * 0.5); if (b) { const y = L.path.at(q.s, {}).y - 5.4; if (hi[i] > 1e8 && L.ground0(X[i], Z[i]) > y + 0.7) continue; hi[i] = Math.min(hi[i], y); } }
     const wet = new Uint8Array(n); for (let i = 0; i < n; i++) { if (++c % 10 === 0) yield; const x = X[i], z = Z[i]; let y = L.ground0(x, z); G[i] = y; if (L.wet(x, z) > 0.3) { wet[i] = 1; y = L.raw(x, z) + 2.6; } else { const u = W[i] + 1; y = (y * 2 + L.ground0(x + NX[i] * u, z + NZ[i] * u) + L.ground0(x - NX[i] * u, z - NZ[i] * u)) / 4; } Y[i] = y + 0.12; }
     const soften = (m) => { for (let p = 0; p < m; p++) { let a = Y[0]; for (let i = 1; i < n - 1; i++) { const b = Y[i]; Y[i] = (a + 2 * b + Y[i + 1]) / 4; a = b; } } };
     const raw = Y.slice(), cut = L.hilly ? 2.6 : 1.2; soften(k < 3 ? 14 : 5); for (let i = 0; i < n; i++) Y[i] = clamp(Y[i], raw[i] - cut, raw[i] + (wet[i] ? 9 : cut)); soften(2);
@@ -97,6 +119,10 @@ export class Roads {
     // which parts stand on walls or on pillars, and which are left out because the railway is there
     for (let i = 0; i < n; i++) { if (++c % 16 === 0) yield; const x = X[i], z = Z[i], lift = Y[i] - G[i]; if (F[i] & RAILS) continue; const r = this.rail(x, z), under = hi[i] < 1e8 && Y[i] < hi[i] + 0.6; if (lift > 1 && (lo[i] > -1e8 || wet[i] || r < 30)) F[i] |= HIGH; if (wet[i] || F[i] & HIGH && (r < W[i] + 9 || lift > 5)) F[i] |= DECK | HIGH; else if (r < W[i] + 4.5 && !under) F[i] |= GONE;
       if (!(F[i] & HIGH) && lo[i] < -1e8) { const q = L.near(x, z); if (q && L.layout.stations.some((st) => q.s > st.s0 - 30 && q.s < st.s1 + 30 && q.d > -42 && q.d < st.rightMax + 11)) F[i] |= GONE; } }
+    // a raised piece that ends beside the track leads nowhere, nor does the stub from there to the last junction: both go
+    for (let i = 0; i < n; i++) if (F[i] & GONE) for (const d of [-1, 1]) { let j = i + d; while (j >= 0 && j < n && F[j] & HIGH && !(F[j] & GONE) && lo[j] < -1e8) { F[j] |= GONE; j += d; } if (j < 0 || j >= n || F[j] & (GONE | HIGH | RAILS)) continue; let e = j; while (e >= 0 && e < n && Math.abs(cum[e] - cum[j]) < 95 && !(F[e] & (GONE | HIGH | RAILS)) && !this.meets(R, e, -0.4)) e += d; if (e >= 0 && e < n && Math.abs(cum[e] - cum[j]) < 95 && !(F[e] & (GONE | HIGH | RAILS))) for (let a = j; a !== e; a += d) F[a] |= GONE; if (d > 0) i = Math.max(i, Math.min(e, n) - 1); }
+    // an end that meets nothing narrows down to a footpath
+    for (const d of [1, -1]) for (let i = d > 0 ? 0 : n - 1; i >= 0 && i < n; i += d) { if (F[i] & (GONE | HIGH | RAILS)) continue; const b = i - d; if (b >= 0 && b < n && !(F[b] & GONE)) continue; if (this.meets(R, i)) continue; for (let j = i; j >= 0 && j < n && !(F[j] & (GONE | HIGH | RAILS)); j += d) { const e = Math.abs(cum[j] - cum[i]); if (e > 26) break; W[j] = Math.min(W[j], lerp(0.45, W[j], smooth(0, 26, e))); } }
     // a road that ends before the rails comes down to the ground there
     for (let i = 0; i < n; i++) if (F[i] & GONE) for (const d of [-1, 1]) for (let j = i + d; j >= 0 && j < n && Math.abs(cum[j] - cum[i]) < 32 && !(F[j] & (GONE | HIGH | RAILS)); j += d) { const g = raw[j] + 0.04; if (Y[j] > g) Y[j] = lerp(g, Y[j], smooth(4, 32, Math.abs(cum[j] - cum[i]))); }
     for (let i = 1; i < n - 1; i++) if (!(F[i] & (DECK | GONE)) && F[i - 1] & DECK) for (let j = i + 1; j < n && cum[j] - cum[i - 1] < 48; j++) if (F[j] & DECK) { for (let e = i; e < j; e++) F[e] |= DECK | HIGH; break; }
@@ -128,7 +154,7 @@ export class Roads {
         // the face of the abutment where the wall gives way to the bridge, and the ends of the parapets
         if (high) for (const j of [i - 1, i + 1]) { if (j < 0 || j >= R.n) continue; const dir = j > i ? 1 : -1, tx = NZ[i] * dir, tz = -NX[i] * dir; if (F[i] & DECK && !(F[j] & DECK) && !(F[j] & GONE)) quad(K, P(i, -w - WALL, Math.min(foot(i, -1), foot(i, 1))), P(i, w + WALL, Math.min(foot(i, -1), foot(i, 1))), P(i, w + WALL, y - 0.06), P(i, -w - WALL, y - 0.06), -tx, 0, -tz); }
         if (!high && (i === 0 || i === R.n - 1 || F[i - 1] & GONE || F[i + 1] & GONE) && !(F[i] & RAILS)) { // a round end closes the corner where roads meet
-          const q = B.pos.length / 3; B.pos.push(X[i], y - 0.006, Z[i]); B.nor.push(0, 1, 0); B.uv.push(0.3, v); for (let e = 0; e <= 12; e++) { const a = e / 12 * Math.PI * 2; B.pos.push(X[i] + Math.cos(a) * w, y - 0.006, Z[i] + Math.sin(a) * w); B.nor.push(0, 1, 0); B.uv.push(0.3, v); if (e) B.idx.push(q, q + e + 1, q + e); }
+          const J = R.k < 3 ? of(M.joint) : B, q = J.pos.length / 3, yj = y - 0.04; J.pos.push(X[i], yj, Z[i]); J.nor.push(0, 1, 0); J.uv.push(0.27, v); for (let e = 0; e <= 12; e++) { const a = e / 12 * Math.PI * 2; J.pos.push(X[i] + Math.cos(a) * w, yj, Z[i] + Math.sin(a) * w); J.nor.push(0, 1, 0); J.uv.push(0.27 + 0.13 * Math.cos(a), v + Math.sin(a) * w / 8); if (e) J.idx.push(q, q + e + 1, q + e); } // it lies below the roads it joins, and shows plain asphalt
         }
         prev = o;
       }
@@ -140,6 +166,6 @@ export class Roads {
   }
   static mats() {
     if (Roads.M) return Roads.M; const R = featureMats().road, off = (m, k) => { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -k; return m; }, top = [0, 1, 2].map((k) => off(R.clone(), 9 - k * 2)); // the bigger road lies on top where they cross, near and far
-    return (Roads.M = { top: [...top, off(new THREE.MeshStandardMaterial({ color: 0x5b5751, roughness: 0.95 }), 3.5), off(new THREE.MeshStandardMaterial({ color: 0x716553, roughness: 1 }), 2.5)], side: off(new THREE.MeshStandardMaterial({ color: 0x6a6254, roughness: 1 }), 1.5), conc: new THREE.MeshStandardMaterial({ color: 0xa9a398, roughness: 0.9, side: THREE.DoubleSide }) });
+    return (Roads.M = { top: [...top, off(new THREE.MeshStandardMaterial({ color: 0x5b5751, roughness: 0.95 }), 3.5), off(new THREE.MeshStandardMaterial({ color: 0x716553, roughness: 1 }), 2.5)], joint: off(R.clone(), 2), side: off(new THREE.MeshStandardMaterial({ color: 0x6a6254, roughness: 1 }), 1.5), conc: new THREE.MeshStandardMaterial({ color: 0xa9a398, roughness: 0.9, side: THREE.DoubleSide }) });
   }
 }
