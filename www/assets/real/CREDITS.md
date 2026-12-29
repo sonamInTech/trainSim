@@ -15,6 +15,9 @@
 - Madhubani to Patna: positions of brick kilns, a few ponds, landmarks, and the side, footbridges and roofs of the stations were read by eye
   from Esri World Imagery (Esri, Vantor, Airbus DS) in the ArcGIS Map Viewer and drawn by hand, which Esri allows for vector data
   (https://www.arcgis.com/home/item.html?id=8e90a00a0a6845a49262e0b756f57a10). No part of the imagery is included.
+- Stations of the classic lines and the All-India network (`towns/`, `js/data/real/towns.js`): the same sources, release and terms as above
+- Colours of platform roofs and footbridges (`js/data/real/roofs.js`), and a check of every station's position: noted by eye from Esri World
+  Imagery (Esri, Vantor, Airbus DS). No part of the imagery is included.
 
 The data were cut to the surroundings of the line, simplified and repacked. The files, as databases derived from OpenStreetMap, are
 available under the ODbL.

@@ -2,10 +2,12 @@
 // round a station out along its railway: u metres along the line from the middle of the platforms, v metres to its right. This file
 // loads those maps and turns them to the way the train runs: a TownFrame answers in the track frame (s, d) of the game what lies there.
 // The things themselves are built in townLand.js. © OpenStreetMap contributors · Copernicus · ESA WorldCover.
+import { roofsOf } from '../data/real/roofs.js';
 import { clamp, lerp, smooth, noise2 } from '../lib/util.js';
 import { TOWNS, PACKS } from '../data/real/towns.js';
 
 const DS = [0, 5.3, 17.3, 22.6, 34.6, 39.9, 51.9, 57.2, 69.2, 74.5], EDGE = 640, FADE = 340;
+const LUSH = { kerala: 1, assam: 1, bengal: 0.95, konkan: 0.9, himalaya: 0.95, foothill: 0.85, ghats: 0.85, gangetic: 0.72, coastal_ap: 0.75, coastal_tn: 0.7, coalbelt: 0.75, punjab: 0.68, deccan: 0.6, rajasthan: 0.3 };
 export const TREES = 1, SHRUB = 2, GRASS = 3, CROP = 4, BUILT = 5, WATER = 8;
 const codeOf = (st) => String(st.code || st.id || '').toUpperCase();
 const bin = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
@@ -25,12 +27,12 @@ export async function loadTowns(route, reader = read) {
   if (route.real) return; const want = route.stations.map(codeOf).filter((c) => TOWNS[c]);
   for (const c of [...DATA.keys()]) if (!want.includes(c)) DATA.delete(c);
   const packs = new Set(want.filter((c) => !DATA.has(c)).map((c) => TOWNS[c][0]));
-  if (!FILM) try { FILM = await reader('film'); } catch (e) { FILM = {}; }
+  const reel = FILM ? null : reader('film').catch(() => ({})); // everything is unpacked at once: one after another, each piece would wait for a picture on a slow machine
   await Promise.all([...packs].map(async (n) => {
-    try { const P = await reader(PACKS[n]); for (const c of want) if (P[c] && !DATA.has(c)) { const D = P[c], h = await unzip(D.h), k = await unzip(D.c); DATA.set(c, { ...D, h: new Int16Array(h.buffer, 0, h.length >> 1), c: k, s: D.s ? await picture(D.s) : null }); } }
+    try { const P = await reader(PACKS[n]); await Promise.all(want.filter((c) => P[c] && !DATA.has(c)).map(async (c) => { const D = P[c], [h, k, s] = await Promise.all([unzip(D.h), unzip(D.c), D.s ? picture(D.s) : null]); DATA.set(c, { ...D, h: new Int16Array(h.buffer, 0, h.length >> 1), c: k, s }); })); }
     catch (e) { console.warn('station map', e); }
   }));
-  const film = {}; for (let i = 1; i < want.length; i++) { const a = want[i - 1], b = want[i], k = a < b ? a + '-' + b : b + '-' + a; if (FILM[k]) { const [n, t] = FILM[k], u = await unzip(t); film[a + '-' + b] = { n, h: new Int8Array(u.buffer, 0, n * 18), c: u.subarray(n * 18), back: a > b }; } }
+  if (reel) FILM = await reel; const film = {}; await Promise.all(want.slice(1).map(async (b, i) => { const a = want[i], k = a < b ? a + '-' + b : b + '-' + a; if (FILM[k]) { const [n, t] = FILM[k], u = await unzip(t); film[a + '-' + b] = { n, h: new Int8Array(u.buffer, 0, n * 18), c: u.subarray(n * 18), back: a > b }; } }))
   route._frames = film;
 }
 
@@ -70,7 +72,7 @@ export function fitStations(route) {
 export function townProfile(st, plats) {
   const T = townRow(st); if (!T) return null; const L = st.platLen, span = { halt: 44, small: 74, medium: 120, major: 200 }[st.size] ?? 60;
   const roof = { konkan: '#a5a69c', ghats: '#9fa9ae', kerala: '#9a6a58', himalaya: '#7c4b41', assam: '#7f9a8c', rajasthan: '#b3aa98', punjab: '#8fa0ab', bengal: '#93a7a4' }[st.region] || '#9aa4aa';
-  return { roof, span: Math.min(span, L / 2 - 14), split: st.size === 'halt' || st.size === 'small', bridges: (st.fobAt || []).filter((f) => Math.abs(f) * L < L / 2 - 26), decks: plats.map(() => null), offices: [], lots: [] };
+  return { roof, ...roofsOf(codeOf(st)), span: Math.min(span, L / 2 - 14), split: st.size === 'halt' || st.size === 'small', bridges: (st.fobAt || []).filter((f) => Math.abs(f) * L < L / 2 - 26), decks: plats.map(() => null), offices: [], lots: [] };
 }
 
 export class TownFrame {
@@ -94,10 +96,10 @@ export class TownFrame {
     const S = this.D.s; if (!S) return null; const [u, v] = this.uv(s, this.unwarp(s, d)), x = clamp((u + this.U) / (2 * this.U) * S.w - 0.5, 0, S.w - 1.001), y = clamp((v + EDGE) / (2 * EDGE) * S.h - 0.5, 0, S.h - 1.001), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
     for (let k = 0; k < 3; k++) { const q = (p, r) => S.d[((j + r) * S.w + i + p) * 4 + k]; o[k] = (lerp(lerp(q(0, 0), q(1, 0), a), lerp(q(0, 1), q(1, 1), a), b) / 255) ** 2; } return o;
   }
-  // colour of the bare ground, and how much of the painted ground of the region stays (1 = all of it)
+  // colour of the ground, and how much of the painted ground of the region stays (1 = all of it)
   tone(s, d, rel, o) {
     const z = this.zone, ad = Math.abs(d), w = smooth(0, 90, Math.min(s - z.s0, z.s1 - s)) * smooth(7, 15, ad) * (1 - smooth(560, 620, ad)); o[3] = 1 - w; if (w <= 0) { o[0] = o[1] = o[2] = 0; return; }
-    let g = 0, e = 0; for (const [a, b] of [[0, 0], [22, 0], [-22, 0], [0, 22], [0, -22]]) { const c = this.cover(s + a, d + b); if (c === TREES || c === GRASS || c === CROP) g++; else if (c === SHRUB || !c) { g += 0.6; e += 0.4; } else e++; } g /= g + e || 1; g = Math.max(g, 0.62 * smooth(-0.15, 0.45, noise2(s / 41, d / 27))); // weeds and grass on what is bare
+    let g = 0, e = 0; for (const [a, b] of [[0, 0], [22, 0], [-22, 0], [0, 22], [0, -22]]) { const c = this.cover(s + a, d + b); if (c === TREES || c === GRASS || c === CROP) g++; else if (c === SHRUB || !c) { g += 0.6; e += 0.4; } else e++; } g /= g + e || 1; const G = LUSH[this.st.region] ?? 0.55; g = Math.max(g, G * (0.45 + 0.55 * smooth(-0.35, 0.3, noise2(s / 41, d / 27) + 0.4 * noise2(s / 13, d / 11)))); // gardens, weeds and grass between the houses, as thick as the climate lets them
     const S = this.hue(s, d, o) ? 1 : 0, l = S ? (o[0] + o[1] + o[2]) / 3 || 0.1 : 1, k = S ? clamp(l / 0.15, 0.72, 1.4) : 1, m = [lerp(0.25, 0.165, g), lerp(0.212, 0.225, g), lerp(0.15, 0.083, g)], a = (m[0] + m[1] + m[2]) / 3; for (let q = 0; q < 3; q++) o[q] = lerp(m[q], S ? o[q] / l * a : m[q], 0.35) * k;
   }
   // height of the land over the railway; only the hill stations keep it, elsewhere the model of heights shows roofs and trees

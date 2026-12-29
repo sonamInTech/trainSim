@@ -1,3 +1,4 @@
+import { roofsOf } from '../data/real/roofs.js';
 import { mappedWays } from './railDetail.js';
 import { stationRail } from '../data/real/stationRail.js';
 
@@ -102,7 +103,7 @@ function chartedProfile(route, station, path, plats) {
     return e ? [e.a,e.b] : null;
   });
   const L = station.platLen, span = { halt:44, small:74, medium:120, major:200 }[station.size] ?? 60;
-  return { roof:sheets[route.real], span:Math.min(span,L/2-14), split:station.size==='halt'||station.size==='small',
+  return { roof:sheets[route.real], ...roofsOf(station.code || station.id), span:Math.min(span,L/2-14), split:station.size==='halt'||station.size==='small',
     bridges:stationRail[route.real][station.id].at.map(m=>m/L), decks, offices:[], lots:[] };
 }
 

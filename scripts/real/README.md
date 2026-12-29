@@ -33,4 +33,12 @@ Reading a satellite picture: Esri allows drawing from World Imagery inside its o
 (see `www/assets/real/CREDITS.md`). What was read there is kept in `drawn.json` (kilns, landmarks, ponds) and in `MORE` in `finish.py`
 (side of the station building, number of footbridges, plain platform roofs). Google, Apple, Bing and Bhuvan do not allow it.
 
+# Stations of the classic lines and the All-India network
+
+`pins.json` holds the position of all 371 stations. `fetch_india.py` and `fetch_rail.py` fetch the map tables, `town_map.py` lays the map
+round each station out along its railway, `town_land.py` adds heights, land cover and colours, `pack_towns.py` writes
+`assets/real/towns/p*.json` and `data/real/towns.js`. `edges.mjs` lists the pairs of neighbours and `film.py` writes `film.json`: the land beside
+the true railway between them. Changed a pin? Make that station's map again, then `pack_towns.py` and `film.py`. Check with
+`node ../audit-towns.mjs`. Colours of the platform roofs are in `data/real/roofs.js`, by hand.
+
 The game side is `www/js/world/real.js`; `industry.js` builds the factories, `greatBridges.js` the Chenab and Anji Khad bridges.

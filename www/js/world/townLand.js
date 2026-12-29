@@ -14,6 +14,7 @@ import { crossTrackRadius } from './corridor.js';
 import { dominantRegionAt } from './route.js';
 import { cityLook } from './cityStyles.js';
 import { levelProfile } from './roadShape.js';
+import { howrahBridge } from './greatBridges.js';
 
 const SEE = 3000, SP = {};
 class TownRoads extends Roads { // laid by scripts/real/roads.py, so they come smooth and end on one another
@@ -64,6 +65,15 @@ export function* streets(f, cut) { let work = 0;
   const sum = {}; L.forEach((r, i) => { sum[root(i)] = (sum[root(i)] || 0) + len(r.P); }); return L.filter((r, i) => sum[root(i)] > 260 || r.k < 3);
 }
 
+// Howrah Bridge is one straight line from bank to bank, and the road goes on straight behind it
+function straightOver(f, L) {
+  let best = null; for (const r of L) { if (r.k > 1) continue; let a = -1, b = -1; for (let i = 0; i < r.P.length; i += 2) if (f.wetAt(r.P[i], r.P[i + 1]) > 0.4) { if (a < 0) a = i; b = i; } if (a >= 0 && (!best || b - a > best.b - best.a)) best = { r, a, b }; } if (!best) return;
+  const { r } = best; let P = r.P; if (P[0] < P.at(-2)) { const Q = []; for (let i = P.length - 2; i >= 0; i -= 2) Q.push(P[i], P[i + 1]); P = Q; } // from the station's side outwards
+  let i = 0; while (i < P.length - 8 && f.wetAt(P[i], P[i + 1]) <= 0.4) i += 2; const j = Math.min(P.length - 2, i + 6), l = Math.hypot(P[j] - P[i], P[j + 1] - P[i + 1]) || 1, us = (P[j] - P[i]) / l, ud = (P[j + 1] - P[i + 1]) / l, Q = P.slice(0, i + 2), s0 = P[i], d0 = P[i + 1]; let w = 0;
+  for (let e = 1; e < 45; e++) { const s = s0 + us * e * 16, d = d0 + ud * e * 16; if (s < f.zone.s0 + 6 || Math.abs(d) > 670) break; Q.push(s, d); if (f.wetAt(s, d) > 0.4) w = e * 16; }
+  r.P = Q; r.over = [s0 + us * w / 2, d0 + ud * w / 2, w];
+}
+
 export class TownLand {
   constructor(world) {
     const { route, path, layout, net } = world; Object.assign(this, { world, route, path, layout, net, lite: world.lite }); this.group = new THREE.Group(); this.cells = new Map(); this.lanes = []; this.inbox = []; this.want = []; this.rgb = [0, 0, 0]; this.q = { s: 0, d: 0 }; this.mid = 0; this.hilly = false; this.towns = [];
@@ -107,7 +117,7 @@ export class TownLand {
     this.sidings.runs.set(st.id, runs); f.rails = (x, z, r) => { for (let a = Math.floor((x - r) / 32); a <= Math.floor((x + r) / 32); a++) for (let b = Math.floor((z - r) / 32); b <= Math.floor((z + r) / 32); b++) { const l = grid.get(a * 65536 + b); if (l && l.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r)) return true; } return false; };
     // streets
     const T = this.route.tunnels || [], cut = (s, d, w) => net.nearTrack(s, d) < w + 5.2 || Math.abs(d) < w + 6 || s > st.s0 - 34 && s < st.s1 + 34 && d > land[0] - 1 && d < land[1] + 1 || T.some((t) => s > t.s0 - 60 && s < t.s1 + 60) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 30);
-    const list = yield* streets(f, cut); yield; let id = 0;
+    const list = yield* streets(f, cut); if (f.st.code === 'HWH') straightOver(f, list); yield; let id = 0;
     for (const r of list) {
       const Q = []; for (let i = 0; i < r.P.length; i += 2) { const [x, z] = W(r.P[i], r.P[i + 1]); Q.push(x, z); } const R = f.roads.make(Q, r.k, 't' + st.index + ':' + id++); if (!R) continue; R.sd = r.P; f.roads.enter(R); (f.list ||= []).push(R); if (id % 6 === 0) yield;
     }
@@ -132,14 +142,15 @@ export class TownLand {
   }
   // a road over water stands on piers: DECK | HIGH in roads.js draws parapets and the underside
   bridge(f, R, a, b) {
-    const up = (R.k < 3 ? 2.2 : 0.9) * clamp(Math.min(R.cum[a], R.cum[R.n - 1] - R.cum[b]) / 34, 0, 1), y0 = R.Y[a], y1 = R.Y[b], L = R.cum[b] - R.cum[a], ramp = 34; for (let i = 0; i < R.n; i++) { const s = R.cum[i], out = s < R.cum[a] ? R.cum[a] - s : s > R.cum[b] ? s - R.cum[b] : 0; if (out < ramp) R.Y[i] += up * smooth(ramp, 0, out); }
+    const great = f.st.code === 'HWH' && R.k < 2 && R.cum[b] - R.cum[a] > 240; if (great) f.great = [R, (R.cum[a] + R.cum[b]) / 2, R.cum[b] - R.cum[a]];
+    const up = (great ? 5 : R.k < 3 ? 2.2 : 0.9) * clamp(Math.min(R.cum[a], R.cum[R.n - 1] - R.cum[b]) / 60, 0, 1), y0 = R.Y[a], y1 = R.Y[b], L = R.cum[b] - R.cum[a], ramp = great ? 90 : 60; for (let i = 0; i < R.n; i++) { const s = R.cum[i], out = s < R.cum[a] ? R.cum[a] - s : s > R.cum[b] ? s - R.cum[b] : 0; if (out < ramp) R.Y[i] += up * smooth(ramp, 0, out); }
     for (let i = a; i <= b; i++) { R.F[i] |= i > a && i < b ? 6 : 4; R.Y[i] = Math.max(R.Y[i], lerp(y0, y1, (R.cum[i] - R.cum[a]) / (L || 1)) + up); }
-    const m = Math.round(L / 24); for (let e = 1; e < m; e++) { const p = this.roads.pose(R, R.cum[a] + L * e / m, {}); R.piers.push({ x: p.x, z: p.z, nx: p.nx, nz: p.nz, w: p.w, y: p.y - 1.1, g: this.surface(p.x, p.z) - 1 }); }
+    if (great) return; const m = Math.round(L / 24); for (let e = 1; e < m; e++) { const p = this.roads.pose(R, R.cum[a] + L * e / m, {}); R.piers.push({ x: p.x, z: p.z, nx: p.nx, nz: p.nz, w: p.w, y: p.y - 1.1, g: this.surface(p.x, p.z) - 1 }); }
   }
   // trees of the gardens, streets and banks: where the satellite saw them
   *scatter(f) {
-    const { st, zone } = f, r = rng(st.index * 517 + 3), S = this.styleAt({ x: f.x, z: f.z }).S, kinds = S.garden || ['neem'], max = this.lite ? 500 : 3600, n = this.lite ? 5000 : 26000; let k = 0;
-    for (let i = 0; i < n && k < max; i++) { if (i % 90 === 89) yield; const s = lerp(zone.s0 + 20, zone.s1 - 20, r()), d = (r() < 0.5 ? -1 : 1) * (15 + 590 * r() ** 1.7), c = f.cover(s, d); if (c === WATER || !c) continue; const wood = c === TREES ? 1 : c === SHRUB ? 0.25 : c === BUILT ? 0.16 + 0.34 * (S.green ?? 0.5) : 0.08, bank = f.wetAt(s + 9, d) > 0.4 || f.wetAt(s, d + 9) > 0.4 || f.wetAt(s, d - 9) > 0.4; if (r() > (bank ? 0.5 : wood) || f.wetAt(s, d) > 0.1) continue;
+    const { st, zone } = f, r = rng(st.index * 517 + 3), S = this.styleAt({ x: f.x, z: f.z }).S, kinds = S.garden || ['neem'], max = this.lite ? 500 : 5200, n = this.lite ? 5000 : 30000; let k = 0;
+    for (let i = 0; i < n && k < max; i++) { if (i % 90 === 89) yield; const s = lerp(zone.s0 + 20, zone.s1 - 20, r()), d = (r() < 0.5 ? -1 : 1) * (15 + 590 * r() ** 1.7), c = f.cover(s, d); if (c === WATER || !c) continue; const wood = c === TREES ? 1 : c === SHRUB ? 0.25 : c === BUILT ? 0.24 + 0.46 * (S.green ?? 0.5) : 0.08, bank = f.wetAt(s + 9, d) > 0.4 || f.wetAt(s, d + 9) > 0.4 || f.wetAt(s, d - 9) > 0.4; if (r() > (bank ? 0.5 : wood) || f.wetAt(s, d) > 0.1) continue;
       const q = this.slot(f, s, d); if (q < 0 || f.taken[q] || this.net.nearTrack(s, d) < 9) continue; const l = stationLand(st, 0); if (s > st.s0 - 60 && s < st.s1 + 60 && d > l[0] - 5 && d < l[1] + 5) continue; if (zone.flyovers.some((e) => Math.abs(s - e) < 13)) continue; const p = this.path.world(s, d); if (f.roads.hit(p.x, p.z) < 1.8 || f.rails(p.x, p.z, 6)) continue;
       f.taken[q] = 2; k++; this.cellAt(f, p.x, p.z).trees.push([p.x, this.level(s, d), p.z, kinds[Math.floor(r() * kinds.length)], 0.62 + r() * 0.6, r() * 6.28]); }
   }
@@ -153,17 +164,18 @@ export class TownLand {
   *placeOf(f) {
     this.prepare(f); const g = new THREE.Group(), w = this.world; if (f.water.length) g.add(yield* this.waterOf(f)); yield;
     g.add(yield* realYardGen({ land: this, net: this.net, path: this.path, lite: this.lite, gfx: w.gfx, ground: w.ground }, f.st)); yield;
+    if (f.great) { const [R, m, l] = f.great, q = {}; g.add(howrahBridge((s) => { const p = this.roads.pose(R, clamp(m + s, 0, R.cum[R.n - 1]), q); return [p.x, p.y, p.z, p.nx, p.nz, p.w]; }, l, (x, z) => this.surface(x, z))); yield; }
     if (f.zone.flyovers.length) { const B = new Builder({ tile: 260 }); let k = f.st.index; for (const q of f.zone.flyovers) yield* buildFlyover(B, g, w, f.zone, q, k++); yield* B.buildGen(g); }
     return g;
   }
   *treesOf(c) { const g = new THREE.Group(); yield; plantTrees(g, c.trees); return g; }
   *work(x, z) { // one piece at a time, the most wanted first
-    let best = null, bd = 1e9; const lite = this.lite, gone = (o, k) => { if (o[k] && o[k] !== 1) { this.world.forgetLods('T' + o[k].id); if (this.world.nearOnly) for (const m of o[k].children) this.world.nearOnly.delete(m); o[k].traverse((m) => m.isInstancedMesh && m.dispose()); } this.drop(o, k); }, ask = (o, k, d, w) => { if (!o[k] && d * w < bd) { bd = d * w; best = [o, k]; } };
+    let best = null, bd = 1e9; const lite = this.lite, gone = (o, k) => { if (o[k] && o[k] !== 1) { this.world.forgetLods('T' + o[k].id); o[k].traverse((m) => { this.world.nearOnly?.delete(m); if (m.isInstancedMesh) m.dispose(); }); } this.drop(o, k); }, ask = (o, k, d, w) => { if (!o[k] && d * w < bd) { bd = d * w; best = [o, k]; } };
     for (const f of this.towns) { const d = Math.max(0, f.zone.s0 - this.focusS, this.focusS - f.zone.s1); f.dist = d; if (d < (lite ? 1500 : 2500)) { if (!f.ready) { yield* this.ahead(f.zone.s0, f.zone.s1); return true; } ask(f, 'place', d, 1); } else if (d > 3600 && f.place && f.place !== 1) gone(f, 'place'); }
     for (const c of this.cells.values()) { const d = Math.hypot(Math.max(c.x - x, x - c.x - c.size, 0), Math.max(c.z - z, z - c.z - c.size, 0)), far = lite ? 1200 : 2200; c.dist = d;
       if (c.near && c.near !== 1 && d > 470) { this.drop(c, 'near'); this.showCell(c); } if (c.far && c.far !== 1 && d > far + 500) this.drop(c, 'far'); if (c.major && c.major !== 1 && d > 3200) this.drop(c, 'major'); if (c.minor && c.minor !== 1 && d > 1300) this.drop(c, 'minor'); if (c.wood && c.wood !== 1 && d > 1900) gone(c, 'wood');
       if (c.list.length) { if (d < far) ask(c, 'far', d, 1); if (d < 270) ask(c, 'near', d, 1.2); } if (c.roads.length) { if (d < 2600) ask(c, 'major', d, 0.7); if (d < 900) ask(c, 'minor', d, 1.1); } if (c.trees.length && d < 1500) ask(c, 'wood', d, 1.3); }
-    if (!best) return; const [c, k] = best; c[k] = 1; const m = k === 'place' ? yield* this.placeOf(c) : k === 'wood' ? yield* this.treesOf(c) : k === 'far' ? yield* this.farHouses(c) : k === 'near' ? yield* this.nearHouses(c, lite) : yield* this.roads.mesh(c, k === 'major'); if (this.dead) return; c[k] = m; this.group.add(m); if (k === 'place' || k === 'wood') this.world.nearParts(m, 'T' + m.id); if (c.key) this.showCell(c); return true;
+    if (!best) return; const [c, k] = best; c[k] = 1; const m = k === 'place' ? yield* this.placeOf(c) : k === 'wood' ? yield* this.treesOf(c) : k === 'far' ? yield* this.farHouses(c) : k === 'near' ? yield* this.nearHouses(c, lite) : yield* this.roads.mesh(c, k === 'major'); if (this.dead) return; c[k] = m; this.group.add(m); if (k === 'place' || k === 'wood') m.traverse((o) => { if (o.isGroup) this.world.nearParts(o, 'T' + m.id); }); /* the yard is a group of its own inside the place */ if (c.key) this.showCell(c); return true;
   }
   update(dt, cam, budget, focusS) {
     this.focusS = focusS; const t = performance.now(); do { if (!this.job) this.job = this.work(cam.x, cam.z); const r = this.job.next(); if (r.done) { this.job = null; if (!r.value) break; } } while (performance.now() - t < budget);
