@@ -35,6 +35,7 @@ import { buildTunnelGen } from './tunnel.js';
 import { horizonMesh } from './horizon.js';
 import { Splash } from './splash.js';
 import { linesideGen } from './lineside.js';
+import { Walls } from './walls.js';
 import { Wild } from './wild.js';
 import { buildTown, buildOSM, osmLoad } from './city.js';
 import { prepareFacades } from './facades.js';
@@ -56,7 +57,7 @@ export class World {
     this.openDecks = dressBridges(this.route, (s) => (this.route.biomes?.length ? dominantRegionAt(this.route, s) : this.route.region)).filter(openDeck);
     const lite = ['mobile', 'low'].includes((window.__gfx || {}).preset); this.lite = lite; this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.ground.lite=lite; this.ground.yards = this.yards;
     initPrefabs(lite); initTrackMaterials(lite); setCreatureLite(lite); setVehicleLite(lite); stationMaterials();
-    this.region = this.route.region; this.townLand = this.route._maps && this.route._maps.length ? new TownLand(this) : null; // stations as they are on the map
+    this.region = this.route.region; this.townLand = this.route._maps && this.route._maps.length ? new TownLand(this) : null; /* stations as they are on the map */ this.walls = new Walls(this);
     this.month=new Date().getMonth()+1;
     this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.land ? 'ghats' : this.region), vertexColors: true, roughness: 1 }), this.land ? 'ghats' : this.region, this.region); if (this.land) { this.land.mat = realGround(this.groundMat, this.land); this.land.lite = lite; }
     setTreeRenderer(renderer); initTrees(); { const t = prepareFacades({ lite, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); if (renderer.initTexture) renderer.initTexture(t); } this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
@@ -195,6 +196,7 @@ export class World {
     for (const k of this.ground.decks) { const c = (k.s0 + k.s1) / 2; if (c >= s0 && c < s1) g.add(roadBridge(P, this.ground, k)); } // road bridges over canals and rivers
     g.add(bakeIt(tracksideChunk(P, this.ground, s0, s1, this.layout.stations, i * 313 + 1, (s) => this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 40) || (this.route.tunnels || []).some((t) => s > t.s0 - 40 && s < t.s1 + 40) || this.layout.stations.some((st) => s > st.s0 - 380 && s < st.s1 + 380) || this.layout.crossings.some((c) => Math.abs(s - c.s) < 30), this.net), this, 'trackside'));
     { const ls = yield* linesideGen(this, s0, s1, i * 911 + 17); ls.name = 'lineside'; this.nearParts(ls, i); g.add(ls); } yield;
+    { const wg = yield* this.walls.chunkGen(s0, s1); this.nearParts(wg, i); g.add(wg); } yield;
     for (const reach of this.ground.rivers) if (reach.b>s0 && reach.a<s1)
       g.add(riverChunk(P,reach,Math.max(s0,reach.a),Math.min(s1,reach.b),featureMats().river));
     for (const c of this.canals) if (c.b > s0 && c.a < s1) g.add(canalChunk(P, this.ground, Math.max(c.a, s0), Math.min(c.b, s1), c));

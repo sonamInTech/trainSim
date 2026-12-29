@@ -855,9 +855,8 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   const { getStationIdentity } = await import('../www/js/world/StationIdentityManager.js');
   const { readFileSync } = await import('node:fs');
   const assert = (await import('node:assert/strict')).default;
-  const { layRealYards, yardFaults } = await import('./yard-check.mjs');
+  const { layRealYards, yardFaults, wallFaults } = await import('./yard-check.mjs');
   const { locationAt } = await import('../www/js/world/corridor.js');
-  const { wallClear } = await import('../www/js/world/features.js');
   const junction = [];
   let count = 0;
   for (const r of [REAL.r_mithila, REAL.r_tirhut]) {
@@ -868,12 +867,12 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
     const net = new RailwayNetworkManager(route,line,layout);
     const sidings = layRealYards(route,line,layout,net,JSON.parse(readFileSync(path.join(wwwDir,'assets/real',r.real,'yards.json'))));
     assert.ok(sidings.runs.get('SPJ').length>5);
+    { const [n,bad] = wallFaults(route,line,layout,net,sidings.yards); assert.ok(n>200); assert.deepEqual(bad,[],'walls of '+r.real); }
     for (const [id,runs] of sidings.runs) {
       assert.deepEqual(yardFaults(runs,net),[],'tracks beside '+id);
       for (const run of runs) for (const [s,d] of run.P) {
         const p = line.at(s,{}), x = p.x-Math.sin(p.h)*d, z = p.z+Math.cos(p.h)*d;
         assert.ok(sidings.close(x,z));
-        assert.equal(wallClear(line,{land:{sidings}},net,s,d),false,'wall on siding');
       }
     }
     for (const st of layout.stations) {

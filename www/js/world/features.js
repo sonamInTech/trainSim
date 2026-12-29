@@ -556,16 +556,7 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
 
 /* ---------- trackside: km posts, relay huts, station boundary walls, drains ---------- */
 let TS = null;
-function tsMats() { if (TS) return TS; TS = { concrete: new THREE.MeshStandardMaterial({ color: 0xd9d6cf, roughness: 0.9 }), yellow: new THREE.MeshStandardMaterial({ color: 0xe8c547, roughness: 0.7 }), dark: new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.8 }), wall: new THREE.MeshStandardMaterial({ color: 0xcfc6b4, roughness: 0.95 }), wire: new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.5, metalness: 0.7 }), drain: new THREE.MeshStandardMaterial({ color: 0x8d8b85, roughness: 0.95 }) }; return TS; }
-export function wallClear(path,ground,net,s,d) {
-  if (net && (net.nearTrack(s,d)<3.6 || net.yards && net.yards.at(s,d,4)<4)) return false;
-  if (ground.crossings?.some(c=>Math.abs(s-c)<7)) return false;
-  const land=ground.land;
-  if (!land) return true;
-  const {x,z}=path.world(s,d);
-  return !land.sidings?.close(x,z,4.6) && land.roads.hit(x,z)>1.2 &&
-    !Number.isFinite(land.ponds?.at(x,z));
-}
+function tsMats() { if (TS) return TS; TS = { concrete: new THREE.MeshStandardMaterial({ color: 0xd9d6cf, roughness: 0.9 }), yellow: new THREE.MeshStandardMaterial({ color: 0xe8c547, roughness: 0.7 }), dark: new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.8 }), wall: new THREE.MeshStandardMaterial({ color: 0xcfc6b4, roughness: 0.95 }), drain: new THREE.MeshStandardMaterial({ color: 0x8d8b85, roughness: 0.95 }) }; return TS; }
 export function tracksideChunk(path, ground, s0, s1, stations, rng0, blocked = null, net = null) {
   const RD = net && net.double ? 5.3 : 0, srec = (st) => net && net.stations[st.index];
   const T = tsMats(), b = new Batch(), g = new THREE.Group(), r = rng(rng0), p = {};
@@ -575,30 +566,11 @@ export function tracksideChunk(path, ground, s0, s1, stations, rng0, blocked = n
     if (km) { const lab = textDecal(String(s / 1000), `800 120px ${FONT.bar}`, '#111', 0.24); path.at(s, p); lab.position.set(p.x - Math.sin(p.h) * (RD + 3.78), ground.height(s, RD + 3.9) + 0.7, p.z + Math.cos(p.h) * (RD + 3.78)); lab.rotation.y = -p.h - PI / 2; g.add(lab); } }
   // relay / location huts every ~1.8 km
   for (let s = Math.ceil(s0 / 1800) * 1800 + 600; s < s1; s += 1800) { const d = (s / 1800) % 2 ? -7.5 : 7.5 + RD; put(s, d, box(3.2, 2.6, 2.6), T.wall, 1.3); put(s, d, box(3.6, 0.18, 3.0), T.dark, 2.7); put(s, d - Math.sign(d) * 1.31, box(0.9, 1.9, 0.06), T.yellow, 0.95); put(s + 3, d * 0.75, box(0.5, 1.0, 0.4), T.yellow, 0.5); }
-  // station precincts: drains beside the line and a boundary wall with barbed wire on the far side
+  // station precincts: drains beside the line (the walls are in walls.js)
   for (const st of stations) {
     const a = Math.max(s0, st.s0 - 160), c = Math.min(s1, st.s1 + 160); if (a >= c) continue;
     const rr = srec(st), dR = rr ? 0 : 4.9; // with network tracks the right side is platforms and lines out to the boundary wall
     for (let s = a; s < c; s += 4) { put(s + 2, -4.9, box(4, 0.12, 0.6), T.drain, 0.02); if (dR) put(s + 2, dR, box(4, 0.12, 0.6), T.drain, 0.02); }
-    const wd = rr ? (st.side ? st.plats[0].a - 3 : (st.rightMax || 20) + 2.6) : 26;
-    const start = st.s0-160, end = st.s1+160;
-    // Anchor to the station, not the streaming chunk. Each panel has one
-    // owner and follows the chord between posts, even on a curved approach.
-    for (let s=start+3*Math.ceil((a-start)/3);s<c;s+=3) {
-      const t=Math.min(s+3,end);
-      if (t-s<.01) continue;
-      const A=path.world(s,wd), B=path.world(t,wd);
-      if (![s,(s+t)/2,t].every(u=>wallClear(path,ground,net,u,wd))) continue;
-      const ya=ground.height(s,wd), yb=ground.height(t,wd);
-      if (Math.abs(ya-yb)>1.4) continue;
-      const yaw=-Math.atan2(B.z-A.z,B.x-A.x), len=Math.hypot(B.x-A.x,B.z-A.z);
-      const low=Math.min(ya,yb)-.52, high=(ya+yb)/2+1.95;
-      const x=(A.x+B.x)/2, z=(A.z+B.z)/2;
-      b.add(box(len+.02,high-low,.24),T.wall,x,(low+high)/2,z,0,yaw);
-      b.add(box(len+.02,.11,.33),T.concrete,x,high+.055,z,0,yaw);
-      b.add(box(.36,high-low+.28,.36),T.concrete,A.x,(low+high+.28)/2,A.z,0,yaw);
-      for (const dy of [.15,.24]) b.add(box(len,.02,.02),T.wire,x,high+dy,z,0,yaw);
-    }
   }
   // pipe culverts under the embankment: concrete headwalls with a dark barrel opening and a stone apron
   for (let s = Math.ceil(s0 / 640) * 640 + 210; s < s1; s += 640) {

@@ -30,3 +30,14 @@ export function yardFaults(R, net) {
   });
   return bad;
 }
+
+// walls and fences (world/walls.js) of a whole line: none nearer than 3.5 m to any track. Gives [panels, faults]
+const { Walls } = await js('world/walls.js');
+export function wallFaults(route, path, layout, net, yards, more = {}, from = 6, to = path.length - 6) {
+  const W = { route, path, layout, net, yards, region: route.region, ground: { height: (s) => path.at(s, {}).y - 0.64 }, ...more }, walls = new Walls(W), bad = []; let n = 0;
+  for (const e of [0, 1, 2, 3]) for (let k = Math.ceil(from / 3); (k + 2) * 3 < to; k++) {
+    if (!walls.at(e, k)) continue; n++; const A = walls.post(e, k), B = walls.post(e, k + 1);
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) { const s = A.s + (B.s - A.s) * t, d = A.d + (B.d - A.d) * t, m = Math.min(net.nearTrack(s, d), yards ? yards.near(A.x + (B.x - A.x) * t, A.z + (B.z - A.z) * t, 6) : 99); if (m < 3.5) { bad.push(`wall ${m.toFixed(1)} m from a track at ${Math.round(s)}/${d.toFixed(1)}`); break; } }
+  }
+  return [n, bad];
+}

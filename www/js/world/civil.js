@@ -61,7 +61,8 @@ export class Kit {
   // four corners, anticlockwise seen from outside, a to b along the texture. uv: [u0, u1, v0, v1] or true lengths; N: normals of their own (round shapes)
   quad(mat, a, b, c, d, col, uv = null, N = null) {
     const p = this.part(mat), o = p.pos.length / 3, n = N ? null : unit(cross(sub(b, a), sub(d, a))), K = mat.userData.per || 1, [u0, u1, v0, v1] = uv || [0, len(sub(b, a)) * K, 0, len(sub(d, a)) * K];
-    this._v(p, a, n || N[0], u0, v0, col); this._v(p, b, n || N[1], u1, v0, col); this._v(p, c, n || N[2], u1, v1, col); this._v(p, d, n || N[3], u0, v1, col); p.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); return this;
+    const C = typeof col[0] === 'number' ? null : col; /* one colour, or one for each corner */
+    this._v(p, a, n || N[0], u0, v0, C ? C[0] : col); this._v(p, b, n || N[1], u1, v0, C ? C[1] : col); this._v(p, c, n || N[2], u1, v1, C ? C[2] : col); this._v(p, d, n || N[3], u0, v1, C ? C[3] : col); p.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); return this;
   }
   // a flat face with any outline (convex), texture by the two axes given: [[x, y, z, u, v], ...] in metres
   face(mat, P, col) { const p = this.part(mat), o = p.pos.length / 3, n = unit(cross(sub(P[1], P[0]), sub(P[2], P[0]))), K = mat.userData.per || 1; for (const q of P) this._v(p, q, n, q[3] * K, q[4] * K, col); for (let i = 2; i < P.length; i++) p.idx.push(o, o + i - 1, o + i); return this; }
