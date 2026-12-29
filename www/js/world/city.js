@@ -1,3 +1,5 @@
+import { roadRows, ribbonGeometry } from './roadRibbon.js';
+import { roadTrace } from './roadShape.js';
 import { hillBench } from './terrain.js';
 // Cities and station towns: the streets, plots and squares round every station, and the buildings on them.
 // cityStyles.js knows what each city looks like (researched per place), buildings.js puts up the houses, landmarks.js
@@ -56,33 +58,18 @@ function townRoadY(F, s, d, w = 8) {
 }
 // a road ribbon draped on the ground along a polyline of [s,d] points, with banked curb skirts so hillside triangles never poke through
 export function ribbon(F, pts, w, mat, group, lift = 0) {
-  const fine = [];
-  for (let i = 0; i < pts.length; i++) {
-    if (i > 0) {
-      const [s0, d0] = pts[i - 1], [s1, d1] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(s1 - s0, d1 - d0) / 4));
-      for (let k = 1; k < n; k++) fine.push([lerp(s0, s1, k / n), lerp(d0, d1, k / n)]);
-    }
-    fine.push(pts[i]);
+  const curve=roadTrace(pts.flat(),Math.max(6,1.8*w),4), rows=[];
+  for (let i=0;i<curve.length;i+=2) {
+    const s=curve[i],d=curve[i+1],[x,z]=F.xz(s,d);
+    rows.push({s,d,x,z,y:townRoadY(F,s,d,w)+lift});
   }
-  const pos = [], uv = [], idx = []; let acc = 0;
-  for (let i = 0; i < fine.length; i++) {
-    const [s, d] = fine[i], [s2, d2] = fine[Math.min(i + 1, fine.length - 1)], [s1, d1] = fine[Math.max(i - 1, 0)];
-    const a = F.xz(s, d), b = F.xz(s2, d2), c = F.xz(s1, d1); let tx = b[0] - c[0], tz = b[1] - c[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
-    if (i > 0) { const q = F.xz(...fine[i - 1]); acc += Math.hypot(a[0] - q[0], a[1] - q[1]); }
-    const ry = townRoadY(F, s, d, w) + lift, yb = ry - 1.5;
-    for (const [e, yy, u] of [[-w / 2 - 1.0, yb, 0], [-w / 2, ry, 0], [w / 2, ry, 1], [w / 2 + 1.0, yb, 1]]) {
-      pos.push(a[0] - tz * e, yy, a[1] + tx * e); uv.push(u, acc / 8);
-    }
+  if (rows.length<2) return;
+  roadRows(rows,w/2);
+  const mesh=new THREE.Mesh(ribbonGeometry(rows),mat);
+  mesh.receiveShadow=true; mesh.renderOrder=-1; group.add(mesh);
+  if (rows[0].s<rows.at(-1).s && rows.every(p=>p.d===rows[0].d)) {
+    (group.userData.streets ||= new Map()).set(rows[0].d,rows);
   }
-  for (let i = 0; i < fine.length - 1; i++) {
-    const a = i * 4;
-    idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5);
-    idx.push(a + 1, a + 5, a + 2, a + 2, a + 5, a + 6);
-    idx.push(a + 2, a + 6, a + 3, a + 3, a + 6, a + 7);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = -1; group.add(m);
-  if (mat.side !== THREE.DoubleSide) { mat.side = THREE.DoubleSide; mat.needsUpdate = true; }
 }
 const rectFp = (F, s, d, len, dep, rot = 0) => { // rectangle in track space centred at (s,d)
   const out = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const ls = (a * len) / 2, ld = (b * dep) / 2; out.push(F.xz(s + ls * Math.cos(rot) - ld * Math.sin(rot), d + ls * Math.sin(rot) + ld * Math.cos(rot))); } return out;

@@ -60,6 +60,34 @@ export function frameAt(path, s, d = 0, up = 0) {
   g.position.set(p.x - Math.sin(p.h) * d, p.y + up, p.z + Math.cos(p.h) * d); g.rotation.y = -p.h; return g;
 }
 const PLAT_H = 0.8;
+
+// Draw the retaining faces, chamfers and the end masonry in the same path
+// frame. Duplicate the end vertices for a sharp corner and upright tile UVs.
+export function platformGeometry(path,s0,s1,{a,b,lo,hi}) {
+  const base = -1.25;
+  const outline = [[a,base]];
+  if (lo != null) outline.push([a,PLAT_H-.06]);
+  outline.push([a+(lo != null ? .08 : 0),PLAT_H],[b-(hi != null ? .08 : 0),PLAT_H]);
+  if (hi != null) outline.push([b,PLAT_H-.06]);
+  outline.push([b,base]);
+  const shell = sweep(path,s0,s1,outline,{step:4,uScale:.5,vScale:.5,closed:true});
+  const n=outline.length, pos=shell.attributes.position, uv=shell.attributes.uv;
+  const xyz=new Float32Array((pos.count+2*n)*3), tex=new Float32Array((pos.count+2*n)*2);
+  xyz.set(pos.array); tex.set(uv.array);
+  const index=Array.from(shell.index.array);
+  for (const start of [true,false]) {
+    const row=start ? 0 : pos.count-n, offset=pos.count+(start?0:n);
+    for (let i=0;i<n;i++) {
+      xyz.set(pos.array.subarray((row+i)*3,(row+i)*3+3),(offset+i)*3);
+      tex.set([(outline[i][0]-a)*.5,(outline[i][1]-base)*.5],(offset+i)*2);
+      if (i>=2) index.push(offset,offset+i-(start?0:1),offset+i-(start?1:0));
+    }
+  }
+  shell.setAttribute('position',new THREE.BufferAttribute(xyz,3));
+  shell.setAttribute('uv',new THREE.BufferAttribute(tex,2));
+  shell.deleteAttribute('normal'); shell.setIndex(index); shell.computeVertexNormals();
+  return shell;
+}
 const bigOf = (st) => (st.category === 'rural_halt' ? 0.28 : st.size === 'major' ? 1 : st.size === 'medium' ? 0.7 : 0.45);
 const canopyHalf = (st, big, plan) => (st.category === 'rural_halt' ? 36 : st.platLen * (.19 + .21 * big + .015 * (plan.seed % 4)));
 const shedAt = (st, big, plan) => { if (st.open || st.bihar) return null; const span = Math.min(canopyHalf(st, big, plan) - 12, 64 + 10 * (plan.seed % 6)); return big >= 1 ? [st.s - span, st.s + span] : null; };
@@ -96,13 +124,13 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   const yel = mark(S.yellow), edg = mark(S.edge);
   for (const p of specs) {
     const lo = p.lo !== null, hi = p.hi !== null;
-    const prof = [lo ? [p.a, -0.3] : [p.a, -0.7], lo ? [p.a, PLAT_H - 0.06] : [p.a, PLAT_H], [p.a + (lo ? 0.08 : 0), PLAT_H], [p.b - (hi ? 0.08 : 0), PLAT_H], hi ? [p.b, PLAT_H - 0.06] : [p.b, PLAT_H], hi ? [p.b, -0.3] : [p.b, -0.7]];
-    const pm = new THREE.Mesh(sweep(path, st.s0, st.s1, prof, { step: 4, uScale: 0.5, vScale: 0.5 }), S.plat); pm.receiveShadow = true; g.add(pm);
+    const pm = new THREE.Mesh(platformGeometry(path, st.s0, st.s1, p), S.plat);
+    pm.name = 'Platform deck'; pm.receiveShadow = true; pm.castShadow = true; g.add(pm);
     // yellow safety line and white coping along each edge that faces a track
     for (const [e, sg] of [[lo, 1], [hi, -1]]) {
       if (!e) continue; const x = sg > 0 ? p.a : p.b;
-      g.add(new THREE.Mesh(sweep(path, st.s0, st.s1, [[x + sg * 0.56, PLAT_H + MK], [x + sg * 0.81, PLAT_H + MK]].sort((u, v) => u[0] - v[0]), { step: 6 }), yel));
-      g.add(new THREE.Mesh(sweep(path, st.s0, st.s1, [[x + sg * 0.08, PLAT_H + MK * 0.8], [x + sg * 0.36, PLAT_H + MK * 0.8]].sort((u, v) => u[0] - v[0]), { step: 6 }), edg));
+      g.add(new THREE.Mesh(sweep(path, st.s0, st.s1, [[x + sg * 0.56, PLAT_H + MK], [x + sg * 0.81, PLAT_H + MK]].sort((u, v) => u[0] - v[0]), { step: 4 }), yel));
+      g.add(new THREE.Mesh(sweep(path, st.s0, st.s1, [[x + sg * 0.08, PLAT_H + MK * 0.8], [x + sg * 0.36, PLAT_H + MK * 0.8]].sort((u, v) => u[0] - v[0]), { step: 4 }), edg));
     }
   }
   yield;

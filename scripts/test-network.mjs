@@ -649,6 +649,79 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   }
   console.log(`19. Verified ${Object.keys(REAL).length} real lines: stations, bridges and an hour of busy traffic without a conflict (${trains} trains besides the player's).`);
 }
+// Regression checks for open platform ends and folded roads. Use the actual
+// station cross sections and classic highway cut points, including curves.
+{
+  const assert = (await import('node:assert/strict')).default;
+  const { ROUTES } = await import('../www/js/world/route.js');
+  const { Ground } = await import('../www/js/world/terrain.js');
+  const { highwayRows, roadChunk } = await import('../www/js/world/features.js');
+  const { platformGeometry } = await import('../www/js/world/station.js');
+  const { Roads } = await import('../www/js/world/roads.js');
+  const { levelProfile } = await import('../www/js/world/roadShape.js');
+  // Stream a short piece inside the slip road and another on the elevated deck.
+  const { buildRaised } = await import('../www/js/world/flyover.js');
+  const { Builder } = await import('../www/js/world/buildings.js');
+  const { Group } = await import('three');
+  const testWorld = { path:{at:s=>({x:s,y:0,z:0,h:0})}, ground:{height:()=>0} };
+  let lastEdge;
+  for (const [a,b] of [[0,52],[52,54],[54,363],[363,655],[655,657],[657,700]]) {
+    const g = new Group();
+    for (const _ of buildRaised(new Builder(),g,testWorld,{elevated:[0,700]},a,b)) {}
+    const {position,uv} = g.children[0].geometry.attributes;
+    const edge = i => [2,3].flatMap(k=>[position.getX(i+k),position.getY(i+k),position.getZ(i+k),uv.getY(i+k)]);
+    if (lastEdge) assert.deepEqual(edge(0),lastEdge,'raised road must join its ramp');
+    lastEdge = edge(position.count-6);
+  }
+  const grades = [4,-12,6,14,4.2], distances=[0,2,2.6,10,20];
+  levelProfile(grades,distances,.1,[4,-50,-50,-50,4.2],[4,50,50,50,4.2]);
+  assert.equal(grades[0],4);
+  assert.equal(grades.at(-1),4.2);
+  for (let i=1;i<grades.length;i++)
+    assert.ok(Math.abs(grades[i]-grades[i-1]) <= .1*(distances[i]-distances[i-1])+.0001);
+  const roads = new Roads({route:{bridges:[]}});
+  const bend = roads.make([0,0,8,0,8,0,8,3,6,3,6,14,6,14],1,0);
+  for (let i=1;i<bend.n;i++) {
+    const {X,Z,W,NX,NZ}=bend;
+    const dx=X[i]-X[i-1], dz=Z[i]-Z[i-1];
+    for (const side of [-1,1]) {
+      const ex=dx+side*(NX[i]*W[i]-NX[i-1]*W[i-1]);
+      const ez=dz+side*(NZ[i]*W[i]-NZ[i-1]*W[i-1]);
+      assert.ok(ex*dx+ez*dz>0,'inside edge doubles back');
+    }
+  }
+  let decks=0, roadsChecked=0;
+  for (const route of Object.values(ROUTES)) {
+    if (route.real || !route.segs) continue;
+    const path=new Path(route),layout=buildLayout(route,path);
+    const ground=new Ground(route,path,layout,new RailwayNetworkManager(route,path,layout));
+    for (const [a,b,d] of route.roads) {
+      const rows=highwayRows(path,ground,a,b,d);
+      assert.ok(rows.every(p=>Number.isFinite(p.y+p.nx+p.nz+p.v) && p.w>0));
+      const mid=(a+b)/2+1.5;
+      const A=roadChunk(path,ground,a,mid,d,a,b),B=roadChunk(path,ground,mid,b,d,a,b);
+      for (const key of ['position','uv']) {
+        const attr=A.geometry.attributes[key],len=attr.itemSize*6;
+        assert.deepEqual(attr.array.slice(-len),B.geometry.attributes[key].array.slice(0,len));
+      }
+      roadsChecked++;
+    }
+    for (const st of layout.stations) for (const plat of st.plats) {
+      const g=platformGeometry(path,st.s0,st.s1,plat),index=g.index.array,verts=g.attributes.position;
+      const edges=new Map();
+      const key=i=>[verts.getX(i),verts.getY(i),verts.getZ(i)].join(',');
+      for(let i=0;i<index.length;i+=3) for(let j=0;j<3;j++) {
+        const a=key(index[i+j]),b=key(index[i+(j+1)%3]);
+        const edge=a<b?a+'_'+b:b+'_'+a;
+        edges.set(edge,(edges.get(edge)||0)+1);
+      }
+      assert.ok([...edges.values()].every(n=>n===2),'unsealed platform at '+st.id);
+      decks++;
+    }
+  }
+  assert.ok(decks && roadsChecked);
+  console.log('Verified',decks,'closed classic platform decks and',roadsChecked,'continuous highway meshes.');
+}
 // Build every Bihar station with the same platform layout as the drive.
 {
   const { REAL } = await import('../www/js/data/real/lines.js');
@@ -664,6 +737,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   const assert = (await import('node:assert/strict')).default;
   const { YardRails } = await import('../www/js/world/railDetail.js');
   const { locationAt } = await import('../www/js/world/corridor.js');
+  const { wallClear } = await import('../www/js/world/features.js');
   const junction = [];
   let count = 0;
   for (const r of [REAL.r_mithila, REAL.r_tirhut]) {
@@ -676,6 +750,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
     assert.ok(sidings.runs.has('SPJ'));
     for (const runs of sidings.runs.values()) for (const run of runs) for (const p of run) {
       assert.ok(sidings.close(p.x,p.z));
+      assert.equal(wallClear(line,{land:{sidings}},net,p.s,p.d),false,'wall on siding');
       assert.ok(net.nearTrack(p.s,p.d)>=4.8);
     }
     for (const st of layout.stations) {

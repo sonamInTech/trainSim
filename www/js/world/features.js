@@ -1,3 +1,4 @@
+import { roadRows, sampleRoad, ribbonGeometry } from './roadRibbon.js';
 import { weather } from './photo.js';
 import { bridgeLayout } from './bridgeLayout.js';
 import { waterStrip } from './waterways.js';
@@ -19,6 +20,33 @@ import { villageHouse, villageLook, SHRINES } from './landmarks.js';
 import { prepareFacades } from './facades.js';
 
 const C = (h) => new THREE.Color(h);
+// Each material uses a tile whose length is eight metres. The painted
+// and plain surfaces share the same tar and wheel paths through junctions.
+function roadFinish(kind) {
+  const dirt=kind==='gravel', marked=kind==='marked';
+  const map=canvasTex(512,512,(g,w,h)=>{
+    const random=rng(451), img=g.createImageData(w,h), px=img.data;
+    const base=dirt ? [137,119,96] : [77,78,79];
+    for (let x=0;x<w;x++) {
+      const u=(x+.5)/w, edge=Math.min(u,1-u);
+      const tyre=Math.sin(2*PI*u)**4, dust=1-smooth(.005,.095,edge);
+      const wear=6*Math.sin(21*u)+4*Math.cos(82*u)-10*tyre;
+      for (let y=0;y<h;y++) {
+        const t=y/h, i=(y*w+x)*4;
+        const fleck=(random()+random()-1)*(dirt?48:32);
+        const tar=wear+fleck+3*Math.sin(2*PI*t+u*23)+3*Math.cos(6*PI*t+u*7);
+        const line=marked && (Math.abs(edge-.045)<.009 || Math.abs(u-.5)<.009 && y%256<119);
+        const paint=line ? .72+random()*.19 : 0;
+        for (let c=0;c<3;c++) px[i+c]=lerp(base[c]+tar+dust*(39-11*c),238-c*9+fleck,paint);
+        px[i+3]=255;
+      }
+    }
+    g.putImageData(img,0,0);
+  });
+  map.wrapT=THREE.RepeatWrapping;
+  return new THREE.MeshStandardMaterial({map,roughness:dirt?1:.92,polygonOffset:true,
+    polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+}
 const FM = {};
 export function featureMats() { return fm(); }
 function fm() {
@@ -32,27 +60,9 @@ function fm() {
   FM.girder = weather(new THREE.MeshStandardMaterial({ color: 0x5c6468, roughness: 0.65, metalness: 0.15 }));
   FM.water = waterMaterial(0x2d5658);
   FM.river = waterMaterial(0x33747c,{opacity:1,scale:.12,flow:[.047,.018]});
-  FM.road = new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (g, w, h) => {
-    const random = rng(451);
-    g.fillStyle = '#575653'; g.fillRect(0, 0, w, h);
-    // Polished wheel paths, worn tar repairs, aggregate and dusty road shoulders.
-    for (let x = 0; x < w; x++) {
-      const u = (x % 128) / 128;
-      g.fillStyle = 'rgba(20,22,24,' + (.15 * Math.sin(2 * PI * u) ** 4) + ')'; g.fillRect(x, 0, 1, h);
-    }
-    for (let i = 0; i < 11; i++) {
-      g.fillStyle = 'rgba(27,24,23,.09)'; g.fillRect(random()*210,random()*200,12+random()*32,8+random()*44);
-    }
-    g.fillStyle = '#dfd9bf';
-    for (let y = 0; y < h; y += 128) g.fillRect(126, y, 4, 60);
-    for (const x of [10,242]) g.fillRect(x,0,4,h);
-    for (let i = 0; i < 20000; i++) {
-      const x = random()*w;
-      g.fillStyle = x<8 || x>248 ? '#ba9b7444' : random()<.5 ? '#f5ead91b' : '#241f1e33';
-      g.fillRect(x,random()*h,1.6,1.6);
-    }
-  }), roughness: 0.94, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  FM.road.map.wrapS = FM.road.map.wrapT = THREE.RepeatWrapping;
+  FM.road = roadFinish('marked');
+  FM.lane = roadFinish('lane');
+  FM.gravel = roadFinish('gravel');
   FM.red = new THREE.MeshStandardMaterial({ color: 0xc81e1e, roughness: 0.5 });
   FM.yellow = new THREE.MeshStandardMaterial({ color: 0xf2c21b, roughness: 0.5 });
   FM.mist = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
@@ -104,7 +114,7 @@ export function buildBoard(path, bd) {
 /* ---------- level crossing with booms, lodge, road and bell ---------- */
 export function buildCrossing(path, lc, ground = null) {
   const M = fm(), g = new THREE.Group();
-  const road = new THREE.Mesh(crossRoadGeo(path, lc.s, -580, 580, 7, ground), M.road); road.receiveShadow = true; g.add(road);
+  const road = new THREE.Mesh(ribbonGeometry(crossingRows(path,ground,lc.s)), M.road); road.receiveShadow = true; g.add(road);
   const isDbl = !!(ground && ground.net && ground.net.double);
   const trackDs = isDbl ? [0, 5.3] : [0];
   const f = frameAt(path, lc.s, 0, 0); g.add(f);
@@ -147,7 +157,7 @@ export function buildCrossing(path, lc, ground = null) {
   return api;
 }
 // a highway crossing the track at s, spanning out into the distant hills (-580..580 m) following terrain & bend
-export function crossRoadY(path, ground, s, d) {
+function crossingSample(path, ground, s, d) {
   const p = path.at(s, {}), sr = s + Math.sin(Math.max(0, Math.abs(d) - 110) / 175) * 26;
   const ty = ground ? Math.max(ground.height(sr,d),ground.height(sr-4,d),ground.height(sr+4,d))+.16 : p.y+.04;
   const isDbl = !!(ground && ground.net && ground.net.double);
@@ -157,44 +167,48 @@ export function crossRoadY(path, ground, s, d) {
   // Road sits slightly below rail running top (-0.045) inside the track zone so gleaming rails cut clearly through the asphalt
   return { sr, y: inTrack ? p.y - 0.045 : lerp(p.y - 0.045, ty, smooth(0, 24, edgeD)) };
 }
-function crossRoadGeo(path, s, d0, d1, w, ground = null) {
-  const pos = [], uv = [], idx = [], n = 240;
-  for (let i = 0; i <= n; i++) {
-    const d = lerp(d0, d1, i / n), { sr, y } = crossRoadY(path, ground, s, d);
-    const pr = path.at(sr, {}), rx = -Math.sin(pr.h), rz = Math.cos(pr.h), fx = Math.cos(pr.h), fz = Math.sin(pr.h);
-    const ySkirt = y - 1.6;
-    const pts = [[-w / 2 - 1.2, ySkirt, 0], [-w / 2, y, 0], [w / 2, y, 1], [w / 2 + 1.2, ySkirt, 1]];
-    for (const [e, yy, u] of pts) { pos.push(pr.x + rx * d + fx * e, yy, pr.z + rz * d + fz * e); uv.push(u, d / 8); }
+function crossingRows(path,ground,s) {
+  const cache=ground && (ground.crossingRows ||= new Map());
+  if (cache?.has(s)) return cache.get(s);
+  const rows=[];
+  for (let d=-580;d<=580;d+=4) {
+    const {sr,y}=crossingSample(path,ground,s,d), p=path.world(sr,d);
+    rows.push({s:d,x:p.x,z:p.z,y,fixed:d>=-4 && d<=(ground?.net?.double?10:4)});
   }
-  for (let i = 0; i < n; i++) {
-    const a = i * 4;
-    idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5);
-    idx.push(a + 1, a + 5, a + 2, a + 2, a + 5, a + 6);
-    idx.push(a + 2, a + 6, a + 3, a + 3, a + 6, a + 7);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  return g;
+  roadRows(rows,3.5);
+  cache?.set(s,rows);
+  return rows;
+}
+export function crossRoadY(path,ground,s,d) {
+  return sampleRoad(crossingRows(path,ground,s),d);
 }
 /* ---------- parallel road segment with smooth curved horizon exits at both ends ---------- */
 export function roadDAt(a, b, d, s) {
   const tA = smooth(a + 220, a, s), tB = smooth(b - 220, b, s);
   return d + Math.sign(d || 1) * (tA * tA + tB * tB) * 440;
 }
-export function roadChunk(path, ground, s0, s1, d, ra = -1e9, rb = 1e9) {
-  const pos = [], uv = [], idx = [], p = {}, step = 6;
-  const rows = Math.ceil((s1 - s0) / step) + 1;
-  for (let r = 0; r < rows; r++) {
-    const s = Math.min(s0 + r * step, s1); path.at(s, p); const rx = -Math.sin(p.h), rz = Math.cos(p.h);
-    const dc = ra > -1e8 ? roadDAt(ra, rb, d, s) : d;
-    const tA = ra > -1e8 ? smooth(ra + 220, ra, s) : 0, tB = rb < 1e8 ? smooth(rb - 220, rb, s) : 0;
-    const bend = Math.atan((tA - tB) * Math.sign(d || 1) * 2.2); // tangent widen factor so width stays constant on curve
-    const wHalf = 3.6 / Math.max(0.45, Math.cos(bend));
-    let jy = -Infinity; for (const c of ground.crossings || []) if (Math.abs(s - c) < 12 && Math.abs(dc - d) < 12) jy = Math.max(jy, p.y - 0.06 - 0.1 * smooth(5, 12, Math.abs(s - c)));
-    for (const dd of [dc - wHalf, dc + wHalf]) { const y = Math.max(jy, (ground.deckAt && ground.deckAt(s, d) ? ground.roadY(s, d) : Math.max(ground.height(s, dd - 2.5), ground.height(s, dd + 2.5), ground.height(s, dd))) + 0.09); pos.push(p.x + rx * dd, y, p.z + rz * dd); uv.push(dd > dc ? 1 : 0, s / 8); }
+export function highwayRows(path,ground,a,b,d) {
+  const cache=ground.highwayRows ||= new Map(), key=[a,b,d].join(':');
+  if (cache.has(key)) return cache.get(key);
+  const rows=[],count=Math.ceil((b-a)/5);
+  for (let i=0;i<=count;i++) {
+    const s=lerp(a,b,i/count), dc=roadDAt(a,b,d,s), p=path.world(s,dc);
+    const deck=!!ground.deckAt?.(s,d) && Math.abs(dc-d)<4;
+    let y=(deck ? ground.roadY(s,d) : Math.max(ground.height(s,dc-4),ground.height(s,dc),
+      ground.height(s,dc+4)))+.1;
+    for (const c of ground.crossings || []) if (Math.abs(s-c)<12 && Math.abs(dc-d)<12)
+      y=Math.max(y,p.y-.06-.1*smooth(5,12,Math.abs(s-c)));
+    rows.push({s,x:p.x,z:p.z,y,deck,fixed:deck});
   }
-  for (let r = 0; r < rows - 1; r++) { const a = r * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, fm().road); m.receiveShadow = true; return m;
+  roadRows(rows,3.6);
+  cache.set(key,rows);
+  return rows;
+}
+export function roadChunk(path,ground,s0,s1,d,ra=s0,rb=s1) {
+  const road=highwayRows(path,ground,ra,rb,d);
+  const rows=[sampleRoad(road,s0),...road.filter(p=>p.s>s0+.001 && p.s<s1-.001),sampleRoad(road,s1)];
+  const m=new THREE.Mesh(ribbonGeometry(rows),fm().road); m.receiveShadow=true;
+  return m;
 }
 /* ---------- road bridge where a road beside the line crosses a canal or river ---------- */
 // The road ribbon itself is the deck surface; this adds footways, kerbs, parapets, the slab edge, piers in the water,
@@ -657,6 +671,15 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
 /* ---------- trackside: km posts, relay huts, station boundary walls, drains ---------- */
 let TS = null;
 function tsMats() { if (TS) return TS; TS = { concrete: new THREE.MeshStandardMaterial({ color: 0xd9d6cf, roughness: 0.9 }), yellow: new THREE.MeshStandardMaterial({ color: 0xe8c547, roughness: 0.7 }), dark: new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.8 }), wall: new THREE.MeshStandardMaterial({ color: 0xcfc6b4, roughness: 0.95 }), wire: new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.5, metalness: 0.7 }), drain: new THREE.MeshStandardMaterial({ color: 0x8d8b85, roughness: 0.95 }) }; return TS; }
+export function wallClear(path,ground,net,s,d) {
+  if (net && net.nearTrack(s,d)<3.6) return false;
+  if (ground.crossings?.some(c=>Math.abs(s-c)<7)) return false;
+  const land=ground.land;
+  if (!land) return true;
+  const {x,z}=path.world(s,d);
+  return !land.sidings?.close(x,z,4.6) && land.roads.hit(x,z)>1.2 &&
+    !Number.isFinite(land.ponds?.at(x,z));
+}
 export function tracksideChunk(path, ground, s0, s1, stations, rng0, blocked = null, net = null) {
   const RD = net && net.double ? 5.3 : 0, srec = (st) => net && net.stations[st.index];
   const T = tsMats(), b = new Batch(), g = new THREE.Group(), r = rng(rng0), p = {};
@@ -671,7 +694,25 @@ export function tracksideChunk(path, ground, s0, s1, stations, rng0, blocked = n
     const a = Math.max(s0, st.s0 - 160), c = Math.min(s1, st.s1 + 160); if (a >= c) continue;
     const rr = srec(st), dR = rr ? 0 : 4.9; // with network tracks the right side is platforms and lines out to the boundary wall
     for (let s = a; s < c; s += 4) { put(s + 2, -4.9, box(4, 0.12, 0.6), T.drain, 0.02); if (dR) put(s + 2, dR, box(4, 0.12, 0.6), T.drain, 0.02); }
-    for (let s = a; s < c; s += 3) { const WD = rr ? (st.side ? st.plats[0].a - 3 : (st.rightMax || 20) + 2.6) : 26; /* the station yard starts behind it, see stationYard.js */ put(s + 1.5, WD, box(3, 2.0, 0.24), T.wall, 1.0); if (Math.round(s) % 6 === 0) put(s, WD, box(0.36, 2.3, 0.36), T.wall, 1.15); put(s + 1.5, WD, box(3, 0.02, 0.02), T.wire, 2.35); put(s + 1.5, WD, box(3, 0.02, 0.02), T.wire, 2.55); }
+    const wd = rr ? (st.side ? st.plats[0].a - 3 : (st.rightMax || 20) + 2.6) : 26;
+    const start = st.s0-160, end = st.s1+160;
+    // Anchor to the station, not the streaming chunk. Each panel has one
+    // owner and follows the chord between posts, even on a curved approach.
+    for (let s=start+3*Math.ceil((a-start)/3);s<c;s+=3) {
+      const t=Math.min(s+3,end);
+      if (t-s<.01) continue;
+      const A=path.world(s,wd), B=path.world(t,wd);
+      if (![s,(s+t)/2,t].every(u=>wallClear(path,ground,net,u,wd))) continue;
+      const ya=ground.height(s,wd), yb=ground.height(t,wd);
+      if (Math.abs(ya-yb)>1.4) continue;
+      const yaw=-Math.atan2(B.z-A.z,B.x-A.x), len=Math.hypot(B.x-A.x,B.z-A.z);
+      const low=Math.min(ya,yb)-.52, high=(ya+yb)/2+1.95;
+      const x=(A.x+B.x)/2, z=(A.z+B.z)/2;
+      b.add(box(len+.02,high-low,.24),T.wall,x,(low+high)/2,z,0,yaw);
+      b.add(box(len+.02,.11,.33),T.concrete,x,high+.055,z,0,yaw);
+      b.add(box(.36,high-low+.28,.36),T.concrete,A.x,(low+high+.28)/2,A.z,0,yaw);
+      for (const dy of [.15,.24]) b.add(box(len,.02,.02),T.wire,x,high+dy,z,0,yaw);
+    }
   }
   // pipe culverts under the embankment: concrete headwalls with a dark barrel opening and a stone apron
   for (let s = Math.ceil(s0 / 640) * 640 + 210; s < s1; s += 640) {

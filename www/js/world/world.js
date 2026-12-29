@@ -1,3 +1,4 @@
+import { sampleRoad } from './roadRibbon.js';
 import { planRivers, nearWater, riverChunk, crossingWater } from './waterways.js';
 import {planTurn,sampleTurn} from './TownTurn.js';
 import {localClimate,weatherAt} from './env/RegionalClimate.js';
@@ -20,7 +21,7 @@ import { buildStationGen, stationMaterials, stationLand } from './station.js';
 import { realYardGen } from './realYard.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
-import { buildSignal, buildBoard, buildCrossing, buildBridge, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
+import { buildSignal, buildBoard, buildCrossing, buildBridge, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
 import { SkySystem } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
 import { blendedFogDensityFor } from './env/WeatherManager.js';
@@ -235,9 +236,9 @@ export class World {
   *buildTownGen(i) {
     const part = this.townParts.find((p) => p.id === i), st = part.zone.st, g0 = new THREE.Group(); this.towns.set(i, g0); this.root.add(g0);
     const data = part.core && this.osm[st.id], roadMat = featureMats().road;
-    if (!part.core) { const g = yield* buildSuburb(this, part, roadMat); g0.add(g); this.nearParts(g, 't' + i); for (const k of ['walk', 'roads', 'stats']) g0.userData[k] = g.userData[k]; return; }
+    if (!part.core) { const g = yield* buildSuburb(this, part, roadMat); g0.add(g); this.nearParts(g, 't' + i); for (const k of ['walk', 'roads', 'streets', 'stats']) g0.userData[k] = g.userData[k]; return; }
     const g = data ? yield* buildOSM(this, st, data, roadMat) : yield* buildTown(this, st, roadMat);
-    if (g) { g0.add(g); this.nearParts(g, 't' + i); } g0.userData.osm = !!data; g0.userData.stats = g && g.userData.stats; g0.userData.walk = (g && g.userData.walk) || []; for (const k of ['roads', 'junctions', 'sig', 'sigOff','turns','centerS','activity']) if (g && g.userData[k] !== undefined) g0.userData[k] = this.hubs[i].userData[k] = g.userData[k];
+    if (g) { g0.add(g); this.nearParts(g, 't' + i); } g0.userData.osm = !!data; g0.userData.stats = g && g.userData.stats; g0.userData.walk = (g && g.userData.walk) || []; for (const k of ['roads', 'streets', 'junctions', 'sig', 'sigOff','turns','centerS','activity']) if (g && g.userData[k] !== undefined) g0.userData[k] = this.hubs[i].userData[k] = g.userData[k];
   }
   // small parts (railings, signs, roof clutter) are drawn near the camera only
   nearParts(g, key) { for (const o of g.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [o.userData.nearAt, o.userData.nearOnly, key]); if (g.userData.lods) (this.vegLod ||= new Map()).set(key + '#' + g.id, g); }
@@ -598,21 +599,28 @@ class Traffic {
         c.grade = Math.atan2(flyoverPose(W, c.zone, c.f, c.pos - c.side * 2) - flyoverPose(W, c.zone, c.f, c.pos + c.side * 2), 4);
       } else if (c.kind === 'lc') {
         c.pos -= c.side * step; if (Math.sign(c.pos) === -c.side && Math.abs(c.pos) > 460) { this.despawn(c); continue; }
-        const L = c.api.lc, cr = crossRoadY(P, W.ground, L.s, c.pos), sr = cr.sr;
-        const h = P.at(sr, {}).h, p = P.world(sr, c.pos, 0), lane = c.side * (c.two ? 2.4 : 1.75);
-        x = p.x + Math.cos(h) * lane; z = p.z + Math.sin(h) * lane; y = cr.y + 0.03; yaw = -h + (c.side > 0 ? PI / 2 : -PI / 2);
+        const cr = crossRoadY(P, W.ground, c.api.lc.s, c.pos), lane = c.side * (c.two ? 2.4 : 1.75);
+        x = cr.x - cr.nx * lane; z = cr.z - cr.nz * lane; y = cr.y + 0.03;
+        yaw = -Math.atan2(-cr.nx, cr.nz) + (c.side > 0 ? PI : 0);
+        c.grade = -c.side * cr.grade;
       } else {
         c.s += c.dir * step;
         if (c.s < c.a + 8 || c.s > c.b - 8 || Math.abs(c.s - focusS) > 1100) { this.despawn(c); continue; }
         const el = c.kind === 'town' && c.d === -46 && c.town.userData.zone && c.town.userData.zone.elevated; // some take the raised road
         if (el) { const inn = c.s > el[0] && c.s < el[1], at = c.dir > 0 ? c.s - el[0] : el[1] - c.s; if (inn && !c.el && at < 12 && c.elAsk !== el[0]) { c.elAsk = el[0]; if (r() < 0.5) { c.el = true; c.gk = null; } } else if (!inn && c.el) { c.el = false; c.gk = null; } if (!inn) c.elAsk = null; }
         const up = c.el ? raisedPose(W, c.town.userData.zone, c.s) : null; c.grade = up ? Math.atan2(raisedPose(W, c.town.userData.zone, clamp(c.s + c.dir * 2, el[0], el[1]))[1] - raisedPose(W, c.town.userData.zone, clamp(c.s - c.dir * 2, el[0], el[1]))[1], 4) : 0;
-        const baseD = up ? up[0] : c.kind === 'road' ? roadDAt(c.a, c.b, c.d, c.s) : c.d;
-        const d = baseD - c.dir * ((c.two && !c.intent ? 2.3 : 1.75) - c.lat * 1.3), p = P.world(c.s, d, 0);
-        const surfY = up ? up[1] + 0.04 : c.kind === 'town'
-          ? Math.max(W.ground.roadY(c.s, baseD), W.ground.height(c.s - 2, baseD - 3.5), W.ground.height(c.s + 2, baseD + 3.5), W.ground.height(c.s - 2, baseD + 3.5), W.ground.height(c.s + 2, baseD - 3.5)) + 0.27
-          : (W.ground.deckAt && W.ground.deckAt(c.s, c.d) && Math.abs(baseD - c.d) <= 4 ? W.ground.roadY(c.s, c.d) : Math.max(W.ground.height(c.s, d - 2.5), W.ground.height(c.s, d + 2.5), W.ground.height(c.s, d))) + 0.13;
-        x = p.x; z = p.z; y = surfY; yaw = -p.h + (c.dir < 0 ? PI : 0);
+        const rows = !up && (c.kind==='road' ? highwayRows(P,W.ground,c.a,c.b,c.d) : c.town?.userData.streets?.get(c.d));
+        const offset = -c.dir*((c.two && !c.intent ? 2.3 : 1.75)-c.lat*1.3);
+        if (rows) {
+          const q=sampleRoad(rows,c.s);
+          x=q.x+q.nx*offset; z=q.z+q.nz*offset; y=q.y+.03;
+          yaw=-Math.atan2(-q.nx,q.nz)+(c.dir<0?PI:0); c.grade=q.grade*c.dir;
+        } else {
+          const d=up ? up[0] : c.d, p=P.world(c.s,d+offset);
+          x=p.x; z=p.z; yaw=-p.h+(c.dir<0?PI:0);
+          y=up ? up[1]+.04 : Math.max(W.ground.roadY(c.s,d),W.ground.height(c.s-2,d-3.5),
+            W.ground.height(c.s+2,d+3.5),W.ground.height(c.s-2,d+3.5),W.ground.height(c.s+2,d-3.5))+.27;
+        }
       }
       // suspension: dive under braking, squat when pulling away, a little road shake
       const pitch = clamp(-c.acc * 0.006, -0.03, 0.03), shake = Math.sin(this.t * 9 + c.seed) * 0.006 * Math.min(1, c.v / 10);

@@ -13,7 +13,7 @@ import { frame, ribbon, groundPatch } from './city.js';
 import { plantTrees, initTrees } from './nature.js';
 import { treeTint } from './features.js';
 import { cityDepth } from './cityPlan.js';
-import { buildFlyover, buildRaised, cityR0, flyoverFoot, raisedPose, raisedFlat } from './flyover.js';
+import { buildFlyover, buildRaised, cityR0, flyoverFoot, raisedPose } from './flyover.js';
 import { crowd, dressPerson, personKind, bodyFor, MODE } from './life.js';
 import { nearWater } from './waterways.js';
 
@@ -69,7 +69,7 @@ export function* buildSuburb(world, part, roadMat) {
     if (k > 0.5 && !lite) { const far = S.mid.tower || S.edge.tower ? ((S.mid.tower || 0) + (S.edge.tower || 0)) * 1.1 : 0, n = Math.min(7, Math.round(far + r())) + (S.mid.apt > 1 ? 2 : 0); for (let i = 0; i < n; i++) { const s = lerp(s0 + 16, s1 - 16, r()), d = (streets.at(-1) || 60) + 48 + r() * 150, kind = i < far && k >= 0.5 ? 'tower' : 'apt'; if (d > reach + 190 || blocked(s, side * d) || nearFly(s, 26)) continue; const [lo, hi] = levels(s, side * d, 22, 20); if (hi - lo > 3) continue; const H = rollHouse({ ...S, edge: { [kind]: 1 } }, 'edge', r, { k: 1, d }); stand(s, side * d, hi, true); B.box(0, lo - hi - 0.6, 0, 22, hi - lo + 0.62, 20, '#716e68'); buildHouse(B, H.kind, 17 + r() * 8, 15 + r() * 5, { ...H, col: new THREE.Color(H.col), r, S, signs, shop: false }); yield; } }
   }
   for (const f of fly) { if (!land(f, flyoverFoot(z, 1) + 10) || !land(f, -flyoverFoot(z, -1) - 10)) continue; yield* buildFlyover(B, g, world, z, f, Math.floor(r() * 12)); (g.userData.fly ||= []).push(f); for (const side of [-1, 1]) { const a = flyoverFoot(z, side) - 14, pts = []; for (let d = a; d < a + 230; d += 8) if (land(f, side * d)) pts.push([f, side * d]); if (pts.length > 1) ribbon(F, pts, 8, roadMat, g); yield; } }
-  if (raised) { yield* buildRaised(B, g, world, z, s0, s1); const [a, b] = raised; for (const [u, v] of [[a, a + raisedFlat], [b - raisedFlat, b]]) { const x0 = Math.max(u, s0), x1 = Math.min(v, s1); if (x1 - x0 < 4) continue; const pts = []; for (let s = x0; s < x1; s += 6) pts.push([s, raisedPose(world, z, s)[0]]); pts.push([x1, raisedPose(world, z, x1)[0]]); ribbon(F, pts, 8.2, roadMat, g, 0.03); yield; } }
+  if (raised) yield* buildRaised(B, g, world, z, s0, s1);
   { const max = { mobile: 50, low: 80, medium: 260, high: 330, ultra: 420 }[world.gfx && world.gfx.preset] || 260, T = B.trees, step = Math.max(1, T.length / max), list = []; for (let i = 0; i < T.length; i += step) list.push(T[Math.floor(i)]); if (list.length) { initTrees(); plantTrees(g, list, treeTint); } } yield;
   { const by = {}; for (const [s, d] of peds) { if (blocked(s, d) || world.net.nearTrack(s, d) < 12) continue; const kind = personKind(r, region, 'street'), [x, zz] = F.xz(s, d); (by[kind] ||= []).push({ kind, x, y: F.y(s, d), z: zz, yaw: r() * 6, mode: r() < 0.7 ? MODE.idle : MODE.sit, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); } for (const q in by) g.add(crowd(q, by[q], { lod: true, far: 70 })); } yield;
   yield* B.buildGen(g); g.userData.stats = { buildings: built }; return g;
