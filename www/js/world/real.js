@@ -18,6 +18,8 @@ import { cityLook, rollHouse, shrineOf } from './cityStyles.js';
 import { villageLook, villageHouse, SHRINES, CIVIC, ICONS } from './landmarks.js';
 import { dominantRegionAt } from './route.js';
 import { stationLand } from './station.js';
+import { entranceBays } from './biharEntrance.js';
+import { Precinct } from './precinct.js';
 import { featureMats } from './features.js';
 import { LAYER as LAY } from './facades.js';
 import { NIGHT_U, waterMaterial } from './nature.js';
@@ -100,6 +102,7 @@ export class RealLand {
       const runs = yield* yardOf({ net: this.net, route: this.route, path: P }, st, T, { s0: a, s1: b }, land, bar); yield* this.yards.add(st.index, runs, (s, d, x, z) => this.ground0(x, z)); this.sidings.runs.set(st.id, runs); this.stale = true;
       // houses, pillars and squares of land made before the tracks were known
       for (const c of this.cells.values()) { if (!c.list.length && !c.piers.length) continue; yield; const l = c.list.filter((h) => this.yards.near(h.x, h.z, Math.hypot(h.l, h.w) / 2 + 3) > Math.min(h.l, h.w) / 2 + 3), q = c.piers.filter((p) => this.yards.near(p.x, p.z, 5) > 4.2); if (l.length < c.list.length) { this.drop(c, 'near'); this.drop(c, 'far'); c.list = l; } if (q.length < c.piers.length) { this.drop(c, 'major'); this.drop(c, 'minor'); c.piers = q; } }
+      { const Q = this.yard(st), w = Q && P.world(Q.s, Q.line, 0); if (Q) for (const [, t] of this.tiles) if (t.mesh && Math.hypot(t.x + t.size / 2 - w.x, t.z + t.size / 2 - w.z) < t.size * 0.75 + 130) t.old = true; }
       for (const [, t] of this.tiles) if (t.mesh && this.yards.near(t.x + t.size / 2, t.z + t.size / 2, t.size * 0.75) < 1e9) t.old = true;
     }
   }
@@ -137,7 +140,7 @@ export class RealLand {
   // the land without its roads, and with them. c: distance between the points of the mesh it is asked for
   ground0(x, z) { const h = this.base(x, z), q = this.near(x, z); return this.yards.level(!q || Math.abs(q.d) > 170 ? h : this.shape(h, x, z, q.s, q.d), x, z); }
   surface(x, z, c = 12) { const h = this.base(x, z), q = this.near(x, z); const r0 = 4.4 + Math.max(0, Math.min(c, 30) - 6) * 0.8; return !q || Math.abs(q.d) > 170 ? this.roads.apply(this.yards.level(h, x, z, r0, r0 + 10), x, z, c) : this.beside(h, x, z, q.s, q.d, c, r0); }
-  beside(h, x, z, s, d, c, r0 = 4.4) { h = this.yards.level(this.shape(h, x, z, s, d), x, z, r0, r0 + 10); const a = Math.abs(d - (this.route.double ? 2.65 : 0)); if (a < 26) for (const b of this.spans) if (Math.abs(s - b.s) < b.len / 2 + 1.5) return Math.min(h, this.roads.apply(h, x, z, c)); /* a road passes below */ return a < 7 ? h : this.roads.apply(h, x, z, c, smooth(7, 13, a)); } // nothing changes on the railway's own ground
+  beside(h, x, z, s, d, c, r0 = 4.4) { h = this.yards.level(this.levelled(this.shape(h, x, z, s, d), x, z, s, d), x, z, r0, r0 + 10); const a = Math.abs(d - (this.route.double ? 2.65 : 0)); if (a < 26) for (const b of this.spans) if (Math.abs(s - b.s) < b.len / 2 + 1.5) return Math.min(h, this.roads.apply(h, x, z, c)); /* a road passes below */ return a < 7 ? h : this.roads.apply(h, x, z, c, smooth(7, 13, a)); } // nothing changes on the railway's own ground
   // what the railway did to the hillside: benches, cuttings, banks, bridges, tunnels
   shape(nat, x, z, s, d) {
     const p = this.path.at(s, SP), form = p.y - 0.64, T = this.route.tunnels, bore = this.bore; let e = Math.max(0, Math.abs(d) - 4.6, 0), port = null, out = 1e9;
@@ -157,14 +160,29 @@ export class RealLand {
   }
   woods(s, d) { const w = this.path.world(s, d, 0), c = this.cover(w.x + 11 * noise2(w.x / 17, w.z / 17), w.z + 11 * noise2(w.x / 17 + 9, w.z / 17)); if (c === BUILT && this.route.works) { const o = this.hue(w.x, w.z); return o && o[1] - o[0] > 0.004 ? 0.62 : 0.06; } return c === TREES ? 1 : c === SHRUB ? 0.5 : 0; } // trees between the houses where the picture shows green
   // may nothing grow at (s, d)? small: grass and flowers
+  // the yard before a station's building, planned as on the classic lines (precinct.js) once the land, the roads and the sidings round it
+  // are there. A few stations of Bihar were drawn after the satellite picture and keep their own forecourt (realYard.js)
+  yard(st) {
+    if (st.pre) return st.pre[0]; if (!this.sidings.runs.has(st.id) || st.size === 'halt' || st.category === 'rural_halt' || st.site?.offices?.length || entranceBays(st)) return null; const P = this.path, net = this.net, c = P.world(st.s, 0, 0), lanes = [], seen = new Set();
+    for (const L of this.lanes) { const R = L.road; if (seen.has(R)) continue; seen.add(R); let a = -1, b = -1; for (let i = 0; i < R.n; i++) if (Math.abs(R.X[i] - c.x) + Math.abs(R.Z[i] - c.z) < 620) { if (a < 0) a = i; b = i; } if (b > a) { const Q = []; for (let i = a; i <= b; i++) Q.push(R.X[i], R.Z[i]); lanes.push({ k: Math.min(R.k, 4), P: Q }); } }
+    const own = (x, z) => this.near(x, z) || { s: st.s, d: 1e3 }, ground = { path: P, level: (x, z) => this.surface(x, z), wet: (x, z) => (this.ponds && Number.isFinite(this.ponds.at(x, z)) ? 1 : this.wet(x, z)), rail: (x, z) => { const q = own(x, z); return Math.min(net.nearTrack(q.s, q.d), Math.abs(q.d), this.yards.near(x, z, 14)); }, hut: (x, z) => { const g = this.square(x, z), q = own(x, z); return !g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0 || officeAt(st, q.s, q.d, 2); } };
+    const Q = new Precinct({ st, region: st.region || dominantRegionAt(this.route, st.s), ground, lanes, code: st.code || st.id }); Q.flatten(); st.pre = [Q, null]; return Q;
+  }
+  // the yard as the building meets it: how high it lies there and how far the steps may reach
+  front(st) { const P = this.yard(st); return P && P.rank ? { yard: P.level(0, P.D + 3) + 0.17 - P.rail, room: P.e0 - P.D } : null; }
+  // the coarse mesh of the land lies a little lower under a paved yard, so that none of its triangles comes up through the paving
+  levelled(h, x, z, s, d) { if (Math.abs(d) > 210) return h; for (const st of this.layout.stations) if (st.pre && Math.abs(s - st.s) < st.platLen / 2 + 240) h = st.pre[0].lay(h, x, z); return h; }
+  sink(x, z, q) { if (!q || Math.abs(q.d) > 190) return 0; for (const st of this.layout.stations) if (st.pre && Math.abs(q.s - st.s) < st.platLen / 2 + 200 && st.pre[0].claimed(x, z, -0.3)) return 0.2; return 0; }
+  inYard(s, d, m) { for (const st of this.layout.stations) if (Math.abs(s - st.s) < st.platLen / 2 + 260 && Math.abs(d) < 200 && this.yard(st)?.core(s, d, m)) return true; return false; }
   bare(s, d, small) {
+    if (this.inYard(s, d, small ? 1 : 5)) return true;
     if (!small && Math.abs(d - this.mid) < 22 && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
     if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x, z, small ? 3.6 : 8)) return true;
     const g = this.square(x, z); if (!g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] || this.wet(x, z) > 0.12 || this.roads.hit(x, z) < (small ? 1.1 : 3)) return true;
     const c = this.cover(x, z); if (c === BUILT) return hash2(x * 3 | 0, z * 3 | 0) < (small ? 0.5 : 0.6); if (c === CROP) return small ? this.crop(x, z) !== 0 : hash2(x * 3 | 0, z * 3 | 0) < 0.93; return c === BARE && hash2(x | 0, z | 0) < 0.8;
   }
-  taking(s, d, x, z) { const g = this.square(x, z); return !g || this.roads.hit(x, z) < 1.4 || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0 || this.net.nearTrack(s, d) < 15 || this.layout.stations.some((st) => s > st.s0 - 40 && s < st.s1 + 40 && d > stationLand(st)[0] - 4 && d < stationLand(st)[1] + 2); }
+  taking(s, d, x, z) { const g = this.square(x, z); return !g || this.inYard(s, d, 3) || this.roads.hit(x, z) < 1.4 || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0 || this.net.nearTrack(s, d) < 15 || this.layout.stations.some((st) => s > st.s0 - 40 && s < st.s1 + 40 && d > stationLand(st)[0] - 4 && d < stationLand(st)[1] + 2); }
   // what stands on a field, read from its colour seen from space: 0 nothing sown (weeds), 1 stubble or ploughed, else a plant of COVER_KIND
   crop(x, z) {
     if (this.cover(x, z) !== CROP) return 0; const o = this.hue(x, z); if (!o) return 0; const [r, g, b] = o, reg = this.region(x, z), h = hash2(Math.floor(x / 70), Math.floor(z / 55)), green = g - r, plain = reg === 'punjab' || reg === 'gangetic';
@@ -184,7 +202,7 @@ export class RealLand {
     const N = rowS.length * cols, pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), col = new Uint8Array(N * 4), land = new Uint8Array(N * 4), nor = null, bake = new Uint8Array(N * 4), sky = new Uint8Array(N * 4);
     for (let r = 0; r < rowS.length; r++) {
       if (r % 2 === 1) yield; const s = rowS[r], under = T.some((t) => s >= t.s0 && s <= t.s1); P.at(s, p); const rx = -Math.sin(p.h), rz = Math.cos(p.h); let last = 0;
-      for (let c = 0; c < cols; c++) { const k = clamp(c - 1, 0, D.length - 1), skirt = c === 0 || c === cols - 1, d = D[k], x = p.x + rx * d, z = p.z + rz * d, i = r * cols + c, y = this.beside(this.base(x, z), x, z, s, d, 8); pos[i * 3] = x; pos[i * 3 + 1] = y - (skirt ? 4 : 0); pos[i * 3 + 2] = z; uv[i * 2] = x / 1200; uv[i * 2 + 1] = 1 - ((under ? d + 45 * (d < 0 ? -1 : 1) : d) + 620) / 1240; this.paint(x, z, c > 1 && !skirt ? Math.abs(y - last) / (D[k] - D[k - 1]) : 0, 8, col, land, i); last = y; if (c % 3 === 1 || skirt) this.skyAt(x, z, y, bake, sky, i); else { for (let e = 0; e < 4; e++) bake[i * 4 + e] = bake[i * 4 - 4 + e]; sky[i * 4] = sky[i * 4 - 4]; } }
+      for (let c = 0; c < cols; c++) { const k = clamp(c - 1, 0, D.length - 1), skirt = c === 0 || c === cols - 1, d = D[k], x = p.x + rx * d, z = p.z + rz * d, i = r * cols + c, y = this.beside(this.base(x, z), x, z, s, d, 8) - (Math.abs(d) > 11 ? this.sink(x, z, { s, d }) : 0); pos[i * 3] = x; pos[i * 3 + 1] = y - (skirt ? 4 : 0); pos[i * 3 + 2] = z; uv[i * 2] = x / 1200; uv[i * 2 + 1] = 1 - ((under ? d + 45 * (d < 0 ? -1 : 1) : d) + 620) / 1240; this.paint(x, z, c > 1 && !skirt ? Math.abs(y - last) / (D[k] - D[k - 1]) : 0, 8, col, land, i); last = y; if (c % 3 === 1 || skirt) this.skyAt(x, z, y, bake, sky, i); else { for (let e = 0; e < 4; e++) bake[i * 4 + e] = bake[i * 4 - 4 + e]; sky[i * 4] = sky[i * 4 - 4]; } }
     }
     yield; const idx = [], holed = (s) => T.some((t) => s >= t.s0 && s <= t.s1), [dl, dr] = this.bore.top;
     for (let r = 0; r < rowS.length - 1; r++) for (let c = 0, gate = holed(rowS[r]) !== holed(rowS[r + 1]); c < cols - 1; c++) { if (gate && c > 0 && c < cols - 2 && D[c - 1] >= dl && D[c] <= dr) continue; const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
@@ -202,7 +220,7 @@ export class RealLand {
     const n = N_TILE, c = size / n, w = n + 3, H = this.H ||= new Float32Array(w * w), m = this.takeTile(), A = m.geometry.attributes, pos = A.position.array, uv = A.uv.array, col = A.aCol.array, land = A.aLand.array, nor = A.normal.array, bake = A.aHor.array, sky = A.aSky.array, hide = Math.max(34, STRIP - 1.45 * c); let lo = 1e9, hi = -1e9;
     for (let j = 0; j < w; j++) { if (j % (c < 30 ? 3 : 6) === 2) yield; for (let i = 0; i < w; i++) H[j * w + i] = this.surface(x0 + (i - 1) * c, z0 + (j - 1) * c, c); }
     for (let j = 0, o = 0; j <= n; j++) { if (j % 3 === 2) yield; for (let i = 0; i <= n; i++, o++) {
-      const x = x0 + i * c, z = z0 + j * c, k = (j + 1) * w + i + 1, gx = (H[k + 1] - H[k - 1]) / (2 * c), gz = (H[k + w] - H[k - w]) / (2 * c), l = 127 / Math.hypot(gx, 1, gz), q = this.near(x, z), d = q ? clamp(q.d, -600, 600) : 600; let y = H[k]; if (q && Math.abs(q.d) < hide) y -= 4; if (q && c < 30 && Math.abs(q.d - this.bore.c) < this.bore.R + 4 + 1.45 * c) for (const t of this.route.tunnels) if (q.s > t.s0 - 8 - 1.45 * c && q.s < t.s1 + 8 + 1.45 * c) { const r = this.path.at(q.s, SP).y; if (y < r + 11) y = Math.min(y, r - 7); } /* the bore and its mouth stay free: the fine strip carries the hill there */ lo = Math.min(lo, y); hi = Math.max(hi, y);
+      const x = x0 + i * c, z = z0 + j * c, k = (j + 1) * w + i + 1, gx = (H[k + 1] - H[k - 1]) / (2 * c), gz = (H[k + w] - H[k - w]) / (2 * c), l = 127 / Math.hypot(gx, 1, gz), q = this.near(x, z), d = q ? clamp(q.d, -600, 600) : 600; let y = H[k] - this.sink(x, z, q); if (q && Math.abs(q.d) < hide) y -= 4; if (q && c < 30 && Math.abs(q.d - this.bore.c) < this.bore.R + 4 + 1.45 * c) for (const t of this.route.tunnels) if (q.s > t.s0 - 8 - 1.45 * c && q.s < t.s1 + 8 + 1.45 * c) { const r = this.path.at(q.s, SP).y; if (y < r + 11) y = Math.min(y, r - 7); } /* the bore and its mouth stay free: the fine strip carries the hill there */ lo = Math.min(lo, y); hi = Math.max(hi, y);
       pos[o * 3] = x; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z; nor[o * 4] = -gx * l; nor[o * 4 + 1] = l; nor[o * 4 + 2] = -gz * l; uv[o * 2] = x / 1200; uv[o * 2 + 1] = 1 - (d + 620) / 1240; this.paint(x, z, Math.hypot(gx, gz), Math.max(8, c * 0.45), col, land, o);
       if (!this.hilly) { sky[o * 4] = 255; bake.fill(0, o * 4, o * 4 + 4); } else if (i % 2 && j % 2 === 0 || j % 2) { const p = j % 2 ? o - n - 1 : o - 1; for (let e = 0; e < 4; e++) bake[o * 4 + e] = bake[p * 4 + e]; sky[o * 4] = sky[p * 4]; } else this.skyAt(x, z, H[k], bake, sky, o); } }
     let o = (n + 1) * (n + 1); const deep = 3 + c * 0.5; for (const [f] of EDGE) for (let i = 0; i <= n; i++, o++) { const a = f(i, n, n + 1); for (const [B, k] of [[pos, 3], [uv, 2], [col, 4], [land, 4], [nor, 4], [bake, 4], [sky, 4]]) for (let e = 0; e < k; e++) B[o * k + e] = B[a * k + e]; pos[o * 3 + 1] -= deep; }

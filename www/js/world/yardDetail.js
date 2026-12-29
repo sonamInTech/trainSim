@@ -19,7 +19,7 @@ export function* yardDetail(world, st, group, trees) {
     const d = (sign<0 ? left : right) + sign*(4+rand()*225);
     const {x,z} = path.world(s,d);
     const hue = land.hue(x,z);
-    if (!hue || land.isTaken(x,z) || officeAt(st,s,d,4) ||
+    if (!hue || land.isTaken(x,z) || officeAt(st,s,d,4) || land.inYard(s,d,2) ||
         world.net.nearTrack(s,d)<9 || Number.isFinite(land.ponds.at(x,z))) continue;
     const cover = land.cover(x,z);
     const bank = [[10,0],[-10,0],[0,10],[0,-10]].some(([a,b])=>Number.isFinite(land.ponds.at(x+a,z+b)));

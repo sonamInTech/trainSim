@@ -10,6 +10,8 @@ import { forecourt } from './biharForecourt.js';
 import { stationBridges, turnShift, frameAt, stationMaterials } from './station.js';
 import { turnedPath } from '../rail/network.js';
 import { parkMany } from './vehicles.js';
+import { precinctGen } from './precinctBuild.js';
+import { plantTrees } from './nature.js';
 
 export function* realYardGen(world, st) {
   const g = new THREE.Group(), land = world.land; if (st.size === 'halt' || st.category === 'rural_halt') {
@@ -17,6 +19,9 @@ export function* realYardGen(world, st) {
     return g;
   }
   const region = land.styleAt({ x: st.lx, z: st.lz }).reg, S = cityLook(st, region), size = townSize(st, S), c = st.s, k = st.side ? turnShift(st) : 0;
+  const Q = land.yard(st); if (Q) { // planned one by one, like the yards of the classic lines
+    const B = new Builder({ tile: 260 }); yield* precinctGen(Q, { g, path: world.path, B, land, S, reg: region, lite: world.lite, shadows: world.gfx.shadows !== 'off', up: 0.17 }); yield* B.buildGen(g); if (land.sidings && land.corridor) yield* yardDetail(world, st, g, B.trees); else plantTrees(g, B.trees); return g;
+  }
   const P = st.side ? turnedPath(world.path, c, k) : world.path, own = (s) => (st.side ? 2 * c - s : s), B = new Builder({ tile: 260 }), r = rng(st.index * 911 + 77);
   const F = { xz: (s, d) => { const p = P.world(s, d, 0); return [p.x, p.z]; }, y: (s, d) => { const p = P.world(s, d, 0); return land.surface(p.x, p.z); }, head: (s) => P.at(s, {}).h };
   const clear = (s, d) => { const p = P.world(s, d, 0), x = p.x, z = p.z; return !officeAt(st,own(s),st.side?k-d:d,14) && !land.isTaken(x, z) && land.wet(x, z) < 0.1 && land.roads.hit(x, z) > 1.5 && Math.abs(land.surface(x, z) - world.path.at(own(s), {}).y) < 2.4; };

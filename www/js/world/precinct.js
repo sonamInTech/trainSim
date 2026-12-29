@@ -113,6 +113,18 @@ export class Precinct {
     const st = this.st, lo = st.plats[0].a - 3.2, hi = Math.max(st.plats.at(-1).b, st.rightMax || 0) + 3.2; if (s > st.s0 - 24 - w && s < st.s1 + 24 + w && d > lo - w && d < hi + w) return true;
     if (Math.abs(s - this.s) > this.half + 210) return false; const p = this.G.path.world(s, d, 0); return this.claimed(p.x, p.z, w);
   }
+  // metres from (x, z) to the ground this yard takes, 0 on it
+  beyond(X, e) {
+    const f = (a, b, t) => Math.max(0, a - X, X - b, e - t); let m = f(-this.half - 2, this.half + 2, this.e0 + 0.5); for (const q of this.annex) m = Math.min(m, f(q.X - q.w / 2 - 1.5, q.X + q.w / 2 + 1.5, q.e + q.d / 2 + q.apron));
+    const F = this.front; if (F) { const c = clamp(X, F.a, F.b); m = Math.min(m, Math.max(Math.abs(X - c), e - F.top(c), F.foot(c) - 2 - e, 0)); } return m;
+  }
+  // The yard is levelled: one even, slightly sloping plane laid through the land it takes, running out into the land round it
+  flatten() {
+    const S = [0, 0, 0, 0, 0, 0, 0, 0, 0]; const F = this.front, a = F ? Math.min(F.a, -this.half) : -this.half, b = F ? Math.max(F.b, this.half) : this.half; for (let i = 0; i <= 14; i++) for (let j = 0; j <= 8; j++) { const X = a + (b - a) * i / 14, e = 3 + (F && F.top(clamp(X, F.a, F.b)) > this.e0 ? F.top(clamp(X, F.a, F.b)) - 3 : this.e0 - 3) * j / 8, y = this.level(X, e); if (this.beyond(X, e) > 0) continue; S[0]++; S[1] += X; S[2] += e; S[3] += X * X; S[4] += X * e; S[5] += e * e; S[6] += y; S[7] += X * y; S[8] += e * y; }
+    const n = S[0]; if (n < 6) return; const mX = S[1] / n, me = S[2] / n, my = S[6] / n, xx = S[3] / n - mX * mX + 1, xe = S[4] / n - mX * me, ee = S[5] / n - me * me + 1, xy = S[7] / n - mX * my, ey = S[8] / n - me * my, D = xx * ee - xe * xe, p = clamp((xy * ee - ey * xe) / D, -0.02, 0.02), q = clamp((ey * xx - xy * xe) / D, -0.03, 0.03); this.plane = [my - p * mX - q * me, p, q];
+  }
+  // height of the land h at (x, z) once the yard is laid
+  lay(h, x, z) { const A = this.plane; if (!A) return h; const [X, e] = this.inv(x, z); if (e < -1 || Math.abs(X) > this.half + 230 || e > this.D + 150) return h; const m = this.beyond(X, e); if (m > 14) return h; const t = 1 - m / 14; return h + (A[0] + A[1] * X + A[2] * e - h) * Math.min(1, (e + 1) / 3) * t * t * (3 - 2 * t); }
   claimed(x, z, w = 0) {
     const [X, e] = this.inv(x, z); if (e < -3 || e > this.D + 130) return false; if (Math.abs(X) < this.half + 2 + w && e < this.e0 + 0.5 + w) return true; for (const q of this.annex) if (Math.abs(X - q.X) < q.w / 2 + 1.5 + w && e < q.e + q.d / 2 + q.apron + w) return true;
     const F = this.front; if (!F) return false; const c = clamp(X, F.a, F.b), o = Math.abs(X - c); return o < w + 0.4 && e > F.foot(c) - 2 - w && e < F.top(c) + w + 0.4;
