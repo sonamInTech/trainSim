@@ -5,8 +5,9 @@ import { THREE, clamp, lerp, rng, hash2, smooth } from '../lib/util.js';
 import { TownFrame, townMapAt, TREES, SHRUB, BUILT, WATER } from './townMap.js';
 import { RealLand } from './real.js';
 import { Roads, HALF } from './roads.js';
-import { stationLand } from './station.js';
-import { realYardGen } from './realYard.js';
+import { stationHalf, stationBridges } from './station.js';
+import { Precinct, rankOf, frontZone } from './precinct.js';
+import { precinctGen } from './precinctBuild.js';
 import { buildFlyover, flyoverFoot } from './flyover.js';
 import { Builder } from './buildings.js';
 import { waterMaterial, plantTrees } from './nature.js';
@@ -33,7 +34,7 @@ function onto(P, s, d, max = 1e9) {
 }
 // The streets of one station in the track frame: where they cross the line a flyover takes over, towards the ends of the map they swing
 // away, and whatever then leads nowhere is taken back to the last junction.
-export function* streets(f, cut) { let work = 0;
+export function* streets(f, cut, open = () => false) { let work = 0;
   const z = f.zone, R = []; let L = f.D.roads.map(([k, ...p]) => { const o = []; for (let i = 0; i < p.length; i += 2) { const [s, d] = f.sd(p[i], p[i + 1]); const n = o.length, l = n ? Math.hypot(s - o[n - 2], d - o[n - 1]) : 0, c = Math.ceil(l / 22); for (let e = 1; e < c; e++) o.push(lerp(o[n - 2], s, e / c), lerp(o[n - 1], d, e / c)); o.push(s, d); } return { k, P: o, a: 0, b: 0 }; });
   const split = (r, keep) => { const out = []; let c = []; for (let i = 0; i < r.P.length; i += 2) { if (keep(r.P[i], r.P[i + 1])) c.push(r.P[i], r.P[i + 1]); else { if (c.length > 3) out.push({ ...r, P: c }); c = []; } } if (c.length > 3) out.push({ ...r, P: c }); return out; };
   L = L.flatMap((r) => split(r, (s) => s > z.s0 + 2 && s < z.s1 - 2));
@@ -48,7 +49,7 @@ export function* streets(f, cut) { let work = 0;
   yield; for (const r of feet) { L.push(r); const s = r.P.at(-2), d = r.P.at(-1); if (Math.abs(d) < 640 && !L.some((q) => q !== r && onto(q.P, s, d, 5)[1] >= 0)) onward(r); }
   for (const r of L) for (let i = 0; i < r.P.length; i += 2) { r.P[i + 1] = f.warp(r.P[i], r.P[i + 1]); r.P.box = null; }
   L = L.flatMap((r) => split(r, (s, d) => Math.abs(d) < 676 && !cut(s, d, HALF[r.k])));
-  const free = (r, e) => { const s = r.P[e ? r.P.length - 2 : 0], d = r.P[e ? r.P.length - 1 : 1]; return Math.abs(d) > 585 || r.foot && !e; };
+  const free = (r, e) => { const s = r.P[e ? r.P.length - 2 : 0], d = r.P[e ? r.P.length - 1 : 1]; return Math.abs(d) > 585 || r.foot && !e || open(s, d); };
   for (let go = 0; go < 12; go++) { let ch = false; // take loose ends back
     const N = []; L.forEach((r, i) => { r.J = [0, 1].map(() => false); }); const touch = L.map(() => []);
     for (const [i, r] of L.entries()) { if (++work % 5 === 0) yield; for (const e of [0, 1]) { const s = r.P[e ? r.P.length - 2 : 0], d = r.P[e ? r.P.length - 1 : 1]; L.forEach((q, j) => { if (i === j) return; const [b, n, t] = onto(q.P, s, d, 5); if (n >= 0) { r.J[e] = true; touch[j].push(n / 2 + t); } }); } }
@@ -99,7 +100,7 @@ export class TownLand {
   isTaken(x, z) { const q = this.near(x, z), f = townMapAt(this.route, q.s); if (!f) return false; const k = this.slot(f, q.s, q.d); return k < 0 || f.taken[k] > 0 || !!f.rails && f.rails(x, z, 4); }
   // does something of the map stand here? Asked by the fields, forests and people of the open country
   blocks(f, s, d, small) {
-    this.prepare(f); const k = this.slot(f, s, d), ad = Math.abs(d); if (k < 0) return false; if (ad > 9 && (f.taken[k] || f.wetAt(s, d) > 0.12)) return true; const st = f.st, l = stationLand(st, 0); if (s > st.s0 - 70 && s < st.s1 + 70 && d > l[0] - 6 && d < l[1] + 6) return true; if (this.world.net.nearTrack(s, d) < (small ? 4.8 : 14)) return true;
+    this.prepare(f); const k = this.slot(f, s, d), ad = Math.abs(d); if (k < 0) return false; if (ad > 9 && (f.taken[k] || f.wetAt(s, d) > 0.12)) return true; if (f.pre.core(s, d, 5)) return true; if (this.world.net.nearTrack(s, d) < (small ? 4.8 : 14)) return true;
     const p = this.path.world(s, d); if (f.roads.hit(p.x, p.z) < (small ? 1 : 4) || f.rails && f.rails(p.x, p.z, small ? 3.4 : 8)) return true; const c = f.cover(s, d); return c === BUILT || c === WATER || !small && !c;
   }
   styleAt(h) { const f = this.townNear(h.x, h.z), st = f.st, reg = st.region || dominantRegionAt(this.route, st.s); st.style2 ||= cityLook(st, reg); return { st, reg, S: st.style2, D: Math.hypot(f.x - h.x, f.z - h.z) }; }
@@ -108,25 +109,48 @@ export class TownLand {
   prepare(f) { if (!f.ready) { f.job ||= this.prepareGen(f); while (!f.job.next().done); } }
   // the maps along a stretch are worked out before its ground is made
   *ahead(s0, s1) { for (const f of this.towns) if (f.zone.s1 + 110 > s0 && f.zone.s0 - 110 < s1) while (!f.ready) { if ((f.job ||= this.prepareGen(f)).next().done) break; yield; } }
+  // the station's own ground, planned after the map before anything else is laid: building, yard, offices, car parks, a second entrance
+  *own(f, W) {
+    const { st, D, zone } = f, P = this.path, net = this.net, Y = this.yards, reg = st.region || dominantRegionAt(this.route, st.s), half = stationHalf(st, reg), H = D.h, C = new Map(), key = (x, z) => Math.floor(x / 24) * 4096 + Math.floor(z / 24);
+    for (let i = 0; i < H.length / 5; i++) { if (i % 200 === 199) yield; const j = i * 5, [s, d] = f.sd(H[j] / 2, H[j + 1] / 2); if (Math.abs(s - st.s) > st.platLen / 2 + 190 || Math.abs(d) > 330) continue; const t = H[j + 3] + 16384, l = H[j + 2] + 128, w = Math.max(3, (t & 1023) / 4), a = P.at(s, SP).h + (t >> 10) * Math.PI / 31 + f.turn(f.uv(s, d)[0]), [x, z] = W(s, d), h = [x, z, Math.cos(a), Math.sin(a), l / 2 + 0.8, w / 2 + 0.8], R = Math.hypot(l, w) / 2 + 1; for (let u = Math.floor((x - R) / 24); u <= (x + R) / 24; u++) for (let v = Math.floor((z - R) / 24); v <= (z + R) / 24; v++) { const k = u * 4096 + v; if (!C.has(k)) C.set(k, []); C.get(k).push(h); } }
+    const ground = { path: P, level: (x, z) => this.surface(x, z), wet: (x, z) => { const q = this.near(x, z); return f.wetAt(q.s, q.d); }, rail: (x, z) => { const q = this.near(x, z); return Math.min(net.nearTrack(q.s, q.d), Math.abs(q.d), Y.near(x, z, 14)); }, hut: (x, z) => { const L = C.get(key(x, z)); if (L) for (const [hx, hz, c, e, a, b] of L) { const u = x - hx, v = z - hz; if (Math.abs(u * c + v * e) < a && Math.abs(v * c - u * e) < b) return true; } return false; } };
+    const world = (q) => { const o = []; for (let i = 0; i < q.length; i += 2) o.push(...W(...f.sd(q[i], q[i + 1]))); return o; }, lanes = D.roads.map(([k, ...p]) => ({ k, P: world(p) })), places = (D.p || []).map(([k, n, m, ...q]) => [k, n, m, world(q)]), code = st.code || st.id; yield;
+    f.pre = new Precinct({ st, region: reg, ground, places, lanes, code }); yield;
+    // a second entrance beyond the last platform: where the map has a building there, else at the foot of the bridge of a large station
+    const side = st.side ? 1 : -1, far = (d) => (side < 0 ? d - Math.max(st.plats.at(-1).b, st.rightMax || 0) : st.plats[0].a - d); let B = null; for (const [k, , , ...q] of D.p || []) if ((k === 'S' || k === 'S2') && q.length > 5) { let a = 1e9, b = -1e9, lo = 1e9, hi = -1e9; for (let i = 0; i < q.length; i += 2) { const [s, d] = f.sd(q[i], q[i + 1]), e = far(d); a = Math.min(a, s - st.s); b = Math.max(b, s - st.s); lo = Math.min(lo, e); hi = Math.max(hi, e); } if (lo > -6 && lo < 42 && b - a > 12 && Math.abs(a + b) / 2 < st.platLen / 2 - 12 && (!B || b - a > B[1])) B = [(a + b) / 2, b - a]; }
+    const rank = rankOf(st), foot = stationBridges(st, reg)[0]; if (!B && rank === 3 && foot) B = [foot - st.s - 34, 26]; if (B && rank > 1) { const hw = clamp(B[1] / 2, 9, 21), rear = { ds: Math.round(clamp(B[0], -st.platLen / 2 + hw + 12, st.platLen / 2 - hw - 12)), half: hw, D: 9 }, q = new Precinct({ st, region: reg, ground, lanes, code, rear }); let ok = true; for (const X of [-hw, 0, hw]) for (const e of [0.5, 9, 14]) { const [x, z] = q.at(X, e); if (ground.wet(x, z) > 0.12 || ground.rail(x, z) < 5 || Math.abs(q.level(X, e) - q.rail + 0.64) > 2) ok = false; } if (ok) f.back = q; } yield;
+  }
+  // how far the steps of a footbridge at s have to go to reach the yard or a street; null: there is nothing to go to. side: -1 left, 1 right
+  exit(st, s, d, side) {
+    const f = this.towns.find((q) => q.st === st); if (!f || !f.ready) return undefined; for (let e = 1; e < 62; e++) { const { x, z } = this.path.world(s, d + side * e, 0); if ([f.pre, f.back].some((P) => P && P.front && (([X, q]) => P.front.inside(X, q))(P.inv(x, z)))) return e + 1; const h = f.roads.hit(x, z); if (h < 0) return e; if (h < 2.6) continue; if (e > 3 && this.isTaken(x, z) || this.yards.near(x, z, 4) < 4 || f.wetAt(s, d + side * e) > 0.2) return null; } return null;
+  }
+  // the yard as the building meets it: how high it lies there and how far the steps may reach
+  front(st) { const f = this.towns.find((q) => q.st === st), P = f && f.ready && f.pre; return P && P.rank ? { yard: P.level(0, P.D + 3) + (f.hills ? 0.07 : 0.17) - P.rail, room: P.e0 - P.D } : null; }
   *prepareGen(f) {
-    const { st, zone, D } = f, P = this.path, net = this.net, land = stationLand(st, 0), W = (s, d) => { const p = P.world(s, d); return [p.x, p.z]; }, G = this.world.ground;
+    const { st, zone, D } = f, P = this.path, net = this.net, W = (s, d) => { const p = P.world(s, d); return [p.x, p.z]; };
     // the yard: tracks of the map led into the running lines (sidings.js). They come before everything else, the rest keeps clear of them
-    const Y = this.yards, runs = yield* yardOf({ net, route: this.route, path: P }, st, D.rail.map((t) => { const Q = []; for (let i = 0; i < t.P.length; i += 2) Q.push(f.sd(t.P[i], t.P[i + 1])); return { P: Q, a: t.a, b: t.b, k: t.k }; }), zone, [land[0] - 1, land[1] + (st.side ? 2 : -8)],
-      (s, d) => (f.wetAt(s, d) > 0.3 || f.hills && Math.abs(f.relief(s, d)) > 4.5 || Math.abs(d) > 205 && zone.flyovers.some((q) => Math.abs(s - q) < 11) ? BLOCK : 0));
+    const Y = this.yards, runs = yield* yardOf({ net, route: this.route, path: P }, st, D.rail.map((t) => { const Q = []; for (let i = 0; i < t.P.length; i += 2) Q.push(f.sd(t.P[i], t.P[i + 1])); return { P: Q, a: t.a, b: t.b, k: t.k }; }), zone, [st.plats[0].a - (st.side ? 4 : 31), Math.max(st.plats.at(-1).b, st.rightMax || 0) + (st.side ? 31 : 4)],
+      ((zone0) => (s, d) => (zone0(s, d) || f.wetAt(s, d) > 0.3 || f.hills && Math.abs(f.relief(s, d)) > 4.5 || Math.abs(d) > 205 && zone.flyovers.some((q) => Math.abs(s - q) < 11) ? BLOCK : 0))(frontZone(st, st.region || dominantRegionAt(this.route, st.s))));
     yield* Y.add(st.index, runs, (s, d) => this.level(s, d)); this.sidings.runs.set(st.id, runs); f.rails = (x, z, r) => Y.near(x, z, r) < r;
     // a flyover stays up until it has passed over the last siding
     zone.yard = new Map(zone.flyovers.map((q) => { const o = [0, 0]; for (const r of runs) for (const [s, d] of r.P) if (Math.abs(s - q) < 14 && Math.abs(d) < 212) { const k = d < 0 ? 0 : 1; o[k] = Math.max(o[k], Math.abs(d) + 9); } return [q, o]; }));
+    yield* this.own(f, W); const pre = f.pre; let back = f.back; const core = (s, d, w) => pre.core(s, d, w) || !!back && Math.abs(s - back.s) < back.half + 90 && (([x, z]) => back.claimed(x, z, w))(W(s, d));
     // streets
-    const T = this.route.tunnels || [], cut = (s, d, w) => net.nearTrack(s, d) < w + 5.2 || Y.at(s, d, w + 3.6) < w + 3.6 || Math.abs(d) < w + 6 || s > st.s0 - 34 && s < st.s1 + 34 && d > land[0] - 1 && d < land[1] + 1 || T.some((t) => s > t.s0 - 60 && s < t.s1 + 60) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 30);
-    const list = yield* streets(f, cut); if (f.st.code === 'HWH') straightOver(f, list); yield; let id = 0;
+    const T = this.route.tunnels || [], cut = (s, d, w) => net.nearTrack(s, d) < w + 5.2 || Y.at(s, d, w + 3.6) < w + 3.6 || Math.abs(d) < w + 6 || core(s, d, w + 0.4) || T.some((t) => s > t.s0 - 60 && s < t.s1 + 60) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 30);
+    const list = yield* streets(f, cut, (s, d) => { const [x, z] = W(s, d); return pre.open(x, z) || !!back && back.open(x, z); }); if (f.st.code === 'HWH') straightOver(f, list); yield; let id = 0;
+    for (const q of [pre, back]) if (q && q.front) { // streets end in the yard, and a yard without one gets a way out
+      const sd = (x, z) => { const o = this.near(x, z); return [o.s, o.d]; }; for (const r of list) for (const e of [0, 1]) { const n = r.P.length, i = e ? n - 2 : 0, [x, z] = W(r.P[i], r.P[i + 1]); if (Math.abs(r.P[i + 1]) < 200 && q.open(x, z)) { const m = sd(...q.meet(x, z)); if (Math.hypot(m[0] - r.P[i], m[1] - r.P[i + 1]) < 1) continue; if (e) r.P.push(...m); else r.P.unshift(...m); r.P.box = null; } } yield;
+      const L = q.link(list.filter((r) => !r.foot).map((r) => { const o = []; for (let i = 0; i < r.P.length; i += 2) o.push(...W(r.P[i], r.P[i + 1])); return { k: r.k, P: o }; }), (x, z) => { const [s, d] = sd(x, z); return !cut(s, d, 2) && f.wetAt(s, d) < 0.2; }); if (L) { const o = []; for (let i = 0; i < L.P.length; i += 2) o.push(...sd(L.P[i], L.P[i + 1])); list.push({ k: L.k, P: o }); } else if (q === back && !back.linked) back = f.back = null; /* no way to it: no second entrance */ yield;
+    } else if (q && q === back) back = f.back = null;
+    st.pre = [pre, back];
     for (const r of list) {
       const Q = []; for (let i = 0; i < r.P.length; i += 2) { const [x, z] = W(r.P[i], r.P[i + 1]); Q.push(x, z); } const R = f.roads.make(Q, r.k, 't' + st.index + ':' + id++); if (!R) continue; R.sd = r.P; f.roads.enter(R); (f.list ||= []).push(R); if (id % 6 === 0) yield;
     }
     // houses: as many as the map has, clear of roads, rails and the railway's own land
     const H = D.h; for (let i = 0; i < H.length / 5; i++) {
       if (i % 60 === 59) yield; const j = i * 5, t = H[j + 3] + 16384; let [s, d] = f.sd(H[j] / 2, H[j + 1] / 2), l = H[j + 2] + 128, w = Math.max(3, (t & 1023) / 4); const a0 = (t >> 10) * Math.PI / 31; if (s < zone.s0 + 30 || s > zone.s1 - 30) continue; const d1 = f.warp(s, d); if (Math.abs(d1) > Math.max(600, Math.abs(d))) continue; if (d1 !== d && (Math.abs(d1) - Math.abs(d)) > 260 + 200 * hash2(i, 3)) continue; d = d1;
-      const half = crossTrackRadius(l, w, a0), near = Math.min(net.nearTrack(s, d - half), net.nearTrack(s, d), net.nearTrack(s, d + half)); if (near < 5.5 || Math.abs(d) < 7 + half) continue; if (s > st.s0 - 70 && s < st.s1 + 70 && d > land[0] - 4 - half && d < land[1] + half - 2) continue; if ((st.size === 'major' || st.size === 'medium') && Math.abs(s - st.s) < 75 + half && (st.side ? d > 0 && d < land[1] + 28 + half : d < 0 && d > land[0] - 28 - half)) continue;
-      if (zone.flyovers.some((q) => Math.abs(s - q) < 9 + Math.max(l, w) / 2 && Math.abs(d) < flyoverFoot(zone, Math.sign(d), q) + 8) || f.wetAt(s, d) > 0.25 || cut(s, d, 0) && Math.abs(d) < 30) continue;
+      const half = crossTrackRadius(l, w, a0), near = Math.min(net.nearTrack(s, d - half), net.nearTrack(s, d), net.nearTrack(s, d + half)); if (near < 5.5 || Math.abs(d) < 7 + half) continue; { let own = false; for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) for (const v of [-0.5, 0, 0.5]) if (!own && core(s + u * l * Math.cos(a0) - v * w * Math.sin(a0), d + u * l * Math.sin(a0) + v * w * Math.cos(a0), 0.8)) own = true; if (own) continue; }
+      if (zone.flyovers.some((q) => Math.abs(s - q) < 9 + Math.max(l, w) / 2 && Math.abs(d) < flyoverFoot(zone, Math.sign(d), q) + 8) || f.wetAt(s, d) > 0.25 || T.some((t) => s > t.s0 - 60 && s < t.s1 + 60) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 30)) continue;
       let [x, z] = W(s, d); const h = P.at(s, SP).h, a = h + a0 + f.turn(f.uv(s, d)[0]); let gap = f.roads.houseGap(x, z, l, w, a); if (gap < 1.15) { if (gap < -2.4) continue; const gx = f.roads.hit(x + 1, z) - f.roads.hit(x - 1, z), gz = f.roads.hit(x, z + 1) - f.roads.hit(x, z - 1), m = (1.3 - gap) / (Math.hypot(gx, gz) || 1); x += gx * m; z += gz * m; if (f.roads.houseGap(x, z, l, w, a) < 1.1) continue; }
       const c = Math.cos(a), e = Math.sin(a); let bad = false; for (const u of [-0.5, 0, 0.5]) for (const v of [-0.5, 0, 0.5]) if (f.rails(x + u * l * c - v * w * e, z + u * l * e + v * w * c, 4)) bad = true; if (bad) continue;
       this.cellAt(f, x, z).list.push({ i: st.index * 4001 + i, x, z, l, w, a, k: H[j + 4] & 31, f: H[j + 4] >> 5, off: Math.abs(d), s }); const st_ = Math.max(4, l / 6); for (let u = -l / 2; u <= l / 2 + 0.1; u += st_) for (const v of [-w / 2 - 0.5, 0, w / 2 + 0.5]) { const k = this.slot(f, s + u * Math.cos(a0) - v * Math.sin(a0), d + u * Math.sin(a0) + v * Math.cos(a0)); if (k >= 0) f.taken[k] = 1; }
@@ -139,6 +163,7 @@ export class TownLand {
       R.ready = true; for (const p of R.piers) this.cellAt(f, p.x, p.z).piers.push(p);
       for (let i = 0; i < R.n - 1; i += 31) { const j = Math.min(R.n - 1, i + 31), m = (i + j) >> 1; this.cellAt(f, R.X[m], R.Z[m]).roads.push([R, i, j]); } if (R.k < 3 && R.cum[R.n - 1] > 160) { R.lane = { kind: 'real', id: R.id, road: R, k: R.k === 2 ? 1 : 0, a: 0, b: R.cum[R.n - 1], d: 0, roads: this.roads, town: f }; this.lanes.push(R.lane); }
     }
+    for (const q of [pre, back]) if (q) for (const L of [...(q.front ? [q.front] : []), ...q.lots]) for (let X = L.a; X <= L.b; X += 3.5) for (let e = L.foot(X); e <= L.top(X); e += 3.5) this.mark(...L.at(X, e)); for (const m of pre.marks) this.mark(m.x, m.z); yield;
     yield* this.scatter(f); f.ready = true;
   }
   // a road over water stands on piers: DECK | HIGH in roads.js draws parapets and the underside
@@ -152,7 +177,7 @@ export class TownLand {
   *scatter(f) {
     const { st, zone } = f, r = rng(st.index * 517 + 3), S = this.styleAt({ x: f.x, z: f.z }).S, kinds = S.garden || ['neem'], max = this.lite ? 500 : 5200, n = this.lite ? 5000 : 30000; let k = 0;
     for (let i = 0; i < n && k < max; i++) { if (i % 90 === 89) yield; const s = lerp(zone.s0 + 20, zone.s1 - 20, r()), d = (r() < 0.5 ? -1 : 1) * (15 + 590 * r() ** 1.7), c = f.cover(s, d); if (c === WATER || !c) continue; const wood = c === TREES ? 1 : c === SHRUB ? 0.25 : c === BUILT ? 0.24 + 0.46 * (S.green ?? 0.5) : 0.08, bank = f.wetAt(s + 9, d) > 0.4 || f.wetAt(s, d + 9) > 0.4 || f.wetAt(s, d - 9) > 0.4; if (r() > (bank ? 0.5 : wood) || f.wetAt(s, d) > 0.1) continue;
-      const q = this.slot(f, s, d); if (q < 0 || f.taken[q] || this.net.nearTrack(s, d) < 9) continue; const l = stationLand(st, 0); if (s > st.s0 - 60 && s < st.s1 + 60 && d > l[0] - 5 && d < l[1] + 5) continue; if (zone.flyovers.some((e) => Math.abs(s - e) < 13)) continue; const p = this.path.world(s, d); if (f.roads.hit(p.x, p.z) < 1.8 || f.rails(p.x, p.z, 8)) continue;
+      const q = this.slot(f, s, d); if (q < 0 || f.taken[q] || this.net.nearTrack(s, d) < 9) continue; if (f.pre.core(s, d, 3)) continue; if (zone.flyovers.some((e) => Math.abs(s - e) < 13)) continue; const p = this.path.world(s, d); if (f.roads.hit(p.x, p.z) < 1.8 || f.rails(p.x, p.z, 8)) continue;
       f.taken[q] = 2; k++; this.cellAt(f, p.x, p.z).trees.push([p.x, this.level(s, d), p.z, kinds[Math.floor(r() * kinds.length)], 0.62 + r() * 0.6, r() * 6.28]); }
   }
   *waterOf(f) {
@@ -164,7 +189,7 @@ export class TownLand {
   // station yard, water and flyovers of one town
   *placeOf(f) {
     this.prepare(f); const g = new THREE.Group(), w = this.world; if (f.water.length) g.add(yield* this.waterOf(f)); yield;
-    g.add(yield* realYardGen({ land: this, net: this.net, path: this.path, lite: this.lite, gfx: w.gfx, ground: w.ground }, f.st)); g.children.at(-1).name = 'forecourt'; yield;
+    { const y = new THREE.Group(), B = new Builder({ tile: 260 }), E = this.styleAt({ x: f.x, z: f.z }); y.name = 'forecourt'; for (const q of [f.pre, f.back]) if (q) yield* precinctGen(q, { g: y, path: this.path, B, land: this, S: E.S, reg: E.reg, lite: this.lite, shadows: w.gfx.shadows !== 'off', up: f.hills ? 0.07 : 0.17 }); yield* B.buildGen(y); plantTrees(y, B.trees); g.add(y); } yield;
     if (f.great) { const [R, m, l] = f.great, q = {}; g.add(howrahBridge((s) => { const p = this.roads.pose(R, clamp(m + s, 0, R.cum[R.n - 1]), q); return [p.x, p.y, p.z, p.nx, p.nz, p.w]; }, l, (x, z) => this.surface(x, z))); yield; }
     if (f.zone.flyovers.length) { const B = new Builder({ tile: 260 }); let k = f.st.index; for (const q of f.zone.flyovers) yield* buildFlyover(B, g, w, f.zone, q, k++); yield* B.buildGen(g); }
     return g;

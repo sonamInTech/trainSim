@@ -158,6 +158,8 @@ export class Path {
     const g = new Float32Array(N); s = 0;
     for (const [len, pm] of route.grades) for (let i = 0; i < len && s < N; i++) g[s++] = pm / 1000;
     while (s < N) g[s++] = 0;
+    // stations stand on nearly level ground, 1 in 400 at most as on every Indian line: the climb eases off before one and goes on behind it
+    for (const st of route.stations || []) { const h = (st.platLen || 640) / 2 + 10; for (let i = Math.max(0, Math.floor(st.s - h - 120)); i < Math.min(N, st.s + h); i++) g[i] = clamp(g[i], -0.0025, 0.0025); }
     const gs = new Float32Array(N), W = 120; let a2 = 0; const w2 = [];
     for (let i = 0; i < N; i++) { w2.push(g[i]); a2 += g[i]; if (w2.length > W) a2 -= w2.shift(); gs[i] = a2 / w2.length; }
     this.G = gs; let y = 0;
@@ -196,7 +198,9 @@ export const STATION_LINES = { halt: 2, small: 4, medium: 5, suburban: 6, major:
 export const LADDER = [60, 90, 60, 90, 60, 90, 60, 90, 60]; // turnout lengths between neighbouring lines (5.3 m and 12 m shifts)
 export const ladderLen = (n) => LADDER.slice(0, Math.max(0, n - 1)).reduce((a, b) => a + b, 0) + 6 * Math.max(0, n - 2);
 // platforms: [a, b] lateral extent; lo / hi = number of the line along the low-d / high-d edge (= platform number)
-export function platSpecs(n) {
+// right: the station building stands on the right of the line and needs a platform there; an odd number of lines leaves the last one
+// without, so that line gets a platform on both of its sides
+export function platSpecs(n, right = false) {
   const D = LINE_DS;
   const P = [{ a: -9.5, b: -1.64, lo: null, hi: 1 }];
   if (n <= 2) {
@@ -207,6 +211,7 @@ export function platSpecs(n) {
     if (k + 1 < n) P.push({ a: D[k] + 1.64, b: D[k + 1] - 1.64, lo: k + 1, hi: k + 2 });
     else P.push({ a: D[k] + 1.64, b: D[k] + 9.5, lo: k + 1, hi: null });
   }
+  if (right && P.at(-1).hi !== null) P.push({ a: D[n - 1] + 1.64, b: D[n - 1] + 9.5, lo: n, hi: null });
   return P;
 }
 
@@ -221,8 +226,8 @@ export function buildLayout(route, path) {
   const stations = fitStations(route).map((st, i) => {
     const L = st.platLen || plat[st.category] || plat[st.size] || 560;
     const n = clamp(st.nLines || STATION_LINES[st.category] || STATION_LINES[st.size] || 4, 2, 10);
-    const plats = platSpecs(n), ladder = ladderLen(n), s0 = st.s - L / 2;
-    const yard = stationHasYard({ ...st, s0 }, n), yardLead = yard && n % 2 === 0 ? 85 : 0;
+    const right = !!st.side && !route.real, plats = platSpecs(n, right), ladder = ladderLen(n), s0 = st.s - L / 2;
+    const yard = !right && stationHasYard({ ...st, s0 }, n), /* no goods line between the platform and the building */ yardLead = yard && n % 2 === 0 ? 85 : 0;
     const outerEnd = plats[plats.length - 1].b;
     const gD = yard ? (n % 2 === 0 ? outerEnd + 4.2 : LINE_DS[n - 1] + 5.3) : null;
     const rightMax = Math.max(outerEnd, gD !== null ? gD + 2.8 : 0);

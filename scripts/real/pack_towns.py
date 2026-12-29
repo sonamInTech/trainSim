@@ -11,10 +11,12 @@ def rails(c): # the tracks of yards.py as one row of small whole numbers: length
     D=json.load(open(f'{W}/{c}_rail.json'));o=[len(D['t']),*D['t']]
     for a,b,k,*p in D['w']: q=np.array(p,int).reshape(-1,2);o+=[a,b,k,len(q),*q[0].tolist(),*np.diff(q,axis=0).ravel().tolist()]
     a=np.array(o);assert np.abs(a).max()<32768,c;return b64(a.astype('<i2').tobytes())
+def places(c): # what stands round the platforms (town_map.py, PLACES), in whole metres: kind, name, more, u, v ...
+    f=f'{W}/{c}_place.json';return [[k,n or 0,x if x and any(x) else 0,*[round(q) for q in g]] for k,n,x,g in json.load(open(f))['places']] if os.path.exists(f) else []
 for c in order:
     f=f'{W}/{c}.json'
     if not os.path.exists(f) or not os.path.exists(f[:-5]+'_land.json'): miss.append(c);continue
-    D=json.load(open(f));L=json.load(open(f[:-5]+'_land.json'));e=dict(h=b64(np.array(D['h'],np.int16).reshape(-1,5).astype('<i2').tobytes()),c=L['c'],nc=L['nc'],s=L['s'],rel=L['rel'],roads=D['roads'],over=D['over'],water=[[t,n if n else 0,*r] for t,n,*r in D['water']],r=rails(c))
+    D=json.load(open(f));L=json.load(open(f[:-5]+'_land.json'));e=dict(h=b64(np.array(D['h'],np.int16).reshape(-1,5).astype('<i2').tobytes()),c=L['c'],nc=L['nc'],s=L['s'],rel=L['rel'],roads=D['roads'],over=D['over'],water=[[t,n if n else 0,*r] for t,n,*r in D['water']],r=rails(c),p=places(c))
     rows[c]=[k,D['n'],D['len'],D['side'],round(D['head'],2),round(D['lat'],4),round(D['lon'],4),D['U'],D['o'],D['at']];P[c]=e;size+=len(json.dumps(e,separators=(',',':')))
     if size>420000: flush()
 flush()

@@ -1,9 +1,10 @@
 """The map round every station of the all-India network, laid out along its railway:  town_map.py <data folder> <work folder> [part/of | codes]
+With PLACES=<folder with land_use, land and place.parquet> it writes only <CODE>_place.json: what stands round the station itself.
 Reads what fetch_india.py brought. For each station: the running line through it becomes the axis (u metres along, v metres to the right),
 everything else is turned into that frame, so the game can lay it beside its own track however that one bends. Writes <work>/<CODE>.json:
 heading of the axis, tracks and platforms fitted to the game's yards (as stations.py does for the real lines), side of the building,
 footbridges, sidings, houses, water, and the roads chosen and smoothed by roads.py."""
-import sys,os,json,math,collections,subprocess,numpy as np,pyarrow as pa,pyarrow.parquet as pq,shapely,shapely.ops
+import sys,os,re,json,math,collections,subprocess,numpy as np,pyarrow as pa,pyarrow.parquet as pq,shapely,shapely.ops
 from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter1d as G1,maximum_filter1d as MX,minimum_filter1d as MN
 HERE=os.path.dirname(os.path.abspath(__file__));IN,WK=sys.argv[1:3];os.makedirs(WK,exist_ok=True)
@@ -28,6 +29,45 @@ def kindOf(c,s):
     for k,w in((3,'temple shrine hindu'),(4,'mosque muslim'),(5,'gurdwara sikh'),(6,'church chapel cathedral'),(7,'hospital medical clinic'),(2,'school college university education kindergarten'),(8,'government civic public fire police courthouse library townhall'),(10,'fuel'),(13,'military barracks'),(1,'industrial warehouse factory manufacture hangar storage_tank'),(9,'commercial retail shop supermarket kiosk office hotel')):
         if any(v in t for v in w.split()): return k
     return 0
+# ---- what stands round the station itself: its buildings, car parks, bus stands, parks, towers, statues, engines on show. Points and rings [u, v, ...] in metres
+PLACES=os.environ.get('PLACES')
+if PLACES: TB.update({t:(lambda T:(T,[T['bbox'].combine_chunks().field(c).to_numpy() for c in('xmin','ymin','xmax','ymax')]))(pq.read_table(f'{PLACES}/{t}.parquet')) for t in('land_use','land','place')})
+def places(box,F,mid,half):
+    out=[];rx=re.compile(r'locomotive|lokomotive|steam engine|train engi|\bengine\b.*\d|^\d+ engine|loco park|toy train$|heritage park$',re.I)
+    def add(k,g,name=None,extra=None,lim=430,amin=0,amax=1e9,tol=.6):
+        for e in getattr(g,'geoms',[g]):
+            if e.is_empty: continue
+            if e.geom_type=='Point': q=F(shapely.get_coordinates(e))[0];ring=[q]
+            elif e.geom_type=='Polygon':
+                q=shapely.Polygon(F(shapely.get_coordinates(e.exterior))).buffer(0)
+                if q.is_empty or q.geom_type!='Polygon' or not amin<=q.area<=amax: continue
+                ring=shapely.get_coordinates(q.simplify(tol).exterior)[:-1]
+            else: continue
+            c=np.mean(ring,0)
+            if abs(c[0])>lim+200 or abs(c[1]-mid)>half+lim: continue
+            out.append([k,name if name and len(name)<60 else None,extra,np.round(np.array(ring),1).ravel().tolist()])
+    geo=lambda q:shapely.from_wkb(q['geometry']);nm=lambda q:(q['names'] or {}).get('primary') if 'names' in q else None
+    I=dict(parking='P',motorcycle_parking='M',bicycle_parking='C',bus_station='B',water_tower='W',communication_tower='T',fountain='F',artwork='A',toilets='O',drinking_water='D',lighting='L')
+    for q in near('infrastructure',box).to_pylist():
+        k=I.get(q['class'])
+        if not k: continue
+        n_=nm(q)
+        if k=='A' and n_ and rx.search(n_): k='E'
+        add(k,geo(q),n_,lim=600 if k in 'WT' else 430)
+    for q in near('building',box).to_pylist():
+        if q['class'] in('train_station','roof','transportation'): add('S' if q['class']=='train_station' else 'R' if q['class']=='roof' else 'S2',geo(q),nm(q),[q['num_floors'],round(q['height'],1) if q['height'] else None],lim=300,amin=30,tol=.4)
+    U_=dict(park='G',garden='G',playground='Y',pitch='Q',recreation_ground='G',flowerbed='G',plaza='Z',pedestrian='Z',village_green='G',grass='g',stadium='Q',railway='r',grave_yard='g',cemetery='g')
+    for q in near('land_use',box).to_pylist():
+        k=U_.get(q['class'])
+        if k: add(k,geo(q),nm(q),q['class'],lim=520,amin=60,amax=9e4 if k!='r' else 4e6,tol=1.2 if k!='r' else 3)
+    for q in near('land',box).to_pylist():
+        if q['class']=='tree': add('t',geo(q),lim=300)
+    for q in near('place',box).to_pylist():
+        n_=nm(q)
+        if not n_ or (q['confidence'] or 0)<.35: continue
+        if re.search(r'rail coach|coach restaurant|restaurant on wheels',n_,re.I): add('K',geo(q),n_)
+        elif rx.search(n_): add('E',geo(q),n_)
+    return out
 def cum(p): return np.r_[0,np.cumsum(np.hypot(*np.diff(p,axis=0).T))]
 def one(st):
     code=st['code'];la,lo=PIN.get(code,[st['lat'],st['lon']]);KX=math.cos(math.radians(la))*111320;pad=1690;box=(lo-pad/KX,la-pad/KY,lo+pad/KX,la+pad/KY)
@@ -149,6 +189,7 @@ def one(st):
     for x in at:
         if not k or x-k[-1]>=36: k.append(x)
     at=k[:4];C=round(C);o=round(o,1);Z=np.array([C,0.]) # from here on everything is measured from the middle of the platforms
+    if PLACES: return dict(o=o,n=n,side=side,len=L,places=places(box,lambda p:sd(xy(p))-Z,o+W/2,W/2)),'' # only what stands round the station
     rail=[p-Z for p in rail]
     # ---- sidings: tracks that are not of the line itself; those that run on out of sight belong to another line
     runs=[]
@@ -222,7 +263,7 @@ def one(st):
             if lo_-q>19: break
             lo_=q
         E0[x]=min(E0[x],lo_);E1[x]=max(E1[x],hi_)
-    E0=MN(E0,7);E1=MX(E1,7);land=[o-40,o+W+24] if not side else [o-24,o+W+40];pw=pq.ParquetWriter;rows=[]
+    E0=MN(E0,7);E1=MX(E1,7);land=[o-18,o+W+16] if not side else [o-16,o+W+18];pw=pq.ParquetWriter;rows=[]
     for q in seg:
         if q['subtype']!='road': continue
         ln=shapely.from_wkb(q['geometry']);p=xy(shapely.get_coordinates(ln));c=cum(p);LL=c[-1]
@@ -243,6 +284,8 @@ def one(st):
     json.dump(D,open(f'{WK}/{code}.json','w'),separators=(',',':'),ensure_ascii=False)
     return D,f"{code:5} {st['category'][:9]:9} n {st.get('platforms')}->{n} o {o} len {L} C {C} side {side} {why:6} fob {at} yard {len(yard)} house {len(bi)} of {len(ar)} road {len(roads)} {round(sum(cum(np.array(r[1:]).reshape(-1,2))[-1] for r in roads)/1000,1)}km over {len(over)} water {len(wat)} tracks {[round(x) for x in g]} plats {[round(x) for x in want]}{'' if known else '?'}"
 for st in ST:
-    try: D,t=one(st)
+    try:
+        D,t=one(st)
+        if PLACES and isinstance(D,dict): json.dump(D,open(f'{WK}/{st["code"]}_place.json','w'),separators=(',',':'),ensure_ascii=False);t=st['code']+' '+' '.join(f'{k}{v}' for k,v in sorted(collections.Counter(q[0] for q in D['places']).items()))
     except Exception as e: import traceback;t='FAILED '+st['code']+' '+repr(e)+traceback.format_exc()[-400:]
     print(t if t[:4]!='no t' and t[:4]!='no l' else st['code']+' '+t,flush=True)

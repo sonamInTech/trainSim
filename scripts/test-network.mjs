@@ -116,11 +116,11 @@ console.log('5. Verified bilingual announcements, offline service clips and plat
 const hubRoute = synthesizeCorridorRoute({ stopCodes: ['NDLS', 'SDAH', 'HWH', 'PNBE', 'CSMT', 'MMCT', 'MAS', 'GHY', 'ADI', 'LKO', 'JP', 'SINA', 'SBC', 'BZA', 'BBS', 'CNB'] });
 const hp = new Path(hubRoute), hlay = buildLayout(hubRoute, hp);
 const { MAJOR_STATION_CODES, getStationIdentity } = await import(pathToFileURL(path.join(wwwDir, 'js/world/StationIdentityManager.js')).href);
-const { DISTINCT_MAJOR_STYLES } = await import(pathToFileURL(path.join(wwwDir, 'js/world/StationGenerator.js')).href);
+const { HOUSES } = await import(pathToFileURL(path.join(wwwDir, 'js/world/stationHouse.js')).href);
 for (const code of MAJOR_STATION_CODES) {
   const stRec = STATION_MAP.get(code);
   const ident = getStationIdentity(stRec);
-  if (!stRec || !DISTINCT_MAJOR_STYLES.has(stRec.style) || !ident || ident.code !== code) {
+  if (!stRec || !HOUSES[code] || !ident || ident.code !== code) {
     throw new Error('Missing or generic major station identity for ' + code);
   }
 }
@@ -752,7 +752,8 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   const { ROUTES } = await import('../www/js/world/route.js');
   const { Ground } = await import('../www/js/world/terrain.js');
   const { highwayRows, roadChunk } = await import('../www/js/world/features.js');
-  const { platformGeometry } = await import('../www/js/world/station.js');
+  const { deckFaults } = await import('./deck-check.mjs');
+  const { LINE_DS } = await import('../www/js/world/route.js');
   const { Roads } = await import('../www/js/world/roads.js');
   const { levelProfile } = await import('../www/js/world/roadShape.js');
   // Stream a short piece inside the slip road and another on the elevated deck.
@@ -826,21 +827,14 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
       }
       roadsChecked++;
     }
-    for (const st of layout.stations) for (const plat of st.plats) {
-      const g=platformGeometry(path,st.s0,st.s1,plat),index=g.index.array,verts=g.attributes.position;
-      const edges=new Map();
-      const key=i=>[verts.getX(i),verts.getY(i),verts.getZ(i)].join(',');
-      for(let i=0;i<index.length;i+=3) for(let j=0;j<3;j++) {
-        const a=key(index[i+j]),b=key(index[i+(j+1)%3]);
-        const edge=a<b?a+'_'+b:b+'_'+a;
-        edges.set(edge,(edges.get(edge)||0)+1);
-      }
-      assert.ok([...edges.values()].every(n=>n===2),'unsealed platform at '+st.id);
-      decks++;
+    for (const st of layout.stations) {
+      const deck=buildStation(path,st,st.region||route.region,st.index+1,{lineD:LINE_DS}).group.userData.near[0];
+      assert.deepEqual(deckFaults(path,st,deck),[],'platforms of '+st.id);
+      decks+=st.plats.length;
     }
   }
   assert.ok(decks && roadsChecked);
-  console.log('Verified',decks,'closed classic platform decks and',roadsChecked,'continuous highway meshes.');
+  console.log('Verified',decks,'classic platforms, their floors and faces, and',roadsChecked,'continuous highway meshes.');
 }
 // Build every Bihar station with the same platform layout as the drive.
 {

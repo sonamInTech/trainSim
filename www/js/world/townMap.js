@@ -77,13 +77,25 @@ export function townProfile(st, plats) {
   return { roof, ...roofsOf(codeOf(st)), span: Math.min(span, L / 2 - 14), split: st.size === 'halt' || st.size === 'small', bridges: (st.fobAt || []).filter((f) => Math.abs(f) * L < L / 2 - 26), decks: plats.map(() => null), offices: [], lots: [] };
 }
 
+// main buildings the map does not outline, or only together with everything round them: from, to in metres from the middle of the platforms,
+// read off the satellite picture by eye
+const SEEN = { NDLS: [150, 290], ALJN: [-16, 119], PRYJ: [-330, -210], DLI: [100, 240] };
 export class TownFrame {
   constructor(st, zone, route) {
     const T = townRow(st), D = DATA.get(codeOf(st)); Object.assign(this, { st, zone, D, U: T[7], flip: !!st.mapFlip, mid: route && route.double ? 2.65 : 0, half: st.platLen / 2 + 20 }); const n = st.nLines, W = DS[T[1] - 1], w = DS[n - 1];
     this.sh = this.flip ? T[8] + W - (st.side ? W - w : 0) : T[8] + (st.side ? W - w : 0); // the side of the building stays where it is when tracks are left out
     this.nu = D.nc[0]; this.nv = D.nc[1]; this.big = 0; for (const r of D.rel) for (const v of r) this.big = Math.max(this.big, Math.abs(v));
     const all = D.rel.flat().sort((a, b) => a - b); this.hills = all[Math.floor(all.length * 0.97)] - all[Math.floor(all.length * 0.03)] > 26; // else the model sees no more than roofs and trees
-    this.wetN = Math.ceil(2 * this.U / 10); this.wet = null; this.water = this.rings(); if (this.water.length) this.soak(); this.fine = this.hills || !!this.wet;
+    this.house(); this.wetN = Math.ceil(2 * this.U / 10); this.wet = null; this.water = this.rings(); if (this.water.length) this.soak(); this.fine = this.hills || !!this.wet;
+  }
+  // where the building of the station really stands: st.bx = its middle along the line, st.bl = its length, st.bd = its depth. It is the largest one the map has
+  // along platform 1, with what touches it; without one in the map the middle stays the middle
+  house() {
+    const { st, D } = this, side = st.side ? 1 : -1, line = side > 0 ? Math.max(st.plats.at(-1).b, st.rightMax || 0) + st.plats[0].a + 12 : -12, L = [], lim = st.platLen / 2; delete st.bx; delete st.bl; delete st.bd; if (st.size === 'halt') return;
+    for (const [k, , , ...q] of D.p || []) if ((k === 'S' || k === 'S2') && q.length > 5) { let a = 1e9, b = -1e9, lo = 1e9, hi = -1e9, A = 0; const P = []; for (let i = 0; i < q.length; i += 2) { const [s, d] = this.sd(q[i], q[i + 1]), x = s - st.s, e = side * (d - line); P.push([x, e]); a = Math.min(a, x); b = Math.max(b, x); lo = Math.min(lo, e); hi = Math.max(hi, e); } P.forEach((p, i) => { const r = P[(i + 1) % P.length]; A += p[0] * r[1] - r[0] * p[1]; }); A = Math.abs(A) / 2; if (A > 60 && hi > 6 && lo > -70 && lo < (A > 1200 ? 50 : 26) && b > -lim && a < lim) L.push({ a: Math.max(a, -lim - 6), b: Math.min(b, lim + 6), lo, hi, A }); }
+    const own = SEEN[codeOf(st)]; if (own) { const [a, b] = this.flip ? [-own[1], -own[0]] : own; L.length = 0; L.push({ a: Math.max(a, -lim - 6), b: Math.min(b, lim + 6), lo: 0, hi: 20, A: 1 }); } if (!L.length) return; L.sort((p, q) => q.A - p.A); const m = L.shift(); for (let go = true; go;) { go = false; for (const q of L) if (!q.in && q.lo < m.hi + 4 && q.hi > m.lo - 4 && q.a < m.b + 9 && q.b > m.a - 9) { q.in = go = true; m.a = Math.min(m.a, q.a); m.b = Math.max(m.b, q.b); } }
+    if (!own) st.bd = Math.round(clamp(m.A / Math.max(12, m.b - m.a) < 9 ? 9 : m.hi - Math.max(m.lo, 0), 9, 24));
+    const l = clamp(m.b - m.a, { small: 16, medium: 24 }[st.size] ?? 40, { small: 90, medium: 150 }[st.size] ?? 230), x = (m.a + m.b) / 2, r = Math.max(0, lim - l / 2 + 8); st.bl = Math.round(l); st.bx = Math.round(clamp(x, -r, r));
   }
   // how far the first line of the game lies to the right of the axis at u: beside the platforms as they were fitted there, beyond them it
   // follows the real running lines, so everything keeps its real distance from the train

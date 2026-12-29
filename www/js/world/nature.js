@@ -341,6 +341,8 @@ const SPECIES = {
   casuarina: { trunk: { h: 12, r: 0.16, lean: 0.06, crook: 0.05 }, along: 0.2, belly: 0.2, scaffold: [12, 14], spread: 0.75, up: 0.3, ratio: [0.17, 0.5], taper: 0.25, levels: 2, shell: 14, leaf: { size: 1.35, tile: 3, per: 4, rad: 0.75, tint: C('#8b9f70') }, bark: C('#6b5a4c'), crown: { y: 8, rx: 1.9, ry: 4.4 } },
   // chir pine: tall reddish stem, bare below, tufts of long needles above
   chir: { trunk: { h: 14, r: 0.28, lean: 0.08, crook: 0.06 }, along: 0.52, belly: 0.25, scaffold: [11, 13], spread: 1.02, up: 0.28, ratio: [0.18, 0.5], taper: 0.3, levels: 2, shell: 8, leaf: { size: 1.35, tile: 3, per: 6, rad: 0.65, tint: C('#7d9a5c') }, bark: C('#75594a'), crown: { y: 11, rx: 2.6, ry: 3.8 } },
+  // false ashoka: the slender dark green spire planted in rows at stations, schools and offices
+  ashoka: { trunk: { h: 8.2, r: 0.12, lean: 0.03, crook: 0.03 }, along: 0.1, belly: 0.12, scaffold: [17, 19], spread: 1.2, up: -0.1, droop: 0.8, ratio: [0.095, 0.5], taper: 0.25, levels: 1, shell: 14, leaf: { size: 0.95, tile: 0, per: 5, rad: 0.5, tint: C('#6d9248') }, bark: C('#6a5a48'), crown: { y: 4.6, rx: 0.9, ry: 3.9 } },
   // flame tree: flat feathery umbrella with orange-red bloom on the upper boughs
   gulmohar: { trunk: { h: 2.9, r: 0.27, lean: 0.35, crook: 0.25 }, scaffold: [5, 6], spread: 1.08, up: 0.12, ratio: [0.95, 0.6], taper: 0.5, levels: 2, shell: 24, bloom: { frac: 0.42, tint: C('#ff6a2c') }, leaf: { size: 1.45, tile: 1, per: 7, rad: 0.95, tint: C('#93c15c') }, bark: C('#8a7a66'), crown: { y: 4.4, rx: 4.0, ry: 1.4 } },
 };

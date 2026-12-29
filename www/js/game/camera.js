@@ -80,7 +80,7 @@ export class CameraRig {
         // Work in the entrance frame so reversing a route preserves the street side.
         const turn = front.side ? -1 : 1;
         const shift = front.side ? turnShift(front) : 0;
-        const focus = path.world(front.s,shift-turn*28,4.2,new V3());
+        const focus = path.world(front.s+(front.bx||0),shift-turn*28,4.2,new V3());
         const az = path.at(front.s,{}).h + S.yaw - .67 - turn*Math.PI/2;
         const el = clamp(S.pitch+.09,.035,1.42), radius = clamp(S.dist*1.25,10,155);
         const eye = new V3(Math.cos(az)*Math.cos(el),Math.sin(el),Math.sin(az)*Math.cos(el));

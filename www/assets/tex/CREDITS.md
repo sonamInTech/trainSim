@@ -22,3 +22,6 @@ own average colour (mid-grey = unchanged), so the game's regional ground colours
   normal and roughness scans with generated wear, dust and road markings.
   Verge and verge-n use the Sandy Gravel 02 and Rocky Trail scans above.
   Rebuild with scripts/ground/roads.py.
+- Paving of stations and yards (tar, block, kota, chequer, granite): tar is the middle of the street scan above
+  (Asphalt 02, CC0) joined at its edges; the interlocking blocks, Kota stone, chequered tiles and granite are worked out
+  by scripts/ground/paving.py, no picture used.

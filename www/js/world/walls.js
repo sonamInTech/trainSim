@@ -9,6 +9,7 @@ import { cityLook } from './cityStyles.js';
 import { dominantRegionAt } from './route.js';
 import { officeAt } from './biharStations.js';
 import { stationHalf } from './station.js';
+import { platformY } from './platforms.js';
 import { weather } from './photo.js';
 
 const STEP = 3, BIN = 12, R = 5, FAR = 72, BLOCK = 57; // a panel, a step of the smooth line, how far it looks ahead, tracks further out lead away, panels of one kind
@@ -16,8 +17,8 @@ const TRACK = 6.9, SIDING = 6.1, EDGE = 0.24, FREE = 3.9; // from the middle of 
 const MUD = lin('#4f4536'), MOULD = lin('#3b3a33'), MOSS = lin('#59603c'), RUST = lin('#6a4030'), GALV = lin('#9a9fa1');
 
 /* ---------------- fences that are mostly air: iron railing, concrete pickets, wire coil ---------------- */
-const SHEET = { iron: [0.67, 0.995], picket: [0.338, 0.66], coil: [0.005, 0.328] }; let FM = null;
-function fence() {
+export const SHEET = { iron: [0.67, 0.995], picket: [0.338, 0.66], coil: [0.005, 0.328] }; let FM = null;
+export function fence() {
   if (FM) return FM; const t = canvasTex(512, 512, (g, w, h) => {
     g.clearRect(0, 0, w, h); const Y = (v) => h - v * h, X = (i, n) => (i + 0.5) * w / n;
     { const y0 = Y(SHEET.iron[1]), y1 = Y(SHEET.iron[0]), H = y1 - y0; g.fillStyle = '#e2e2e0'; for (let i = 0; i < 10; i++) { const x = X(i, 10); g.fillRect(x - 4, y0 + 20, 8, H - 20); g.beginPath(); g.moveTo(x, y0 + 2); g.lineTo(x + 7, y0 + 15); g.lineTo(x, y0 + 24); g.lineTo(x - 7, y0 + 15); g.fill(); g.fillStyle = 'rgba(40,40,40,.4)'; g.fillRect(x + 2, y0 + 22, 2, H - 22); g.fillStyle = '#e2e2e0'; } g.fillRect(0, y0 + 34, w, 9); g.fillRect(0, y1 - 22, w, 9); g.fillStyle = 'rgba(40,40,40,.45)'; g.fillRect(0, y0 + 41, w, 2.5); g.fillRect(0, y1 - 15, w, 2.5); }
@@ -207,8 +208,8 @@ export class Walls {
   }
   // behind a platform: a lighter fence, the same all along it; nothing where the building stands
   behind(e, s) {
-    const st = this.stationAt(s, 0), o = st && this.outer(st, e); if (!o || s < o[1] || s > o[2]) return null; if ((st.side ? 1 : 0) === e && Math.abs(s - st.s) < stationHalf(st, this.regionAt(s)) + 1.5 || officeAt(st, s, this.line(e + 2, s), 1.5)) return null; const F = st.fence ||= [], reg = this.regionAt(s), i = hash2(st.index * 3 + this.seed, 5 + e), L = TOWN[reg] || TOWN.gangetic, small = st.size === 'halt' || st.category === 'rural_halt';
-    return (F[e] ||= Object.assign(wallStyle(small ? (i < 0.6 ? 'picket' : 'rails') : i < (st.size === 'major' ? 0.5 : 0.24) ? 'iron' : i < 0.62 ? 'picket' : L[Math.floor(hash2(st.index, 9 + e) * L.length)], reg, i, e ? -1 : 1), { onPlat: true, wire: 0, ads: 0 }));
+    const st = this.stationAt(s, 0), o = st && this.outer(st, e); if (!o || s < o[1] || s > o[2]) return null; const Q = st.pre && st.pre[(st.side ? 1 : 0) === e ? 0 : 1]; if (Q ? Q.gap(s) : (st.side ? 1 : 0) === e && Math.abs(s - st.s - (st.bx || 0)) < stationHalf(st, this.regionAt(s)) + 1.5 || officeAt(st, s, this.line(e + 2, s), 1.5)) return null; const F = st.fence ||= [], reg = this.regionAt(s), i = hash2(st.index * 3 + this.seed, 5 + e), L = TOWN[reg] || TOWN.gangetic, small = st.size === 'halt' || st.category === 'rural_halt';
+    return (F[e] ||= Object.assign(wallStyle(small ? (i < 0.6 ? 'picket' : 'rails') : i < (st.size === 'major' ? 0.5 : 0.24) ? 'iron' : i < 0.62 ? 'picket' : L[Math.floor(hash2(st.index, 9 + e) * L.length)], reg, i, e ? -1 : 1), { onPlat: st, wire: 0, ads: 0 }));
   }
   look(e, k) {
     const s = (k + 0.5) * STEP, d = this.line(e, s); let K; if (e > 1) { K = this.behind(e - 2, s); if (!K) return null; } else { const st = this.stationAt(s, 6), o = st && this.outer(st, e); if (o && s > o[1] - 6 && s < o[2] + 6 && Math.abs(d) < o[0] + 9) return null; /* the fence of the platform is the edge */ K = this.kind(e, Math.floor((k + (e ? 23 : 0)) / BLOCK)); if (!K || hash2(k * 3 + e, this.seed) < 0.012) return null; }
@@ -223,7 +224,7 @@ export class Walls {
     const W = this.W, g = new THREE.Group(); g.name = 'walls'; if (W.townLand) yield* W.townLand.ahead(s0 - 140, s1 + 140); this.line(0, s0); const K = new Kit(), D = new Kit(), T = new Kit(), m4 = new THREE.Matrix4(); let n = 0; const script = this.script((s0 + s1) / 2), Wm = words(script);
     for (const e of [0, 1, 2, 3]) for (let k = Math.ceil(s0 / STEP); k * STEP < s1; k++) {
       if (++n % 6 === 0) yield; const S = this.at(e, k); if (!S) continue; const A = this.post(e, k), B = this.post(e, k + 1), L = Math.hypot(B.x - A.x, B.z - A.z); if (L < 0.5) continue; const back = this.at(e, k - 1), next = this.at(e, k + 1);
-      const lev = (i) => { let a = 0, c = 0; for (let o = -2; o <= 2; o++) { a += this.post(e, i + o).y; c++; } return a / c; }, base = (i) => (S.onPlat ? Math.max(W.path.at(this.post(e, i).s, AT).y + 0.8, this.post(e, i).y) : Math.max(lev(i), this.post(e, i).y - 0.1)), t = [base(k) + S.H, base(k + 1) + S.H], y2 = S.onPlat ? [t[0] - S.H, t[1] - S.H] : [A.y, B.y];
+      const lev = (i) => { let a = 0, c = 0; for (let o = -2; o <= 2; o++) { a += this.post(e, i + o).y; c++; } return a / c; }, base = (i) => (S.onPlat ? Math.max(W.path.at(this.post(e, i).s, AT).y + Math.max(0, platformY(S.onPlat, this.post(e, i).s)), this.post(e, i).y) : Math.max(lev(i), this.post(e, i).y - 0.1)), t = [base(k) + S.H, base(k + 1) + S.H], y2 = S.onPlat ? [t[0] - S.H, t[1] - S.H] : [A.y, B.y];
       const p = { L, u: A.s, i: k, y: y2, t, a: back !== S, b: next !== S, before: back === S ? Math.min(base(k - 1), base(k)) + S.H : -1e9, h: (i) => hash2(k * 17 + e * 5, i + this.seed), n: (q, i) => hash2((k + q) * 13 + e * 7, i + 400) };
       m4.makeRotationY(-Math.atan2(B.z - A.z, B.x - A.x)); m4.setPosition(A.x, 0, A.z); K.at(m4); D.at(m4); if (S.onPlat) { const c = blend(OLDCONC, MUD, 0.35), q = Math.min(A.y, B.y) - 0.4; for (const f of [1, -1]) side(K, civil().render, L, 0.13 * f, f, [[q, q, mul(c, 0.75), mul(c, 0.75)], [y2[0] - 0.4, y2[1] - 0.4, c, c]], A.s); } S.draw(K, D, p, S); if (S.wire) crown(D, p, S);
       /* writing on the side of the tracks */

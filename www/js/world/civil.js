@@ -36,6 +36,9 @@ function laceSheet() {
 // shuttered concrete: boards of 1.2 m, joints, the holes of the ties
 const formSheet = () => canvasTex(256, 256, (g, w, h) => { const r = rng(9); g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(${i & 1 ? 255 : 90},${i & 1 ? 255 : 88},${i & 1 ? 250 : 80},.07)`; g.fillRect((i & 1) * w / 2, (i >> 1) * h / 2, w / 2, h / 2); } g.fillStyle = 'rgba(50,48,44,.4)'; for (const p of [0, 0.5]) { g.fillRect(0, p * h, w, 1.6); g.fillRect(p * w, 0, 1.4, h); } for (const x of [0.12, 0.38, 0.62, 0.88]) for (const y of [0.25, 0.75]) { g.beginPath(); g.arc(x * w, y * h, 2, 0, 7); g.fill(); } for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(60,58,52,${r() * 0.12})`; g.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 3); } });
 
+// corrugated sheets, 1.2 m wide and lapped, with the hooks along each purlin and rust running down from them
+const tinSheet = () => canvasTex(512, 512, (g, w, h) => { const r = rng(31), n = 24; for (let i = 0; i < n; i++) { const q = g.createLinearGradient(i * w / n, 0, (i + 1) * w / n, 0); q.addColorStop(0, '#9c9c9c'); q.addColorStop(0.3, '#e9e9e9'); q.addColorStop(0.55, '#dadada'); q.addColorStop(0.85, '#8d8d8d'); q.addColorStop(1, '#9c9c9c'); g.fillStyle = q; g.fillRect(i * w / n, 0, w / n + 1, h); } for (const x of [0, w / 2]) { g.fillStyle = 'rgba(40,38,36,.35)'; g.fillRect(x, 0, 2, h); } for (const y of [h * 0.25, h * 0.75]) for (let i = 1; i < n; i += 3) { g.fillStyle = 'rgba(60,44,34,.8)'; g.beginPath(); g.arc((i + 0.35) * w / n, y, 3, 0, 7); g.fill(); if (r() < 0.6) { const q = g.createLinearGradient(0, y, 0, y + 70); q.addColorStop(0, 'rgba(104,62,38,.5)'); q.addColorStop(1, 'rgba(104,62,38,0)'); g.fillStyle = q; g.fillRect((i + 0.35) * w / n - 3, y, 6, 70); } } for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '96,66,46' : '60,58,54'},${r() * 0.12})`; g.fillRect(r() * w, r() * h, 10 + r() * 70, 20 + r() * 120); } });
+
 let CM = null;
 export function civil() {
   if (CM) return CM; const V = { vertexColors: true }, S = (m, per, r, g, b) => { m.color.setRGB(r, g, b); m.userData.per = per; return m; }; CM = {};
@@ -45,7 +48,8 @@ export function civil() {
   CM.render = S(weather(new THREE.MeshStandardMaterial({ ...V, roughness: 0.94 }), { k: 1, scale: 0.4, bump: 0.6 }), 1, 1, 1, 1);
   CM.steel = S(weather(new THREE.MeshStandardMaterial({ ...V, map: steelSheet(), roughness: 0.68, metalness: 0.1 }), { k: 0.8, scale: 0.6, bump: 0 }), PER, 1.25, 1.25, 1.25);
   CM.lace = S(new THREE.MeshStandardMaterial({ ...V, map: laceSheet(), roughness: 0.7, metalness: 0.1, side: THREE.DoubleSide, alphaTest: 0.42 }), 1, 1.3, 1.3, 1.3); CM.lace.map.anisotropy = 4;
-  for (const m of [CM.steel, CM.conc, CM.lace]) m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; return CM;
+  CM.tin = S(weather(new THREE.MeshStandardMaterial({ ...V, map: tinSheet(), roughness: 0.72, metalness: 0.08, side: THREE.DoubleSide }), { k: 0.8, scale: 0.12, bump: 0 }), 1 / 2.4, 1.25, 1.25, 1.25);
+  for (const m of [CM.steel, CM.conc, CM.lace, CM.tin]) m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; return CM;
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = (a) => Math.hypot(a[0], a[1], a[2]), unit = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -64,8 +68,8 @@ export class Kit {
     const C = typeof col[0] === 'number' ? null : col; /* one colour, or one for each corner */
     this._v(p, a, n || N[0], u0, v0, C ? C[0] : col); this._v(p, b, n || N[1], u1, v0, C ? C[1] : col); this._v(p, c, n || N[2], u1, v1, C ? C[2] : col); this._v(p, d, n || N[3], u0, v1, C ? C[3] : col); p.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); return this;
   }
-  // a flat face with any outline (convex), texture by the two axes given: [[x, y, z, u, v], ...] in metres
-  face(mat, P, col) { const p = this.part(mat), o = p.pos.length / 3, n = unit(cross(sub(P[1], P[0]), sub(P[2], P[0]))), K = mat.userData.per || 1; for (const q of P) this._v(p, q, n, q[3] * K, q[4] * K, col); for (let i = 2; i < P.length; i++) p.idx.push(o, o + i - 1, o + i); return this; }
+  // a flat face with any outline (convex), texture by the two axes given: [[x, y, z, u, v], ...] in metres. col: one, or one for each corner
+  face(mat, P, col) { const p = this.part(mat), o = p.pos.length / 3, n = unit(cross(sub(P[1], P[0]), sub(P[2], P[0]))), K = mat.userData.per || 1; const many = typeof col[0] !== 'number'; P.forEach((q, i) => this._v(p, q, n, q[3] * K, q[4] * K, many ? col[i] : col)); for (let i = 2; i < P.length; i++) p.idx.push(o, o + i - 1, o + i); return this; }
   // upright block with true-scale texture; skip: faces nobody sees ('x' the low end, 'X' the high end, the same for y and z)
   box(mat, x0, x1, y0, y1, z0, z1, col, skip = '') {
     const K = mat.userData.per || 1, U = (a, b, c, d) => [a * K, b * K, c * K, d * K]; const no = (f) => skip.includes(f);

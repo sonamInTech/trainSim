@@ -120,28 +120,6 @@ export function platformKit(path, st, specs, big, region, seed, covered, avoid =
       if (covered(s, p)) put(b, F, cyl(0.025, 0.6, 4), S.steel, 0, y + 0.82, 0); else for (const z of [-1.9, 1.9]) put(b, F, cyl(0.07, y - PH + 0.5, 6), S.steel, 0, PH + (y - PH + 0.5) / 2, z);
     }
   }
-  // stalls, water coolers and bins along each platform (clear of the stair towers)
-  const clear = (s) => avoid.every((a) => Math.abs(s - a) > 24) && Math.abs(s - (st.s - 30)) > 8 && Math.abs(s - (st.s + 26)) > 6;
-  const spots = big >= 1 ? [-0.36, -0.13, 0.1, 0.33] : big >= 0.7 ? [-0.3, 0.05, 0.3] : [-0.2];
-  specs.forEach((p, pi) => {
-    const island = p.lo !== null && p.hi !== null, c = island ? mid(p) : p.b < 0 ? p.a + 2.1 : p.b - 2.1;
-    spots.forEach((f, k) => {
-      const s = st.s + f * st.platLen; if (!clear(s)) return;
-      const type = pi === 0 && k === 0 && big >= 0.7 ? 4 : [1, 0, 2, 1][(pi + k) % 4], F = frame(path, s, c, PH);
-      const col = C(STALLS[type][1]), w = 4.2, dz = island ? 2.1 : 2.0;
-      put(b, F, box(w, 2.5, dz), S.plain, 0, 1.25, 0, 0, 0, 0, 1, 1, 1, type === 4 ? C('#e9e4d6') : C('#d8d2c4'));
-      put(b, F, box(w + 0.5, 0.14, dz + 0.9), S.plain, 0, 2.62, 0, 0, 0, 0, 1, 1, 1, col);
-      put(b, F, box(w - 0.4, 0.9, 0.08), S.plain, 0, 1.6, (island ? 1 : Math.sign(-c)) * (dz / 2 + 0.02), 0, 0, 0, 1, 1, 1, C('#2a2420'));
-      const q = cellQuad('s' + type, () => quad((type % 3) * 682 + 4, 768 + Math.floor(type / 3) * 128 + 4, (type % 3) * 682 + 678, 768 + Math.floor(type / 3) * 128 + 124, w - 0.1, 0.62));
-      for (const sg of island ? [1, -1] : [Math.sign(-c) || 1]) put(b, F, q, A, 0, 2.2, sg * (dz / 2 + 0.47), 0, sg > 0 ? 0 : PI);
-      // stainless water cooler with a sign, and a pair of Swachh Bharat bins
-      const Fw = frame(path, s + 9, c, PH);
-      put(b, Fw, box(1.3, 1.25, 0.65), S.steel, 0, 0.62, 0); for (let i = 0; i < 4; i++) put(b, Fw, cyl(0.02, 0.1, 5), S.steel, -0.45 + i * 0.3, 0.95, 0.36, PI / 2);
-      put(b, Fw, cyl(0.035, 1.3, 5), S.steel, 0.75, 1.25, 0);
-      const qw = cellQuad('s3s', () => quad(4, 900, 678, 1020, 1.5, 0.28)); for (const sg of [1, -1]) put(b, Fw, qw, A, 0.75 + sg * 0.02, 2.0, 0, 0, sg * PI / 2);
-      for (const [dx, h] of [[-1.3, '#2f8f3a'], [-1.75, '#2a64b8']]) put(b, Fw, cyl(0.2, 0.75, 10), S.plain, dx, 0.38, 0, 0, 0, 0, 1, 1, 1, C(h));
-    });
-  });
   b.build(g, { cast: false });
   return g;
 }

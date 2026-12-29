@@ -20,6 +20,7 @@ const bakeIt = (grp, w, tag) => { const r = bakeStatic(grp); (w.bakeLog ||= []).
 import { initPrefabs, groundTexture, PREFAB, VC, shared } from './props.js';
 import { setTreeRenderer, NIGHT_U } from './nature.js';
 import { buildStationGen, stationMaterials, stationLand } from './station.js';
+import { houseNight } from './houseKit.js';
 import { realYardGen } from './realYard.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
@@ -201,7 +202,7 @@ export class World {
       g.add(riverChunk(P,reach,Math.max(s0,reach.a),Math.min(s1,reach.b),featureMats().river));
     for (const c of this.canals) if (c.b > s0 && c.a < s1) g.add(canalChunk(P, this.ground, Math.max(c.a, s0), Math.min(c.b, s1), c));
     for (const [ws, side] of this.waterfalls) if (inside(ws)) { const wf = buildWaterfall(P, this.ground, ws, side); g.add(wf); const e = { pos: wf.userData.mist, rate: 9, spread: 5, rise: 0.8, s0: 2, s1: 9, life: 4, alpha: 0.22, shade: 0.95 }; this.smoke.emitters.add(e); dyn.push(['smoke', e]); }
-    for (const st of this.layout.stations) if (inside(st.s)) { yield; const api = yield* buildStationGen(P, st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS }); yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); api.group.name = 'station ' + st.id; g.add(api.group); if (this.land) { yield; const yg = yield* realYardGen(this, st); yg.name = 'forecourt'; this.nearParts(yg, i); g.add(yg); } this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
+    for (const st of this.layout.stations) if (inside(st.s)) { yield; const api = yield* buildStationGen(P, st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS, exit: this.townLand ? (...a) => this.townLand.exit(...a) : null, front: this.townLand ? (q) => this.townLand.front(q) : null }); yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); api.group.name = 'station ' + st.id; g.add(api.group); for (const q of api.group.userData.near) this.nearParts(q, i); if (this.land) { yield; const yg = yield* realYardGen(this, st); yg.name = 'forecourt'; this.nearParts(yg, i); g.add(yg); } this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
     for (const sg of this.net.signals) if (inside(sg.s)) { const api = buildSignal(P, sg, this.net.routes); g.add(api.group); this.signals.set(sg.id, api); dyn.push(['sig', sg.id]); }
     for (const bd of this.layout.boards) if (inside(bd.s)) g.add(buildBoard(P, bd, this.yards));
     for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = this.land ? realCrossing(P, lc, this.net.double) : buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); api.group.name = 'level crossing'; g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
@@ -466,7 +467,7 @@ export class World {
       } }
     const road = this.roadMat && this.roadMat(); if (road) { road.roughness = 0.9 - wet * 0.62; road.color.set(0xffffff).multiplyScalar(1 - wet * 0.3); }
     cloudShade.value = ({ clear: 0.5, cloudy: 0.95, snow: 0.72, rain: 0.25, monsoon: 0.12, fog: 0.05, storm: 0.15 }[weather] ?? 0.4) * (1 - this.sky.night);
-    const S = stationMaterials(); S.lamp.emissiveIntensity = night ? 3 : 0.1; S.glass.emissiveIntensity = night ? 0.6 : 0;
+    const S = stationMaterials(); S.lamp.emissiveIntensity = night ? 3 : 0.1; S.glass.emissiveIntensity = night ? 0.6 : 0; houseNight(night);
     const hCols = this.horizons ? Object.values(this.horizons) : this.horizon ? [this.horizon] : [];
     for (const hm of hCols) hm.material.color.set(0xf2f4f5).lerp(new THREE.Color(0x141a22), this.sky.night).lerp(new THREE.Color(0xa0a6ac), this.sky.weather.dark * 0.6 * (1 - this.sky.night)).lerp(new THREE.Color(0xffc49a), (1 - this.sky.night) * smooth(4.2, 6.0, Math.abs(this.sky.hours - 12)) * 0.35);
   }
