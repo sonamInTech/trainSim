@@ -4,6 +4,7 @@ import { THREE, V3, PI, clamp, lerp } from '../lib/util.js';
 import { M, setHeadlights } from '../lib/materials.js';
 import { spinWheels } from '../trains/vehicle.js';
 import { rimLight } from '../world/surface.js';
+import { TRACK_MAT } from '../world/track.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Merge every static mesh of a vehicle body (shell, frames, grilles, handrails, windows...) into one mesh per
@@ -34,6 +35,30 @@ function bogieStandIn(bg) {
   }
   const lo = new THREE.Mesh(geo, M.dark); lo.visible = false; lo.userData.bogieLo = true; lo.userData.keep = true; bg.group.add(lo); bg.lo = lo;
   return lo;
+}
+// A car far off: every plain painted part, the stand-ins of the bogies too, in one mesh with its colours in the points. Points less than
+// a finger's length apart are drawn as one and what vanishes with them is left out. Parts with a picture, glass that lets light
+// through and lamps stay as they are. A coach goes from 23 draw calls to 7, and from 16,000 triangles to a quarter.
+const FAR = new Map(); let FAR_MAT = null;
+function farForm(veh) {
+  veh.group.updateMatrixWorld(true); const inv = veh.body.matrixWorld.clone().invert(), m4 = new THREE.Matrix4(), parts = [], own = new Set([...veh.decals, ...veh.pantos.map((p) => p.group), ...veh.bogies.map((b) => b.group), veh.beam]);
+  const plain = (m) => m && !Array.isArray(m) && m.isMeshStandardMaterial && !m.map && !m.transparent && !m.vertexColors && !m.alphaTest && m.emissive.getHex() === 0 && !m.emissiveMap;
+  const visit = (o) => { if (own.has(o) || o.isLight || o.userData.keep || o.userData.shadowProxy) return; if (o.isMesh && !o.isInstancedMesh && o.visible && plain(o.material)) parts.push(o); for (const c of o.children) visit(c); }; for (const c of veh.body.children) visit(c);
+  const near = parts.slice(); if (near.length < 4) return; for (const b of veh.bogies) if (b.lo) parts.push(b.lo);
+  const key = parts.map((o) => o.geometry.id + ':' + o.material.id + ':' + m4.multiplyMatrices(inv, o.matrixWorld).elements.map((v) => Math.round(v * 200)).join()).join('|'); let geo = FAR.get(key);
+  if (!geo) {
+    const cell = 0.07, at = new Map(), pos = [], nor = [], col = [], num = [], idx = [], v = new V3(), n = new V3(), n3 = new THREE.Matrix3(), hue = new Map();
+    for (const o of parts) {
+      const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, I = g.index, c = o.material.color, h = c.getHex(); if (!hue.has(h)) hue.set(h, hue.size); const H = hue.get(h) % 64; m4.multiplyMatrices(inv, o.matrixWorld); n3.getNormalMatrix(m4); const of = new Int32Array(P.count);
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m4); if (N) n.fromBufferAttribute(N, i).applyMatrix3(n3).normalize(); else n.set(0, 1, 0); const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z), s = ay > ax && ay > az ? (n.y > 0 ? 0 : 1) : az > ax ? (n.z > 0 ? 2 : 3) : n.x > 0 ? 4 : 5;
+        const k = ((((Math.round(v.x / cell) + 1024) * 128 + Math.round(v.y / cell) + 16) * 128 + Math.round(v.z / cell) + 64) * 6 + s) * 64 + H; let j = at.get(k); if (j === undefined) { at.set(k, j = num.length); num.push(0); pos.push(0, 0, 0); nor.push(0, 0, 0); col.push(c.r, c.g, c.b); } num[j]++; pos[j * 3] += v.x; pos[j * 3 + 1] += v.y; pos[j * 3 + 2] += v.z; nor[j * 3] += n.x; nor[j * 3 + 1] += n.y; nor[j * 3 + 2] += n.z; of[i] = j; }
+      for (let t = 0, m = I ? I.count : P.count; t < m; t += 3) { const a = of[I ? I.getX(t) : t], b = of[I ? I.getX(t + 1) : t + 1], d = of[I ? I.getX(t + 2) : t + 2]; if (a !== b && b !== d && a !== d) idx.push(a, b, d); }
+    }
+    num.forEach((k, j) => { const l = Math.hypot(nor[j * 3], nor[j * 3 + 1], nor[j * 3 + 2]) || 1; for (let e = 0; e < 3; e++) { pos[j * 3 + e] /= k; nor[j * 3 + e] /= l; } });
+    geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(nor, (x) => Math.round(x * 127)), 3, true)); geo.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(col, (x) => Math.round(Math.min(1, x) * 65535)), 3, true)); geo.setIndex(idx); geo.computeBoundingSphere(); FAR.set(key, geo);
+  }
+  FAR_MAT ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15, side: THREE.DoubleSide });
+  const f = new THREE.Mesh(geo, FAR_MAT); f.name = 'far form'; f.visible = false; f.receiveShadow = true; f.userData.keep = true; veh.body.add(f); veh.farBody = f; veh.nearParts = near;
 }
 export const bogieLOD = { near: 90 };
 // Copy a built consist for another train: objects are cloned, geometry, materials and textures are shared, and the
@@ -158,7 +183,7 @@ export class TrainOnTrack {
     if (!opts.merged) shareStart(); if (!opts.merged) for (const v of this.vehicles) mergeStatic(v); // fewer draw calls: static body parts merged per material
     if (!opts.noProxy) { for (const v of this.vehicles) shadowProxy(v); shareStart(); }
     bogieLOD.near = ['mobile', 'low'].includes((window.__gfx || {}).preset) ? 45 : 90;
-    if (!opts.noProxy) for (const v of this.vehicles) for (const bg of v.bogies) bogieStandIn(bg); // clones copy the stand-in with the bogie // one shadow-casting proxy per vehicle instead of ~40 shadow draw calls
+    if (!opts.noProxy) for (const v of this.vehicles) { for (const bg of v.bogies) bogieStandIn(bg); if (this.ai || v !== this.vehicles[0]) farForm(v); /* the engine one drives stays as it is: its cab opens and shuts */ } FAR.clear(); // clones copy the stand-in with the bogie // one shadow-casting proxy per vehicle instead of ~40 shadow draw calls
     if (!['mobile', 'low'].includes((window.__gfx || {}).preset)) for (const v of this.vehicles) v.group.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) rimLight(m); });
     let off = 0; this.offsets = [];
     for (const v of this.vehicles) { this.offsets.push(off + v.length / 2); off += v.length; this.root.add(v.group); }
@@ -195,7 +220,7 @@ export class TrainOnTrack {
     const speed = Math.abs(v);
     this.vehicles.forEach((veh, i) => {
       const sc = sHead - dir * this.offsets[i];
-      const hide = sc < 4 || sc > L - 4; if (veh.group.visible === hide) veh.group.visible = !hide; if (hide) return;
+      const hide = sc < 4 || sc > L - 4 || !!veh.occ; /* occ: behind houses or a hill (cull.js) */ if (veh.group.visible === hide) veh.group.visible = !hide; if (hide) return;
       const bx = veh.bogies.length ? Math.abs(veh.bogies[0].x) : veh.length * 0.35;
       W(sc + dir * bx, a); W(sc - dir * bx, b);
       const dx = a.x - b.x, dz = a.z - b.z, dy = a.y - b.y, Lh = Math.hypot(dx, dz);
@@ -224,11 +249,12 @@ export class TrainOnTrack {
     return best;
   }
   lod(camPos) {
-    const nb = bogieLOD.near;
+    const nb = bogieLOD.near, away = Math.max(170, 0.182 / (TRACK_MAT.wirePx?.value || 0.001));
     for (const v of this.vehicles) {
       const d2 = v.group.position.distanceToSquared(camPos), far = d2 > 170 * 170;
       if (v._far !== far && !(this.cabOn && v === this.vehicles[0])) { v._far = far; // from inside, the outer lettering stays hidden
         for (const d of v.decals) d.visible = !far; }
+      const ff = v.farBody && (v._ff ? d2 > (away - 8) ** 2 : d2 > away * away); if (v.farBody && v._ff !== ff) { v._ff = ff; v.farBody.visible = ff; for (const o of v.nearParts) o.visible = !ff; for (const b of v.bogies) if (b.lo) b.group.visible = !ff; if (v.shadowProxy) v.shadowProxy.visible = !ff; }
       // detailed bogies near the camera, stand-ins beyond (10 m of hysteresis so they don't flicker at the edge)
       const bf = v._bFar ? d2 > (nb - 10) * (nb - 10) : d2 > nb * nb;
       if (v._bFar !== bf) { v._bFar = bf; for (const bg of v.bogies) { const lo = bg.lo || bg.group.children.find((o) => o.userData.bogieLo); if (!lo) continue; bg.lo = lo; for (const o of bg.group.children) o.visible = o === lo ? bf : !bf; } }

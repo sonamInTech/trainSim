@@ -5,7 +5,7 @@ import { THREE, V3, PI, rng, lerp, clamp, smooth } from '../lib/util.js';
 import { shared } from './props.js';
 
 const C = (h) => new THREE.Color(h);
-import { crowd, dressPerson, dressAnimal, personKind, bodyFor, MODE, ANIMAL_COL, trainSeg, HUMAN_KINDS, setMode } from './creatures.js';
+import { Crowd, crowd, dressPerson, dressAnimal, personKind, bodyFor, MODE, ANIMAL_COL, trainSeg, HUMAN_KINDS, setMode } from './creatures.js';
 export { crowd, dressPerson, dressAnimal, personKind, bodyFor, MODE, ANIMAL_COL, trainSeg, HUMAN_KINDS };
 
 /* ---------------- pedestrians on footpaths and town streets (CPU-moved, GPU-animated) ----------------
@@ -23,7 +23,7 @@ export class Walkers {
     for (const k of new Set(kinds)) {
       const n = per * kinds.filter((x) => x === k).length, list = [];
       for (let i = 0; i < n; i++) list.push({ x: 0, y: -999, z: 0, mode: MODE.walk, phase: this.r() * 10, ...bodyFor(this.r, k), ...dressPerson(this.r, reg, k) });
-      const im = crowd(k, list, { shadows: true }); im.frustumCulled = false; this.group.add(im); this.meshes[k] = im;
+      const im = new Crowd(k, list); this.group.add(im); this.meshes[k] = im;
       for (let i = 0; i < n; i++) this.items.push({ im, i, kind: k, active: false, s: 0, d: 0, lane: 0, off: 0, dir: 1, v: 1.3, h: list[i].h, g: list[i].girth, pause: 0, mode: MODE.walk });
     }
     this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.v = new V3(); this.sc = new V3();
@@ -66,8 +66,7 @@ export class Walkers {
       this.e.set(0, -p.h + (it.dir < 0 ? PI : 0), 0); this.q.setFromEuler(this.e);
       this.m4.compose(this.v.set(x, y, z), this.q, this.sc.set(it.g, it.h, it.g)); it.im.setMatrixAt(it.i, this.m4);
     }
-    // draw only up to the last active walker of each crowd
-    for (const im of Object.values(this.meshes)) { let top = 0; for (const it of this.items) if (it.im === im && it.active && it.i + 1 > top) top = it.i + 1; im.count = top; im.visible = top > 0; im.instanceMatrix.needsUpdate = true; }
+    if (W.view) for (const im of Object.values(this.meshes)) im.show(W.view);
   }
   dispose() { this.w.scene.remove(this.group); }
 }

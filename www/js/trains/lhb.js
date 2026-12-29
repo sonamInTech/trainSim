@@ -1,7 +1,7 @@
 // Exterior fittings for the LHB family. +X points toward the locomotive.
 // The flat side extends up to the eaves, leaving room for the route board.
 import { THREE, Batch, PI, V3, FONT, box, cyl, panel, tubeAlong, canvasTex, flagDraw, rng, lerp, extrude } from '../lib/util.js';
-import { M, LIT, liveryMaterial, bands } from '../lib/materials.js';
+import { M, LIT, liveryMaterial, bands, oneSided } from '../lib/materials.js';
 import { prismShell } from '../lib/shell.js';
 import { bogieFIAT } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
@@ -22,7 +22,7 @@ const types = {
   CC: ['वातानुकूलित कुर्सी यान','AC CHAIR CAR','C1'],
 };
 const standard = (color,metalness=.18) => new THREE.MeshStandardMaterial({color,metalness,roughness:.48,side:THREE.DoubleSide});
-const silver = standard(0xa0a6ab,.24), graphite = standard(0x45474a,.2), trim = standard(0x73777b,.26);
+const silver = oneSided(standard(0xa0a6ab,.24)), graphite = oneSided(standard(0x45474a,.2)), trim = oneSided(standard(0x73777b,.26));
 const dusty = new THREE.MeshStandardMaterial({color:0x5d5850,roughness:.88,metalness:.08});
 const frost = standard(0xabc8ce), enamel = standard(0x802912), hazard = standard(0xffb912);
 // Three-tier coaches need headroom: their roof stands 21 cm higher between the end sections.
@@ -106,7 +106,7 @@ function paint(livery, lv, kind) {
     grime(g,w,Y,1.15,3.42);
     g.fillStyle='#d9a21c'; for(const e of sides) g.fillRect(px(e*11.72)-6,Y(3.4),12,Y(1.4)-Y(3.4)); // yellow edge at the couplings
   });
-  return liveryMaterial(1.15,4.03,paintCache.get(key),{clearcoat:.3,rough:.44,cache:true});
+  return liveryMaterial(1.15,4.03,paintCache.get(key),{clearcoat:.3,rough:.44,cache:true,closed:true});
 }
 function bandsOver(g,w,Y,a,b,color) { g.fillStyle=color; g.fillRect(0,Y(b),w,Y(a)-Y(b)); }
 

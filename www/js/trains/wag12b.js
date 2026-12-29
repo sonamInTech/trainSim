@@ -1,7 +1,7 @@
 // WAG-12B. Each section faces local +X. The second shell turns about its
 // centre, leaving the track pivots and wheel rotation in train coordinates.
 import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, extrude, textDecal, decal, sideDecal, insulatorGeo, tubeAlong, FONT, canvasTex, flagDraw } from '../lib/util.js';
-import { M, liveryMaterial, bands } from '../lib/materials.js';
+import { M, liveryMaterial, bands, oneSided } from '../lib/materials.js';
 import { locoShell } from '../lib/shell.js';
 import { bogieBoBo, makePantograph } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
@@ -30,13 +30,13 @@ const rows=[[1.51,1.60],[1.57,1.60],[2.12,1.60],[2.65,1.60],[2.66,1.60],
   [2.84,1.6],[3.47,1.6],[3.74,1.6],[3.8,1.595],[3.84,1.55],[3.92,1.38],
   [4.0,1.21],[4.08,1.04],[4.16,.88],[4.22,.76],[4.27,.64]];
 const rim=new THREE.MeshStandardMaterial({color:0x99a3ae,roughness:.41,metalness:.39});
-const iron=new THREE.MeshStandardMaterial({color:0x353942,roughness:.58,metalness:.23,side:THREE.DoubleSide});
-const dark=new THREE.MeshStandardMaterial({color:0x151922,roughness:.46,metalness:.12,side:THREE.DoubleSide});
-const dusty=new THREE.MeshStandardMaterial({color:0x544b40,roughness:.9,metalness:.05,side:THREE.DoubleSide});
-const dustyPale=new THREE.MeshStandardMaterial({color:0x665c4f,roughness:.88,metalness:.06,side:THREE.DoubleSide});
-const dustyDark=new THREE.MeshStandardMaterial({color:0x37322b,roughness:.92,side:THREE.DoubleSide});
-const sill=new THREE.MeshStandardMaterial({color:0x302e2c,roughness:.75,metalness:.1,side:THREE.DoubleSide});
-const pale=new THREE.MeshStandardMaterial({color:0xb9b9b2,roughness:.7,metalness:.08,side:THREE.DoubleSide});
+const iron=oneSided(new THREE.MeshStandardMaterial({color:0x353942,roughness:.58,metalness:.23}));
+const dark=oneSided(new THREE.MeshStandardMaterial({color:0x151922,roughness:.46,metalness:.12}));
+const dusty=oneSided(new THREE.MeshStandardMaterial({color:0x544b40,roughness:.9,metalness:.05}));
+const dustyPale=oneSided(new THREE.MeshStandardMaterial({color:0x665c4f,roughness:.88,metalness:.06}));
+const dustyDark=oneSided(new THREE.MeshStandardMaterial({color:0x37322b,roughness:.92}));
+const sill=oneSided(new THREE.MeshStandardMaterial({color:0x302e2c,roughness:.75,metalness:.1}));
+const pale=oneSided(new THREE.MeshStandardMaterial({color:0xb9b9b2,roughness:.7,metalness:.08}));
 // The running gear is the colour of the road it runs on.
 const DUST=new Map([[M.hood,dusty],[M.dark,dustyDark],[M.black,dustyDark],[M.grey,dusty],[M.midGrey,dustyPale],[iron,null],[dark,null]]);
 const dust=root=>root.traverse(o=>{if(o.isMesh&&DUST.has(o.material))o.material=DUST.get(o.material)||(o.material===iron?dusty:dustyDark);});
@@ -65,7 +65,7 @@ function shell(H,lv) {
     for(const x of [-9.09,6.38]) {
       g.fillStyle='#103873'; g.fillRect(X(x),Y(3.677),2,Y(1.67)-Y(3.677));
     }
-  },{w:3072,h:512,rough:.39,clearcoat:.46});
+  },{w:3072,h:512,rough:.39,clearcoat:.46,closed:true});
   const cap=liveryMaterial(y0,yTop,(g,w,h,Y)=>{
     bands(g,w,Y,lv.body,[[1.51,1.56,'#173968']]);
     g.fillStyle='#26272b';g.beginPath();
@@ -75,7 +75,7 @@ function shell(H,lv) {
     for(const [x,y] of [[.36,2.58],[.388,2.03],[.398,1.572],[.602,1.572],[.612,2.03],[.64,2.58]])g.lineTo(x*w,Y(y));
     g.stroke();g.beginPath();g.moveTo(.388*w,Y(2.03));g.lineTo(.612*w,Y(2.03));g.stroke();
     grime(g,w,Y,1.51,3.86,.5,29);
-  },{w:1024,h:768,rough:.42});
+  },{w:1024,h:768,rough:.42,closed:true});
   const blue=new THREE.MeshStandardMaterial({color:lv.body,roughness:.38,metalness:.075});
   blue.userData.own=true;
   [side,cap,blue].forEach((m,i)=>{

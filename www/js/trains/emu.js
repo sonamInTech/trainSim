@@ -1,14 +1,14 @@
 // Commuter trains (MEMU, DEMU): one kit of body, open doorways, framed windows, roof, ends and cab front.
 // memu.js and demu.js only say where things are and how the train is painted. +X points to the cab; rail level y = 0.
 import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, tubeAlong, textDecal, sideDecal, insulatorGeo, canvasTex, rng, lerp, FONT } from '../lib/util.js';
-import { M, LIT, liveryMaterial } from '../lib/materials.js';
+import { M, LIT, liveryMaterial, oneSided } from '../lib/materials.js';
 import { locoShell, prismShell } from '../lib/shell.js';
 import { addBuffers, addCBC, addHoses } from './components.js';
 import { roofForm, roofMaterial, endMaterial, warningBoard, wornRoof, grime } from './roof.js';
 
 export const W = 1.625, Y0 = 1.15, EAVE = 3.27, TOP = 4.0;
 const sides = [-1, 1], std = (color, roughness = 0.6, metalness = 0.1) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.DoubleSide });
-export const K = { alloy: std(0xaeb3b4, 0.5, 0.25), leaf: std(0x8f9696, 0.55, 0.2), dusty: std(0x4b4743, 0.9), box: std(0x57534e, 0.88), step: std(0x625e58, 0.8, 0.2), porcelain: std(0x3d2620, 0.3), wire: std(0x6d6a63, 0.6, 0.4), amber: std(0xd9851c, 0.3) };
+export const K = { alloy: std(0xaeb3b4, 0.5, 0.25), leaf: oneSided(std(0x8f9696, 0.55, 0.2)), dusty: oneSided(std(0x4b4743, 0.9)), box: oneSided(std(0x57534e, 0.88)), step: oneSided(std(0x625e58, 0.8, 0.2)), porcelain: std(0x3d2620, 0.3), wire: std(0x6d6a63, 0.6, 0.4), amber: std(0xd9851c, 0.3) };
 
 /* What one sees through the windows and doors: rows of seats, the light of the far side, poles. */
 let inside;

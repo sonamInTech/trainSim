@@ -1,6 +1,6 @@
 // Reusable rolling-stock components: wheelsets, bogies, pantograph, buffers and couplers.
 import { THREE, V3, V2, PI, Batch, box, cyl, extrude, springGeo, insulatorGeo, tubeAlong, lerp, clamp, smooth, canvasTex } from '../lib/util.js';
-import { M } from '../lib/materials.js';
+import { M, oneSided } from '../lib/materials.js';
 
 /* ---------- wheels ---------- */
 const wheelCache = new Map();
@@ -204,7 +204,7 @@ export function bogieICF() {
 }
 
 /* ---------- CASNUB three-piece freight bogie (wheelbase 2000 mm, 1000 mm wheels) ---------- */
-const WAGON = new THREE.MeshStandardMaterial({ color: 0x4d4038, roughness: 0.9, metalness: 0.1, side: THREE.DoubleSide }); // wagon bogies go brown-grey with brake dust
+const WAGON = oneSided(new THREE.MeshStandardMaterial({ color: 0x4d4038, roughness: 0.9, metalness: 0.1 })); // wagon bogies go brown-grey with brake dust
 export function bogieCasnub() {
   const g = new THREE.Group(), b = new Batch(), R = 0.5, axles = [-1.0, 1.0];
   const pts = [[-1.25, 0.62], [-0.9, 0.62], [-0.45, 0.92], [0.45, 0.92], [0.9, 0.62], [1.25, 0.62], [1.25, 0.46], [0.95, 0.46], [0.4, 0.3], [-0.4, 0.3], [-0.95, 0.46], [-1.25, 0.46]];

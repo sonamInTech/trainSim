@@ -488,9 +488,10 @@ export class NearSet {
     const n = mats.length; this.im = im; this.n = n; this.m = new Float32Array(n * 16); this.c = new Float32Array(n * 3); this.reach = reach; this.inside = inside; this.max = max; this.sel = new Int32Array(n); this.k = -1; this.r = im.geometry.boundingSphere ? im.geometry.boundingSphere.radius + im.geometry.boundingSphere.center.length() : 8;
     mats.forEach((mm, i) => { mm.toArray(this.m, i * 16); cols[i].toArray(this.c, i * 3); }); im.setColorAt(0, cols[0]); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; im.boundingSphere = new THREE.Sphere(); im.userData.lodSet = this;
   }
-  update(x, z, range) {
-    const { m, n, sel, im } = this; let k = 0, changed = false;
-    for (let i = 0; i < n; i++) { const dx = m[i * 16 + 12] - x, dz = m[i * 16 + 14] - z, d2 = dx * dx + dz * dz, R = (range + (this.reach ? this.reach[i] : 0)) * (this.scale ? this.scale[i] : 1); if ((d2 < R * R) !== this.inside || (this.max && d2 > this.max[i] * this.max[i])) continue; if (sel[k] !== i) { sel[k] = i; changed = true; } k++; }
+  // H: the panorama of cull.js; trees behind houses and ridges are left out, near ones stay for their shadow
+  update(x, z, range, H = null) {
+    const { m, n, sel, im } = this; let k = 0, changed = false; if (H && !this.hh) { const g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; this.hh = b.max.y; this.hw = Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z)); }
+    for (let i = 0; i < n; i++) { const dx = m[i * 16 + 12] - x, dz = m[i * 16 + 14] - z, d2 = dx * dx + dz * dz, R = (range + (this.reach ? this.reach[i] : 0)) * (this.scale ? this.scale[i] : 1); if ((d2 < R * R) !== this.inside || (this.max && d2 > this.max[i] * this.max[i])) continue; if (H && d2 > 22500) { const a = i * 16, s = Math.hypot(m[a], m[a + 1], m[a + 2]), t = Math.hypot(m[a + 4], m[a + 5], m[a + 6]); if (H.ball(m[a + 12], m[a + 14], this.hw * s, m[a + 13] + this.hh * t)) continue; } if (sel[k] !== i) { sel[k] = i; changed = true; } k++; }
     if (!changed && k === this.k) return; this.k = k; im.count = k; im.visible = k > 0; if (!k) return;
     // nearest first: whatever stands behind is then rejected by depth instead of being shaded and painted over
     const ord = (this.ord ||= []); ord.length = 0; for (let j = 0; j < k; j++) ord.push(sel[j]); const away = (i) => (m[i * 16 + 12] - x) ** 2 + (m[i * 16 + 14] - z) ** 2; ord.sort((p, q) => away(p) - away(q));

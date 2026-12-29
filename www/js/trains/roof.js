@@ -1,7 +1,7 @@
 // Coach roofs and end walls: a true rounded arc of sheet steel with seams, rain marks,
 // soot and rust; the raised middle of three-tier coaches; packaged air-conditioners.
 import { THREE, Batch, PI, V3, box, cyl, tubeAlong, canvasTex, rng, FONT } from '../lib/util.js';
-import { M } from '../lib/materials.js';
+import { M, oneSided } from '../lib/materials.js';
 
 const sides = [-1, 1];
 const P = .9, Q = .97; // a little fuller at the shoulders than a plain ellipse
@@ -50,7 +50,7 @@ export function roofSheet() {
 }
 const mats = new Map();
 export function roofMaterial(tone = 0xb3bbc1) {
-  if (!mats.has(tone)) mats.set(tone, new THREE.MeshStandardMaterial({ map: roofSheet(), color: tone, roughness: .72, metalness: .12, side: THREE.DoubleSide }));
+  if (!mats.has(tone)) mats.set(tone, new THREE.MeshStandardMaterial({ map: roofSheet(), color: tone, roughness: .72, metalness: .12, side: THREE.DoubleSide })); if (tone === 0xb3bbc1) oneSided(mats.get(tone)); /* the roof of the LHB coaches is closed, the others have open ends */
   return mats.get(tone);
 }
 // Upright corrugated sheet of an end wall, dusty towards the bottom.

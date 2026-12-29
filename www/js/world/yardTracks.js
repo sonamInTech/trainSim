@@ -74,9 +74,9 @@ export class Yards {
     if (!bed.idx.length) return null; yield; let n = 0;
     for (const [b, k, col] of [[bed, 'ballast', 1], [rail, 'rail', 1], [top, 'railTop', 0]]) if (b.idx.length) { const m = new THREE.Mesh(b.done(col), offMat(k, 4)); m.receiveShadow = true; g.add(m); yield; }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), o = new THREE.Vector3(1, 1, 1), tint = new THREE.Color();
-    for (const [list, geo] of [[full, M.sleepers[0]], [plain, tieGeo()]]) if (list.length) {
+    for (const [list, geo] of [[full, M.sleepers[2]], [plain, tieGeo()]]) if (list.length) {
       const im = new THREE.InstancedMesh(geo, offMat('sleeper', 4), list.length); for (const [i, [x, y, z, h, w, u]] of list.entries()) { if (++n % 400 === 0) yield; q.setFromEuler(e.set(0, -h, 0)); m4.compose(v.set(x, y - 0.274, z), q, o.set(1, 1, w / 2.75)); im.setMatrixAt(i, m4); sleeperTint(tint, Math.round(u / SL)); im.setColorAt(i, tint.multiplyScalar(0.9)); }
-      im.receiveShadow = true; im.userData.nearOnly = lite ? 260 : 490; im.computeBoundingSphere(); g.add(im); yield;
+      im.receiveShadow = true; im.userData.tie = list === full; im.userData.nearOnly = lite ? 260 : 490; im.computeBoundingSphere(); g.add(im); yield;
     }
     for (const [list, geo, near] of [[stops, stopGeo(), 700], [marks, markGeo(), 170]]) if (list.length) { const im = new THREE.InstancedMesh(geo, M.mast, list.length); list.forEach((p, i) => { q.setFromEuler(e.set(0, -p.h, 0)); im.setMatrixAt(i, m4.compose(v.set(p.x, p.y, p.z), q, o.set(1, 1, 1))); }); im.castShadow = near > 500; im.receiveShadow = true; im.name = near > 500 ? 'buffer stops' : 'fouling marks'; im.userData.nearOnly = near; im.computeBoundingSphere(); g.add(im); }
     return g;

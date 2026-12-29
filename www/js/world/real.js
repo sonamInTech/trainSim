@@ -1,3 +1,4 @@
+import { groundWalls } from './cull.js';
 import { officeAt } from './biharStations.js';
 // Real land: a stretch of India as the maps have it (route.real). Heights, land cover, buildings, roads, water, places and the colours
 // of the ground seen from space come from assets/real/<id>/, made by scripts/real/make.py: line.json for the whole line with a coarse
@@ -224,7 +225,7 @@ export class RealLand {
       pos[o * 3] = x; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z; nor[o * 4] = -gx * l; nor[o * 4 + 1] = l; nor[o * 4 + 2] = -gz * l; uv[o * 2] = x / 1200; uv[o * 2 + 1] = 1 - (d + 620) / 1240; this.paint(x, z, Math.hypot(gx, gz), Math.max(8, c * 0.45), col, land, o);
       if (!this.hilly) { sky[o * 4] = 255; bake.fill(0, o * 4, o * 4 + 4); } else if (i % 2 && j % 2 === 0 || j % 2) { const p = j % 2 ? o - n - 1 : o - 1; for (let e = 0; e < 4; e++) bake[o * 4 + e] = bake[p * 4 + e]; sky[o * 4] = sky[p * 4]; } else this.skyAt(x, z, H[k], bake, sky, o); } }
     let o = (n + 1) * (n + 1); const deep = 3 + c * 0.5; for (const [f] of EDGE) for (let i = 0; i <= n; i++, o++) { const a = f(i, n, n + 1); for (const [B, k] of [[pos, 3], [uv, 2], [col, 4], [land, 4], [nor, 4], [bake, 4], [sky, 4]]) for (let e = 0; e < k; e++) B[o * k + e] = B[a * k + e]; pos[o * 3 + 1] -= deep; }
-    for (const k in A) A[k].needsUpdate = true; m.geometry.boundingSphere.center.set(x0 + size / 2, (lo + hi) / 2, z0 + size / 2); m.geometry.boundingSphere.radius = Math.hypot(size * 0.71, (hi - lo) / 2 + deep); return m;
+    for (const k in A) A[k].needsUpdate = true; m.geometry.boundingSphere.center.set(x0 + size / 2, (lo + hi) / 2, z0 + size / 2); m.geometry.boundingSphere.radius = Math.hypot(size * 0.71, (hi - lo) / 2 + deep); m.userData.obb = undefined; m.userData.walls = this.hilly && hi - lo > 12 ? groundWalls(pos, n + 1, n + 1, size > 1000 ? 2 : 4, size > 1000 ? 2 : 4) : null; return m;
   }
   // which squares are wanted from here: fine ones round the viewer, coarse ones further off; an old one stays until the new is ready
   layTiles(x, z) {

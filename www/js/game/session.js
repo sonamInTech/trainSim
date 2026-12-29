@@ -67,7 +67,7 @@ export class Session {
     if (m && m.obstacle) this.makeObstacle(m.obstacle);
     W.preload(this.s);
     // living railway: the network's dispatcher, AI trains and signalling (the player's train is one of the trains)
-    this.traffic = new TrainTrafficManager(this, back ? { ...opts, approachIndex: back.next } : opts);
+    this.traffic = new TrainTrafficManager(this, back ? { ...opts, approachIndex: back.next } : opts); W.carsAfar = () => this.traffic.carsAfar();
     if (back) { this.traffic.player.holdsTaken = opts.resume.holds || 0; this.traffic.dispatcher.tick(); W.net.update(); this.computeAspects(); }
     this.train.lat = (s) => this.traffic.player.latAt(s);
     this.train.place(this.s, 0);

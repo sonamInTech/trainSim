@@ -23,7 +23,7 @@ export function initTrackMaterials(lite = false) {
   TRACK_MAT.lite = lite; // phones / Low: plain box sleepers (12 triangles) and no rail clips (sub-pixel at those resolutions)
   if (TRACK_MAT.rail) { TRACK_MAT.sleeperGeo = TRACK_MAT.sleepers[lite ? 1 : 0]; return TRACK_MAT; }
   TRACK_MAT.wirePx = { value: 0.001 };
-  TRACK_MAT.clipRange = { value: 65 };
+  TRACK_MAT.clipRange = { value: 65 }; TRACK_MAT.tieEye = { value: new THREE.Vector3(1e9, 1e9, 1) }; // where the sleepers are drawn in full form (cull.js)
   // The ballast UVs follow the alignment even on loops. Keep eight sleepers
   // per 4.8 m tile, with the same phase as the 60 cm instance grid.
   TRACK_MAT.ballast = new THREE.MeshStandardMaterial({ map: photo('ballast', { repeat: 2 }), normalMap: photo('ballast-n', { srgb: false, repeat: 2 }), normalScale: new THREE.Vector2(0.67, 0.67), roughness: 0.96, vertexColors: true, color: STONE }); // dark grey granite
@@ -77,8 +77,8 @@ export function initTrackMaterials(lite = false) {
     const clip = mat === TRACK_MAT.clip;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uWirePx = TRACK_MAT.wirePx;
-      if (clip) sh.uniforms.uClipRange = TRACK_MAT.clipRange;
-      sh.vertexShader = 'uniform float uWirePx, uClipRange;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (clip) sh.uniforms.uClipRange = TRACK_MAT.clipRange; else sh.uniforms.uTieEye = TRACK_MAT.tieEye;
+      sh.vertexShader = (clip ? '' : 'attribute float aFull; uniform vec3 uTieEye;\n') + 'uniform float uWirePx, uClipRange;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 eye = (modelViewMatrix * instanceMatrix[3]).xyz;
         vec3 up = modelViewMatrix[1].xyz;
@@ -90,9 +90,10 @@ export function initTrackMaterials(lite = false) {
         float detail = smoothstep(1.8, 3.3, px) * (1. - smoothstep(300., 375., dc));
         ${clip ? 'transformed = mix(vec3(0.,0.,.021), transformed, detail * (1. - smoothstep(.74 * uClipRange, uClipRange, dc)));' : ''}
         transformed.y -= (1. - detail) * .15;
+        ${clip ? '' : 'vec2 fromEye = instanceMatrix[3].xz - uTieEye.xy; if (aFull < .5 && dot(fromEye, fromEye) < uTieEye.z) transformed = vec3(0.);'}
       #endif`);
     };
-    mat.customProgramCacheKey = () => clip ? 'ir-clip-fade1' : 'ir-sleeper-sink3';
+    mat.customProgramCacheKey = () => clip ? 'ir-clip-fade1' : 'ir-sleeper-sink4';
   }
   tunnelLit(TRACK_MAT.sleeper, { instanced: true });
   TRACK_MAT.wire = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.4, metalness: 0.85 }); tunnelLit(TRACK_MAT.wire);
@@ -110,7 +111,8 @@ export function initTrackMaterials(lite = false) {
     shades.push(shade, shade, shade);
   }
   plain.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
-  full.userData.shared = plain.userData.shared = true; TRACK_MAT.sleepers = [full, plain]; TRACK_MAT.sleeperGeo = TRACK_MAT.sleepers[lite ? 1 : 0];
+  const light = lightSleeper(false), far = lightSleeper(true); full.setAttribute('aFull', new THREE.Float32BufferAttribute(new Float32Array(full.attributes.position.count).fill(1), 1));
+  for (const q of [full, plain, light, far]) q.userData.shared = true; TRACK_MAT.sleepers = [full, plain, light, far]; TRACK_MAT.sleeperGeo = TRACK_MAT.sleepers[lite ? 1 : 0];
   TRACK_MAT.chip = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.99,flatShading:true});
   // Let close stones settle into their texture before the 36 m groups
   // leave range. Small facets would otherwise flash on and off at speed.
@@ -133,7 +135,7 @@ export function initTrackMaterials(lite = false) {
   stone.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
   stone.computeVertexNormals(); stone.userData.shared=true;
   TRACK_MAT.stone=stone;
-  TRACK_MAT.clipGeo = clipGeometry(); TRACK_MAT.clipGeo.userData.shared = true;
+  TRACK_MAT.clipGeo = clipGeometry(); TRACK_MAT.clipLight = clipGeometry(true); TRACK_MAT.clipGeo.userData.shared = TRACK_MAT.clipLight.userData.shared = true;
   return TRACK_MAT;
 }
 // PSC monoblock sleeper of Indian broad gauge (2.75 m): deep and broad under the rails, waisted and lower in the middle, sloping ends;
@@ -162,6 +164,18 @@ function sleeperGeometry() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   const ng = g.toNonIndexed(); ng.computeVertexNormals(); return ng;
 }
+// The same sleeper for the middle distance (raised ends, low middle, dark shoulders of the clips) and for afar (one level, 18 triangles)
+function lightSleeper(far) {
+  const K = far ? [[1.375, 0.074], [1.08, 0.074], [0.66, 0.074]] : [[1.375, 0.045], [1, 0.1], [0.42, 0.05]], S = [...K.map(([z, h]) => [-z, h]), ...K.map(([z, h]) => [z, h]).reverse()], pos = [], uv = [], col = [];
+  const quad = (p, c) => { for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(p[i][2] / 2.75 * 2 + 0.5, p[i][0] + 0.5); col.push(...(c.length === 4 ? c[i] : c)); } };
+  const rust = far ? [0.86, 0.69, 0.56] : [1, 0.81, 0.66], top = (z) => (Math.abs(Math.abs(z) - GAUGE_C) < 0.215 ? rust : [1, 1, 1]), foot = 0.127, w = 0.092, ends = [S[0], S.at(-1)];
+  for (let i = 0; i < S.length - 1; i++) { const [z0, h0] = S[i], [z1, h1] = S[i + 1], m = far ? top((z0 + z1) / 2) : null; quad([[-w, h0, z0], [-w, h1, z1], [w, h1, z1], [w, h0, z0]], m || [top(z0), top(z1), top(z1), top(z0)]);
+    if (!far) for (const s of [-1, 1]) { const a = [s * foot, -0.1, z0], b = [s * foot, -0.1, z1], c = [s * w, h1, z1], d = [s * w, h0, z0], lo = [0.22, 0.21, 0.2], hi = [0.56, 0.53, 0.5]; quad(s > 0 ? [b, a, d, c] : [a, b, c, d], s > 0 ? [lo, lo, hi, hi] : [lo, lo, hi, hi]); } }
+  if (far) for (const s of [-1, 1]) { const h = 0.074, a = [s * foot, -0.1, -1.375], b = [s * foot, -0.1, 1.375], c = [s * w, h, 1.375], d = [s * w, h, -1.375]; quad(s > 0 ? [b, a, d, c] : [a, b, c, d], [0.37, 0.35, 0.33]); }
+  for (const [z, h] of ends) { const s = Math.sign(z); quad([[-s * foot, -0.1, z], [s * foot, -0.1, z], [s * w, h, z], [-s * w, h, z]], [0.4, 0.4, 0.4]); }
+  if (!far) for (const rail of [-GAUGE_C, GAUGE_C]) for (const side of [-1, 1]) { const z = rail + side * 0.121, a = z - 0.039, b = z + 0.039, c = [0.19, 0.11, 0.072]; for (const s of [-1, 1]) quad(s > 0 ? [[0.053, 0.088, b], [0.053, 0.088, a], [0, 0.146, a], [0, 0.146, b]] : [[-0.053, 0.088, a], [-0.053, 0.088, b], [0, 0.146, b], [0, 0.146, a]], c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
 // elastic rail clip (ERC): a bent steel bar that presses the rail foot, plus its cast-iron insert
 // Rail clips are a hand's width across: kept in 40 m lengths so only those near enough to see are drawn, instead of
 // every clip of a 200 m block.
@@ -189,13 +203,13 @@ function addClips(g, all, M) {
     for (let i = a * 16; i < (a + n) * 16; i += 16) {
       radiusSq = Math.max(radiusSq, (src[i+12]-centre.x)**2 + (src[i+14]-centre.z)**2);
     }
-    im.userData.nearOnly = Math.sqrt(radiusSq);
+    im.userData.nearOnly = Math.sqrt(radiusSq); im.userData.clip = true;
     g.add(im);
     a += n;
   }
   all.dispose();
 }
-function clipGeometry() {
+function clipGeometry(light = false) {
   // A sprung loop in the cast shoulder, curling back onto the insulated
   // rail foot. Local +Z always points outwards from the nearest rail.
   const path=new THREE.CatmullRomCurve3([
@@ -203,10 +217,10 @@ function clipGeometry() {
     [.03,.052,.071],[-.04,.051,.062],[-.064,.041,.019],
     [-.036,.031,-.038],[.018,.023,-.049],[.049,.019,-.041]
   ].map(v=>new THREE.Vector3(...v)));
-  const bar=new THREE.TubeGeometry(path,10,.0105,4,false);
+  const bar=new THREE.TubeGeometry(path,light?5:10,.0105,light?3:4,false);
   const insert=new THREE.BoxGeometry(.074,.052,.039).translate(0,.001,.021);
   const toe=new THREE.BoxGeometry(.088,.011,.038).translate(.006,.01,-.044);
-  const parts=[bar,insert,toe].map((g,i)=>{
+  const parts=(light?[bar,insert]:[bar,insert,toe]).map((g,i)=>{
     g.deleteAttribute('uv');
     const colour=new THREE.Color([0x704734,0x51463f,0x312e29][i]), data=[];
     for(let j=0;j<g.attributes.position.count;j++) data.push(colour.r,colour.g,colour.b);
@@ -322,7 +336,7 @@ export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tun
     g.add(mk(sweep(path, s0, s1, CROWN, { step: 2, dOff: side * GAUGE_C, light }), M.railTop));
   }
   const sp = 0.6, n0 = Math.ceil(s0 / sp), n1 = Math.floor((s1 - 0.001) / sp), N = Math.max(0, n1 - n0 + 1);
-  const sl = new THREE.InstancedMesh(M.sleeperGeo, M.sleeper, N), cl = new THREE.InstancedMesh(M.clipGeo, M.clip, N * 4);
+  const sl = new THREE.InstancedMesh(M.lite ? M.sleeperGeo : M.sleepers[2], M.sleeper, N), cl = new THREE.InstancedMesh(M.clipGeo, M.clip, N * 4);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = {}, v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), q2 = new THREE.Quaternion(), e2 = new THREE.Euler(), tint = new THREE.Color();
   for (let i = 0; i < N; i++) {
     const s = (n0 + i) * sp; path.at(s, p); e.set(0, -p.h, 0); q.setFromEuler(e);
@@ -330,7 +344,7 @@ export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tun
     let k = 0; const rx = -Math.sin(p.h), rz = Math.cos(p.h);
     for (const d of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { const qq = q2.setFromEuler(e2.set(0, -p.h + clipAngle(d), 0)); m4.compose(v.set(p.x + rx * d, p.y - 0.165, p.z + rz * d), qq, one); cl.setMatrixAt(i * 4 + k++, m4); }
   }
-  sl.receiveShadow = true; sl.userData.nearOnly = 490; g.add(sl); addClips(g, cl, M);
+  sl.receiveShadow = true; sl.userData.nearOnly = 490; sl.userData.tie = !M.lite; g.add(sl); addClips(g, cl, M);
   if (electrified) g.add(oheChunk(path, s0, s1, tunnels, { mastAt }));
   return g;
 }
@@ -428,7 +442,7 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
   for (const [GG, o] of [[geo, false], [geoO, true]]) for (const [k, mk, cast] of [['ballast', 'ballast', false], ['rail', 'rail', true], ['top', 'railTop', false]]) if (GG[k].length) { yield; const m = new THREE.Mesh(mergeGeometries(GG[k]), o ? off(mk) : M[mk]); m.receiveShadow = true; m.castShadow = cast; g.add(m); GG[k].forEach((x) => x.dispose()); }
   for (const [list, o] of [[slp, false], [slpO, true]]) if (list.length) { yield; yield* sleepers(list, o); }
   function* sleepers(slp, o) {
-    const sl = new THREE.InstancedMesh(M.sleeperGeo, o ? off('sleeper') : M.sleeper, slp.length), cl = new THREE.InstancedMesh(M.clipGeo, o ? off('clip') : M.clip, slp.length * 4);
+    const sl = new THREE.InstancedMesh(M.lite ? M.sleeperGeo : M.sleepers[2], o ? off('sleeper') : M.sleeper, slp.length), cl = new THREE.InstancedMesh(M.clipGeo, o ? off('clip') : M.clip, slp.length * 4);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = {}, v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), tint = new THREE.Color(), q2 = new THREE.Quaternion(), e2 = new THREE.Euler();
     for (let i = 0; i < slp.length; i++) { const [s, d, yaw, yb] = slp[i]; if (i % 220 === 219) yield;
       path.at(s, p); const h = p.h + yaw, rx = -Math.sin(p.h), rz = Math.cos(p.h), cx = p.x + rx * d, cz = p.z + rz * d;
@@ -436,7 +450,7 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
       const ux = -Math.sin(h), uz = Math.cos(h); let k = 0;
       for (const dd of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { q2.setFromEuler(e2.set(0, -h + clipAngle(dd), 0)); m4.compose(v.set(cx + ux * dd, p.y - 0.165 + yb, cz + uz * dd), q2, one); cl.setMatrixAt(i * 4 + k++, m4); }
     }
-    sl.receiveShadow = true; sl.userData.nearOnly = 490; g.add(sl); addClips(g, cl, M);
+    sl.receiveShadow = true; sl.userData.nearOnly = 490; sl.userData.tie = !M.lite; g.add(sl); addClips(g, cl, M);
   }
   addMasts(g, ohe, M);
   if (electrified) for (let k = Math.ceil(s0 / SPAN); k * SPAN < s1 - 0.001; k++) { // portals over the yards

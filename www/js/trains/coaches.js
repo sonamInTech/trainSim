@@ -63,7 +63,7 @@ const ICF_WIN = { GS: { n: 16, w: 0.9, bars: true }, SL: { n: 14, w: 1.0, bars: 
 export function buildICF(kind = 'GS', liveryId = 'icfblue', code = 'GS', number = '07421', { tail = false } = {}) {
   const lv = COACH_LIVERIES[liveryId] || COACH_LIVERIES.icfblue, W2 = 1.625, L2 = 10.67;
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
-  const mat = liveryMaterial(1.15, 4.0, wornPaint(COACH_LIVERIES[liveryId] ? liveryId : 'icfblue', lv), { clearcoat: 0.18, rough: 0.56, cache: true });
+  const mat = liveryMaterial(1.15, 4.0, wornPaint(COACH_LIVERIES[liveryId] ? liveryId : 'icfblue', lv), { clearcoat: 0.18, rough: 0.56, cache: true, closed: true });
   const [walls, top] = icfParts(), cream = roofMaterial(0xb9b7aa);
   const add = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; body.add(o); };
   for (const g of walls) add(g, mat);

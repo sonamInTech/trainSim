@@ -32,6 +32,10 @@ export const M = {
   hood: std({ color: 0x3d4248, roughness: 0.6, metalness: 0.3 }),
 };
 for (const m of Object.values(M)) m.side = THREE.DoubleSide;
+// Backface culling: paint of closed bodies whose inside nobody ever sees. Only for those that showed no back face from fifty places round
+// every train (scripts/back-faces.cjs); open sheets, the noses of the engines and end walls need both sides. The shadow stays as it was.
+export const oneSided = (m) => { m.side = THREE.FrontSide; m.shadowSide = THREE.DoubleSide; return m; };
+for (const k of ['grey', 'wheel', 'disc', 'roofGrey', 'carbon', 'white']) oneSided(M[k]);
 // Shared extras set up by the game: a grime roughness map (MATX.rough) and the set of interior-lit window materials.
 export const MATX = { rough: null };
 export const LIT = new Set([M.glassLit]);
@@ -53,7 +57,7 @@ export function liveryMaterial(y0, y1, draw, opts = {}) {
   m = paintLivery(y0, y1, draw, opts); m.userData.own = false; m.userData.cached = true; per.set(key, m);
   return m;
 }
-function paintLivery(y0, y1, draw, { clearcoat = 0.5, rough = 0.38, w = 2048, h = 512 } = {}) {
+function paintLivery(y0, y1, draw, { clearcoat = 0.5, rough = 0.38, w = 2048, h = 512, closed = false } = {}) {
   const tex = canvasTex(w, h, (g) => {
     const Y = (y) => (1 - (y - y0) / (y1 - y0)) * h;
     draw(g, w, h, Y);
@@ -62,7 +66,7 @@ function paintLivery(y0, y1, draw, { clearcoat = 0.5, rough = 0.38, w = 2048, h 
     g.fillStyle = gr; g.fillRect(0, Y(y0 + 0.9), w, h);
   });
   const m = new THREE.MeshPhysicalMaterial({ map: tex, roughness: rough, metalness: 0.06, clearcoat, clearcoatRoughness: 0.25, side: THREE.DoubleSide, roughnessMap: MATX.rough || null });
-  m.userData.own = true;
+  m.userData.own = true; if (closed) oneSided(m);
   return m;
 }
 // Horizontal colour bands helper: bands = [[yFrom, yTo, colour], ...]

@@ -383,8 +383,10 @@ export function loadBlenderCharacters(base = 'assets/chars/') {
   })();
   return BLENDER_PROMISE;
 }
+// lo: false = in full, true = a light build, 2 = a rough one for people a finger's breadth tall on the screen
 export function creatureGeo(kind, lo = false) {
-  const key = kind + (lo ? ':lo' : '');
+  const key = kind + (lo === 2 ? ':far' : lo ? ':lo' : '');
+  if (lo === 2) return (CACHE[key] ||= rough(creatureGeo(kind, true)));
   if (CACHE[key]) return CACHE[key];
   if (PEOPLE[kind] && BLENDER_PACK) { const bg = buildBlenderGeo(kind, lo); if (bg) { CACHE[key] = bg; return bg; } }
   const prev = SEG; SEG = lo ? 4 : 7;
@@ -592,4 +594,38 @@ export function bodyFor(r, kind) {
 }
 
 // change the animation mode of one instance (station passengers start/stop walking, etc.)
-export function setMode(im, i, mode) { const a = im.geometry.attributes.i4; a.setX(i, mode); a.needsUpdate = true; }
+// Draws the corners that lie in the same 10 cm box of the same limb as one, and leaves out the triangles that vanish with it
+function rough(g0, cell = 0.1) {
+  const P = g0.attributes.position, Z = g0.attributes.lz, names = Object.keys(g0.attributes), at = new Map(), of = new Int32Array(P.count), sum = [], idx = [], seen = new Set();
+  for (let i = 0; i < P.count; i++) { const k = [Z.getX(i), Z.getY(i), Math.round(P.getX(i) / cell), Math.round(P.getY(i) / cell), Math.round(P.getZ(i) / cell)].join(); let j = at.get(k); if (j === undefined) { at.set(k, j = sum.length); sum.push([0, 0, 0, 0, 0, 0, 0, i]); } const q = sum[j]; q[0]++; q[1] += P.getX(i); q[2] += P.getY(i); q[3] += P.getZ(i); for (let c = 0; c < 3; c++) q[4 + c] += g0.attributes.normal.getComponent(i, c); of[i] = j; }
+  const I = g0.index; for (let t = 0, n = I ? I.count : P.count; t < n; t += 3) { const [a, b, c] = [0, 1, 2].map((k) => of[I ? I.getX(t + k) : t + k]); if (a === b || b === c || a === c) continue; const k = [a, b, c].sort((x, y) => x - y).join(); if (seen.has(k)) continue; seen.add(k); idx.push(a, b, c); }
+  const g = new THREE.BufferGeometry(); for (const name of names) { const A = g0.attributes[name], w = A.itemSize, B = new Float32Array(sum.length * w); sum.forEach((q, j) => { for (let c = 0; c < w; c++) B[j * w + c] = A.getComponent(q[7], c); }); g.setAttribute(name, new THREE.BufferAttribute(B, w)); }
+  sum.forEach((q, j) => { g.attributes.position.setXYZ(j, q[1] / q[0], q[2] / q[0], q[3] / q[0]); const l = Math.hypot(q[4], q[5], q[6]); if (l > 1e-3) g.attributes.normal.setXYZ(j, q[4] / l, q[5] / l, q[6] / l); });
+  g.setIndex(idx); g.computeBoundingSphere(); g.userData = { ...g0.userData }; return g;
+}
+// People who stand and walk about by themselves, chosen one by one for every picture: only those in sight are drawn, the near
+// ones in full, those further off in lighter builds. Set places with setMatrixAt, ways of moving with setMode, then show(view).
+const CROWD_TO = [48, 120, 750];
+export class Crowd extends THREE.Group {
+  constructor(kind, list, { shadows = true } = {}) {
+    super(); if (LITE) shadows = false; const O = new V3(), n = this.n = list.length; this.name = 'people'; this.userData.dynamic = true; this.isCrowd = true; this.dirty = true; this.level = new Uint8Array(n);
+    this.sets = [LITE, true, 2].map((lo, L) => { const im = makeIM(kind, list, lo, O, shadows && L < 2); im.frustumCulled = false; im.userData.castOrig = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; this.add(im); return im; });
+    this.m = this.sets[0].instanceMatrix.array.slice(); this.a = [0, 1, 2, 3, 4].map((j) => this.sets[0].geometry.attributes['i' + j].array.slice()); this.sel = this.sets.map(() => new Int32Array(n).fill(-1)); this.k = [0, 0, 0];
+  }
+  setMatrixAt(i, m4) { m4.toArray(this.m, i * 16); }
+  mode(i, v) { this.a[4][i * 4] = v; this.dirty = true; }
+  show(V) {
+    const { m, n, sets, sel, level, k, a } = this, c = V.cam, now = [0, 0, 0], fresh = [this.dirty, this.dirty, this.dirty]; this.dirty = false;
+    for (let i = 0; i < n; i++) {
+      const o = i * 16, x = m[o + 12], y = m[o + 13], z = m[o + 14]; if (y < -900) continue; const d = Math.hypot(x - c.x, y - c.y, z - c.z); if (d > CROWD_TO[2]) continue;
+      let L = level[i]; while (L > 0 && d < CROWD_TO[L - 1] - 2) L--; while (L < 2 && d > CROWD_TO[L] + 2) L++; level[i] = L;
+      if (!V.sees(x, y + 0.85, z, d < 25 ? 6 : 1.2 + (L < 2 ? 3 : 0))) continue; // a little beyond the edge: their shadows reach into the picture
+      const j = now[L]++, M = sets[L].instanceMatrix.array; if (sel[L][j] !== i) { sel[L][j] = i; fresh[L] = true; } for (let q = 0; q < 16; q++) M[j * 16 + q] = m[o + q];
+    }
+    for (let L = 0; L < 3; L++) {
+      const im = sets[L], N = now[L]; im.count = N; im.visible = N > 0; if (!N) { k[L] = 0; continue; } const put = (at, w) => { at.clearUpdateRanges(); at.addUpdateRange(0, N * w); at.needsUpdate = true; }; put(im.instanceMatrix, 16);
+      if (fresh[L] || N > k[L]) for (let j = 0; j < 5; j++) { const at = im.geometry.attributes['i' + j], A = at.array, S = a[j], s = sel[L]; for (let q = 0; q < N; q++) { const u = q * 4, v = s[q] * 4; A[u] = S[v]; A[u + 1] = S[v + 1]; A[u + 2] = S[v + 2]; A[u + 3] = S[v + 3]; } put(at, 4); } k[L] = N;
+    }
+  }
+}
+export function setMode(im, i, mode) { if (im.isCrowd) return im.mode(i, mode); const a = im.geometry.attributes.i4; a.setX(i, mode); a.needsUpdate = true; }

@@ -2,7 +2,7 @@
 // 30022 Ghaziabad (rail level y = 0, middle x = 0, x towards cab 1, z to the right). Driving cab: wap5Cab.js.
 // Length over buffers 18,162 mm, width 3,152 mm, bogie wheelbase 2,800 mm. Nose fittings are laid on skin(y, z), see bentLoco.
 import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, extrude, springGeo, canvasTex, decal, textDecal, sideDecal, insulatorGeo, tubeAlong, clamp, rng, FONT, flagDraw } from '../lib/util.js';
-import { M, liveryMaterial, bands } from '../lib/materials.js';
+import { M, liveryMaterial, bands, oneSided } from '../lib/materials.js';
 import { bentLoco } from '../lib/shell.js';
 import { finishBogie, makePantograph, locoMats, sheet, soil } from './components.js';
 import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
@@ -52,7 +52,7 @@ function mats() {
   const glass = canvasTex(256, 192, (g, w, h) => { g.fillStyle = '#27343a'; g.fillRect(0, 0, w, h); g.fillStyle = '#3d4f56'; g.beginPath(); g.moveTo(w * 0.26, 0); g.lineTo(w * 0.8, 0); g.lineTo(w * 0.84, h); g.lineTo(w * 0.3, h); g.fill(); g.strokeStyle = 'rgba(60,80,86,.4)'; g.lineWidth = 5; for (const x of [0.36, 0.47, 0.6, 0.72]) { g.beginPath(); g.moveTo(w * x, 0); g.lineTo(w * (x + 0.03), h); g.stroke(); } const v = g.createLinearGradient(0, 0, w, h); v.addColorStop(0, 'rgba(230,242,246,.35)'); v.addColorStop(0.4, 'rgba(230,242,246,0)'); v.addColorStop(1, 'rgba(10,18,22,.35)'); g.fillStyle = v; g.fillRect(0, 0, w, h); });
   A5 = {
     // running gear under its brown dust, a lighter shade for boxes; vertex colours carry shadow (soil)
-    paint: std({ color: 0x675b49, roughness: 0.82, metalness: 0.04, vertexColors: true }), pale: std({ color: 0x7a6d58, roughness: 0.8, metalness: 0.04, vertexColors: true }), wheel: std({ color: 0x3f382f, roughness: 0.75, metalness: 0.2 }), rim: std({ color: 0x8f7f68, roughness: 0.45, metalness: 0.45 }),
+    paint: oneSided(std({ color: 0x675b49, roughness: 0.82, metalness: 0.04, vertexColors: true })), pale: std({ color: 0x7a6d58, roughness: 0.8, metalness: 0.04, vertexColors: true }), wheel: std({ color: 0x3f382f, roughness: 0.75, metalness: 0.2 }), rim: std({ color: 0x8f7f68, roughness: 0.45, metalness: 0.45 }),
     front: std({ color: 0x3c3f44, roughness: 0.72, metalness: 0.15 }), rust: std({ color: 0x413b3a, roughness: 0.8, metalness: 0.25 }), roof: std({ color: 0x8d9093, roughness: 0.6, metalness: 0.25 }), steel: std({ color: 0x9d9c98, roughness: 0.5, metalness: 0.45 }), cream: std({ color: 0xcfc7b8, roughness: 0.55 }), copper: std({ color: 0xc0623a, roughness: 0.4, metalness: 0.5 }), lead: std({ color: 0xe05a22, roughness: 0.5 }), cock: std({ color: 0xe0b01c, roughness: 0.45 }),
     buffer: std({ map: buffer, roughness: 0.75, metalness: 0.2 }), hose: std({ map: hose, roughness: 0.7 }), lamp: std({ map: lamp, roughness: 0.15, metalness: 0.25 }), glass: std({ map: glass, roughness: 0.1, metalness: 0.15 }), bronze: std({ color: 0x6f6654, roughness: 0.6, metalness: 0.35 }),
   };

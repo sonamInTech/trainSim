@@ -24,6 +24,7 @@ import { houseNight } from './houseKit.js';
 import { realYardGen } from './realYard.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
+import { View, NearTies, Panorama } from './cull.js';
 import { buildSignal, buildBoard, buildCrossing, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
 import { SkySystem } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
@@ -51,6 +52,7 @@ import { setInteriorLights } from '../lib/materials.js';
 import { Walkers, Smoke, Birds as LifeBirds, crowd, dressPerson, dressAnimal, personKind, bodyFor, MODE, HUMAN_KINDS, NIGHT, trainSeg } from './life.js';
 
 export const CH = 200;
+const SOLID = new Set(['civic', 'office', 'colonial', 'haveli', 'row', 'builder', 'apt', 'bari']), HOUSE = [0, 0, 0, 0, 0, 0]; // houses that fill their plot from wall to wall
 export class World {
   constructor(scene, renderer, routeId) {
     this.scene = scene; this.route = resolveRoute(routeId); this.path = new Path(this.route);
@@ -354,8 +356,8 @@ export class World {
     const G = window.__gfx || this.gfx, k = this.lodScale || 1, far = Math.min({ mobile: 100, low: 110, medium: 170, high: 250, ultra: 380 }[this.gfx.preset] || 240, G.battery ? 170 : 1e9) * Math.max(k, 0.8), kc = Math.max(k, 0.75), T = TREE_LOD.value, L = this._lod ||= { x: 1e9, z: 0, far, k: 1 / kc, n: -1 }; // a slow device never pulls the plants right up to the train
     const e = Math.min(1, dt * 0.6); L.far += (far - L.far) * e; L.k += (1 / kc - L.k) * e; T.set(L.far * 0.72, L.far, this.drawAhead); COVER_K.value = L.k;
     for (const g of this.detail.values()) if (g.visible && g.userData.cells) updateCover(g.userData.cells, cp, L.k);
-    const n = this.jobs.length + this.chunks.size * 100 + this.detail.size * 10000; if ((cp.x - L.x) ** 2 + (cp.z - L.z) ** 2 < 9 && n === L.n && Math.abs(far - L.far) < 0.5) return; L.x = cp.x; L.z = cp.z; L.n = n;
-    if (this.vegLod) for (const veg of this.vegLod.values()) for (const s of veg.userData.lods) s.update(cp.x, cp.z, L.far + 4);
+    const n = this.jobs.length + this.chunks.size * 100 + this.detail.size * 10000; if ((cp.x - L.x) ** 2 + (cp.z - L.z) ** 2 < 9 && n === L.n && Math.abs(far - L.far) < 0.5 && L.seen === (this.pano?.done || 0)) return; L.x = cp.x; L.z = cp.z; L.n = n; L.seen = this.pano?.done || 0;
+    const H = this.pano?.on ? this.pano : null; if (this.vegLod) for (const veg of this.vegLod.values()) for (const s of veg.userData.lods) s.update(cp.x, cp.z, L.far + 4, H);
     for (const g of this.detail.values()) if (g.userData.rocks) for (const s of g.userData.rocks) s.update(cp.x, cp.z, 26);
   }
   parkFar() { setParkFar(({ mobile: 45, low: 60, medium: 100, high: 120, ultra: 150 }[this.gfx.preset] || 120) * (this.lodScale || 1)); }
@@ -367,7 +369,7 @@ export class World {
   preload(focusS) { if (this.land) this.land.preload(this.path.world(focusS), focusS); if (this.townLand) this.townLand.preload(this.path.world(focusS), focusS); this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
   update(dt, focusS, focusPos, camera, train) {
     if (camera) {
-      const px = 2 / (camera.projectionMatrix.elements[5] * Math.max(1, this.renderer.domElement.height));
+      const px = 2 / (camera.projectionMatrix.elements[5] * Math.max(1, this.renderer.domElement.height)); (this.view ||= new View()).update(camera);
       TRACK_MAT.wirePx.value = px;
       // Keep a 12 cm spring visible down to roughly two pixels, with a
       // ceiling on the number of full-detail fasteners in telephoto views.
@@ -414,6 +416,7 @@ export class World {
     this.scene.fog.density=(this.horizons?this.scene.fog.density:this.sky.baseFogDensity)*climate.haze*(this.land?.22:1); // over real country one sees as far as in nature
     const t = shared.time.value;
     for (const st of this.stations.values()) {
+      if (this.view) st.show(this.view);
       st.elapsed=(st.elapsed||0)+dt;
       const distance=Math.abs(focusS-st.st.s)-st.st.platLen/2;
       if(distance>650 || (distance>160 && st.elapsed<.13)) continue;
@@ -433,11 +436,13 @@ export class World {
     }
     // small track parts (rail clips) only near the camera
     if (this.nearOnly) {
-      const cp = camera.position;
+      const cp = camera.position, ties = [];
       for (const [o, [c, r]] of this.nearOnly) {
-        const range = o.geometry === TRACK_MAT.clipGeo ? r + TRACK_MAT.clipRange.value : r;
-        o.visible = (c.x - cp.x) ** 2 + (c.z - cp.z) ** 2 < range * range;
+        const clip = o.userData.clip, range = clip ? r + TRACK_MAT.clipRange.value : r, d2 = (c.x - cp.x) ** 2 + (c.z - cp.z) ** 2;
+        o.visible = d2 < range * range; if (!o.visible) continue;
+        if (clip) o.geometry = d2 > (r + 30) ** 2 ? TRACK_MAT.clipLight : TRACK_MAT.clipGeo; else if (o.userData.tie) ties.push(o);
       }
+      if (!this.lite) (this.ties ||= new NearTies(this.root, TRACK_MAT)).update(this.view, ties, TRACK_MAT.wirePx.value);
     }
     // battery saver only: ground cover (grass, flowers, crops, pebbles) only in the detail chunks
     // within ~330 m; the painted ground texture carries the colour beyond that
@@ -452,6 +457,12 @@ export class World {
     if (this.splash) { const P = this.path, p = P.at(focusS, {}), ch = Math.cos(p.h), sh = Math.sin(p.h); this.splash.update(dt, this.weatherFx === 'reduced' ? 0 : this.sky.weather.rain, camera, (x, z) => { const s = focusS + (x - p.x) * ch + (z - p.z) * sh; if (s < 5 || s > P.length - 5) return null; const q = P.at(s, {}), d = -(x - q.x) * Math.sin(q.h) + (z - q.z) * Math.cos(q.h); if (Math.abs(s - focusS) > 700 || this.layout.stations.some((st) => s > st.s0 - 5 && s < st.s1 + 5 && Math.abs(d) < 48) || (this.route.tunnels || []).some((t) => s > t.s0 && s < t.s1) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2) || (d > -2.2 && d < 7.6)) return null; return this.ground.height(s, d); }, this.sky.night); }
     const dbs = this._db || (this._db = new THREE.Vector2()); this.renderer.getDrawingBufferSize(dbs); this.smoke.setScale(dbs.y);
     this.smoke.update(dt, this.wind, this.sky, this.scene);
+    if (camera && this.occlude !== false) (this.pano ||= new Panorama()).update(dt, this.view, camera, { walls: (look) => this.solids(look), root: this.root, trains: () => this.carsAfar?.() || [], shade: this.sky.sun.castShadow ? this.sky.shadowHalf * 1.5 + 20 : 40 }, this.lite ? 0.8 : 1.3); else this.pano?.show();
+  }
+  // what stands in the way of a look: solid houses (gardens and set-back houses are left out) and, in the hills, the land itself
+  *solids(look) {
+    const E = this.view.cam; for (const L of [this.land, this.townLand]) if (L) for (const c of L.cells.values()) if (c.dist < 1300 && c.list.length && (c.near && c.near !== 1 || c.far && c.far !== 1) && !c.occ && look.toward(c.x + (c.size || 500) / 2, c.z + (c.size || 500) / 2, 370)) for (const h of c.list) { const K = h.K; if (K && h.lv && SOLID.has(K.kind) && h.l > 5 && h.w > 5) yield (HOUSE[0] = h.x, HOUSE[1] = h.z, HOUSE[2] = h.l / 2 - 1.4, HOUSE[3] = h.w / 2 - 1.4, HOUSE[4] = h.a, HOUSE[5] = h.lv[1] + K.fl * 3 - 0.6, HOUSE); }
+    if (this.land) { if (this.land.hilly) for (const t of this.land.tiles.values()) if (t.mesh?.visible && t.mesh.userData.walls && Math.hypot(Math.max(t.x - E.x, E.x - t.x - t.size, 0), Math.max(t.z - E.z, E.z - t.z - t.size, 0)) < 3000) yield t.mesh.userData.walls; } else for (const c of this.chunks.values()) for (const o of c.group.children) if (o.userData.walls) yield o.userData.walls;
   }
   setTime(h, weather) {
     this.sky.set(h, weather);
@@ -472,7 +483,7 @@ export class World {
     for (const hm of hCols) hm.material.color.set(0xf2f4f5).lerp(new THREE.Color(0x141a22), this.sky.night).lerp(new THREE.Color(0xa0a6ac), this.sky.weather.dark * 0.6 * (1 - this.sky.night)).lerp(new THREE.Color(0xffc49a), (1 - this.sky.night) * smooth(4.2, 6.0, Math.abs(this.sky.hours - 12)) * 0.35);
   }
   dispose() {
-    if (this.land) { this.land.dispose(); this.route.land = null; } if (this.townLand) this.townLand.dispose();
+    this.ties?.dispose(); if (this.land) { this.land.dispose(); this.route.land = null; } if (this.townLand) this.townLand.dispose();
     for (const i of [...this.chunks.keys()]) this.disposeChunk(i);
     for (const i of [...this.detail.keys()]) this.disposeDetail(i);
     for (const i of [...this.towns.keys()]) this.disposeTown(i); this.disposed = true;

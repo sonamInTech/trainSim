@@ -1,3 +1,4 @@
+import { groundWalls } from './cull.js';
 import { crossBend } from './roadShape.js';
 import { townExtent } from './cityStyles.js';
 import { section, cutSlope, CREST } from './tunnel.js';
@@ -466,5 +467,6 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
   g.setAttribute('aBeach',new THREE.BufferAttribute(beach,1)); if (town) g.setAttribute('aTown', new THREE.BufferAttribute(town, 4));
   g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
+  let lo = 1e9, hi = -1e9; for (let i = 1; i < pos.length; i += 3) { if (pos[i] < lo) lo = pos[i]; if (pos[i] > hi) hi = pos[i]; } if (hi - lo > 12) m.userData.walls = groundWalls(pos, rows, cols, 5, 3, (a, b) => D[a] * D[b] > 0 && Math.min(Math.abs(D[a]), Math.abs(D[b])) > 22);
   return m;
 }

@@ -875,6 +875,8 @@ export class TrainTrafficManager {
     }
     this.proxy.count = n; this.proxy.instanceMatrix.needsUpdate = true; if (this.proxy.instanceColor) this.proxy.instanceColor.needsUpdate = true;
   }
+  // cars of other trains, for the test whether houses or a hill hide them: they may be a few metres further on by then
+  *carsAfar() { for (const t of this.ai) if (t.vis) for (const v of t.vis.vehicles) { const p = v.group.position, y = v.group.rotation.y, b = v.box ||= { l: v.length / 2 + 7, w: 2.6 }; b.x = p.x; b.z = p.z; b.c = Math.cos(y); b.s = -Math.sin(y); b.y1 = p.y + 5.8; yield [v, b]; } }
   getVis(t) {
     const k = visKey(t.cat); let tpl = this.templates.get(k);
     if (!tpl && this.lite) tpl = [...this.templates.values()].find((x) => x.key.startsWith('freight') === k.startsWith('freight')); // phones: closest type already in memory

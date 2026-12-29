@@ -1,6 +1,6 @@
 // Goods wagons: BOXN open coal wagon and BLC container flat. Pressed steel with rust, coal dust and chalk marks; corrugated containers with door ends.
 import { THREE, PI, Batch, box, cyl, extrude, textDecal, sideDecal, canvasTex, FONT, lerp, rng } from '../lib/util.js';
-import { M } from '../lib/materials.js';
+import { M, oneSided } from '../lib/materials.js';
 import { bogieCasnub, addCBC } from './components.js';
 import { makeVehicle, collectDecals } from './vehicle.js';
 
@@ -25,7 +25,7 @@ function mats() {
     for (let i = 0; i < 150; i++) run(g, r() * w, r() * h * 0.6, 1 + r() * 4, 20 + r() * 120, r() < 0.5 ? '110,62,32' : '54,50,46', 0.08 + r() * 0.2); for (let i = 0; i < 70; i++) blot(g, r() * w, r() < 0.7 ? h - r() * 26 : r() * h, 1.5 + r() * 6, '112,58,26', 0.4 + r() * 0.4);
     const q = g.createLinearGradient(0, h * 0.7, 0, h); q.addColorStop(0, 'rgba(100,84,66,0)'); q.addColorStop(1, 'rgba(100,84,66,.4)'); g.fillStyle = q; g.fillRect(0, 0, w, h);
   }); wall.wrapS = THREE.RepeatWrapping;
-  return (OWN = { wall, steel: std({ map: steel, roughness: 0.82, metalness: 0.12 }), coal: std({ map: coal, roughness: 0.75 }), frame: std({ color: 0x4a403a, roughness: 0.9 }), iron: std({ color: 0x393532, roughness: 0.85, metalness: 0.2 }), lock: std({ color: 0xa8822a, roughness: 0.7 }) });
+  return (OWN = { wall, steel: std({ map: steel, roughness: 0.82, metalness: 0.12 }), coal: std({ map: coal, roughness: 0.75 }), frame: oneSided(std({ color: 0x4a403a, roughness: 0.9 })), iron: std({ color: 0x393532, roughness: 0.85, metalness: 0.2 }), lock: std({ color: 0xa8822a, roughness: 0.7 }) });
 }
 const ends = (body, L2) => { for (const e of sides) { const q = new Batch(), g = new THREE.Group(); addCBC(q, 0, { y: 1.05, reach: 0.45 }); g.position.x = e * L2; if (e < 0) g.rotation.y = PI; q.build(g); body.add(g); } };
 const brakes = (b, A, s, x) => { b.add(cyl(0.19, 0.95, 14), A.iron, x, 0.74, s * 0.62, 0, 0, PI / 2); b.add(cyl(0.028, 3.6, 6), A.iron, 0, 0.78, s * 0.3, 0, 0, PI / 2); };

@@ -9,7 +9,7 @@ import { footbridge, bridgeAt, bridgeGap } from './footbridge.js';
 import { PREFAB, VC, wallTexture } from './props.js';
 import { crowd, dressPerson, MODE, personKind, bodyFor } from './life.js';
 import { plantTrees } from './nature.js';
-import { setMode } from './creatures.js';
+import { setMode, Crowd } from './creatures.js';
 import { platformKit, trainShed } from './stationkit.js';
 import { houseGen, houseSize, housePlace } from './stationHouse.js';
 import { platformGen, platformLook, roofRuns, SHEDS } from './platforms.js';
@@ -160,11 +160,9 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
     if (grp) { const q = { ...p, kind: personKind(r, region, 'platform'), s: p.s + 0.75, phase: r() * 10, talk: true }; p.talk = true; p.face = 1; q.face = -1; add(q); }
   }
   yield;
-  const kinds = Object.keys(lists), meshes = {};
-  for (const k of kinds) { const im = crowd(k, lists[k]); im.frustumCulled = false; g.add(im); meshes[k] = im; }
+  const meshes = {}, extra = (kind, q) => (lists[kind] ||= []).push(q) - 1;
   { // those who sell, and the porters in red
-    const by = {}, red = new THREE.Color('#a82a20'); for (const q of deck.people) { const kind = q.kind === 'man' ? (r() < 0.5 ? 'man' : 'man2') : q.kind, p = path.world(q.s, q.d, PLAT_H), h = path.at(q.s, {}).h, look = dressPerson(r, region, kind); if (q.red) look.shirt = red; (by[kind] ||= []).push({ x: p.x, y: p.y, z: p.z, yaw: -h + (Math.abs(q.yaw) === 1 ? -q.yaw * PI / 2 : q.yaw), mode: MODE[q.mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...look }); }
-    for (const k in by) g.add(crowd(k, by[k]));
+    const red = new THREE.Color('#a82a20'); for (const q of deck.people) { const kind = q.kind === 'man' ? (r() < 0.5 ? 'man' : 'man2') : q.kind, p = path.world(q.s, q.d, PLAT_H), h = path.at(q.s, {}).h, look = dressPerson(r, region, kind); if (q.red) look.shirt = red; extra(kind, { x: p.x, y: p.y, z: p.z, yaw: -h + (Math.abs(q.yaw) === 1 ? -q.yaw * PI / 2 : q.yaw), mode: MODE[q.mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...look }); }
   }
   const sf = frameAt(path, st.s1 - 6, -3.2, PLAT_H); { const W = new THREE.Color('#f4f4f0'); sf.add(crowd('man2', [{ x: 0, y: 0, z: 0, yaw: -PI / 2, mode: MODE.idle, phase: 1, shirt: W, lower: W, acc: W, skin: new THREE.Color('#9c6644'), hair: new THREE.Color('#15110e') }])); }
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.3), new THREE.MeshStandardMaterial({ color: 0x1f9d3a, side: THREE.DoubleSide })); flag.material.userData.own = true; flag.position.set(0.1, 1.55, -0.45); sf.add(flag); g.add(sf);
@@ -172,11 +170,11 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   const fobW = [];
   if (fob) {
     const pts = fob.userData.walk(0, 1 + Math.floor(r() * (specs.length - 1))).map(([x, y, z]) => new V3(x, y + 0.02, z).applyMatrix4(fob.matrixWorld));
-    const segL = pts.slice(1).map((q, i) => q.distanceTo(pts[i])), tot = segL.reduce((a, b) => a + b, 0), fl = {};
-    for (let i = 0; i < 2 + Math.round(4 * big); i++) { const kind = personKind(r, region, 'platform'); (fl[kind] ||= []).push({ x: 0, y: -999, z: 0, mode: MODE.walk, phase: r() * 10, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); fobW.push({ kind, idx: fl[kind].length - 1, u: r() * tot, dir: r() < 0.5 ? 1 : -1, v: 0.9 + r() * 0.4, wait: 0 }); }
-    const fm = {}; for (const k in fl) { const im = crowd(k, fl[k]); im.frustumCulled = false; g.add(im); fm[k] = im; }
-    Object.assign(fobW, { pts, segL, tot, fm, fl });
+    const segL = pts.slice(1).map((q, i) => q.distanceTo(pts[i])), tot = segL.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < 2 + Math.round(4 * big); i++) { const kind = personKind(r, region, 'platform'); const idx = extra(kind, { x: 0, y: -999, z: 0, mode: MODE.walk, phase: r() * 10, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); fobW.push({ kind, idx, u: r() * tot, dir: r() < 0.5 ? 1 : -1, v: 0.9 + r() * 0.4, wait: 0 }); }
+    Object.assign(fobW, { pts, segL, tot, fm: meshes, fl: lists });
   }
+  for (const k in lists) { g.add(meshes[k] = new Crowd(k, lists[k])); yield; }
   const api = { group: g, st, people, meshes, flag, lamps: [S.lamp], update: null, stopBoards, cgs: kit.userData.cgs || [] };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new V3(), sc = new V3(1, 1, 1);
   api.update = (dt, t, train) => {
@@ -200,7 +198,6 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
       const mode = p.v || p.boarding || p.exiting ? MODE.walk : p.kid ? MODE.wave : p.talk ? MODE.talk : MODE.idle;
       if (mode !== p.mode) { p.mode = mode; setMode(im, p.idx, mode); }
     }
-    for (const im of Object.values(meshes)) im.instanceMatrix.needsUpdate = true;
     if (fobW.length) {
       const { pts, segL, tot, fm, fl } = fobW;
       for (const w of fobW) {
@@ -211,10 +208,10 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
         const dx = (a1.x - a0.x) * w.dir, dz = (a1.z - a0.z) * w.dir; e.set(0, Math.atan2(-dz, dx), 0); q.setFromEuler(e);
         const b = fl[w.kind][w.idx]; sc.set(b.girth, b.h, b.girth); m4.compose(v, q, sc); fm[w.kind].setMatrixAt(w.idx, m4);
       }
-      for (const im of Object.values(fm)) im.instanceMatrix.needsUpdate = true;
     }
     flag.rotation.z = Math.sin(t * 6) * 0.25;
   };
+  api.show = (V) => { for (const k in meshes) meshes[k].show(V); }; // every picture: who of them is in sight
   // board(side, lineD): passengers on that platform walk to the doors of the train standing on the track at lineD
   // board(lineD): passengers on the platform face beside the track at lineD walk to the doors of the train standing there
   api.board = (lineD = 0, train=null) => {

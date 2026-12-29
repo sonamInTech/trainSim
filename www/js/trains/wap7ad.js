@@ -2,7 +2,7 @@
 // drawings of 37873 (rail level y = 0, middle x = 0, x towards cab 1, z to the right). Driving cab: adCab.js.
 // The bent nose is one function: skin(y, z) gives a point of the painted surface, and every fitting on it is laid on that.
 import { THREE, V3, PI, Batch, box, cyl, panel, frameGeo, extrude, canvasTex, decal, textDecal, sideDecal, insulatorGeo, tubeAlong, clamp, lerp, smooth, FONT, flagDraw } from '../lib/util.js';
-import { M, liveryMaterial, bands } from '../lib/materials.js';
+import { M, liveryMaterial, bands, oneSided } from '../lib/materials.js';
 import { bentLoco } from '../lib/shell.js';
 import { bogieCoCo, makePantograph, locoMats, sheet, soil } from './components.js';
 import { makeVehicle, collectDecals, lowRoof, settle } from './vehicle.js';
@@ -39,7 +39,7 @@ function mats() {
   AD = {
     louvre: std({ map: slats, roughness: 0.5, metalness: 0.3 }),
     // running gear in dark grey (Sona's choice, not the khaki of the drawings), and a lighter shade for tanks, boxes and covers. Vertex colours carry shadow and dust (soil)
-    paint: std({ color: 0x404347, roughness: 0.62, metalness: 0.06, vertexColors: true }), pale: std({ color: 0x5b5f63, roughness: 0.5, metalness: 0.06, vertexColors: true }), wheel: std({ color: 0x44474a, roughness: 0.6, metalness: 0.25 }), rim: std({ color: 0xd2d3d2, roughness: 0.28, metalness: 0.55 }), silver: std({ color: 0xb4b9c0, roughness: 0.42, metalness: 0.4 }), tin: std({ color: 0xc6cacf, roughness: 0.45, metalness: 0.3 }), amber: std({ color: 0xf2a00f, roughness: 0.42 }), socket: std({ color: 0x1b36a6, roughness: 0.38 }), cream: std({ color: 0xdedbd2, roughness: 0.5 }), orange: std({ color: 0xe8562a, roughness: 0.5 }), brown: std({ color: 0xa4683c, roughness: 0.7 }), rust: std({ color: 0x7a4128, roughness: 0.85 }),
+    paint: oneSided(std({ color: 0x404347, roughness: 0.62, metalness: 0.06, vertexColors: true })), pale: std({ color: 0x5b5f63, roughness: 0.5, metalness: 0.06, vertexColors: true }), wheel: std({ color: 0x44474a, roughness: 0.6, metalness: 0.25 }), rim: std({ color: 0xd2d3d2, roughness: 0.28, metalness: 0.55 }), silver: std({ color: 0xb4b9c0, roughness: 0.42, metalness: 0.4 }), tin: std({ color: 0xc6cacf, roughness: 0.45, metalness: 0.3 }), amber: std({ color: 0xf2a00f, roughness: 0.42 }), socket: std({ color: 0x1b36a6, roughness: 0.38 }), cream: std({ color: 0xdedbd2, roughness: 0.5 }), orange: std({ color: 0xe8562a, roughness: 0.5 }), brown: std({ color: 0xa4683c, roughness: 0.7 }), rust: std({ color: 0x7a4128, roughness: 0.85 }),
     led: std({ map: led, roughness: 0.25, metalness: 0.25 }), lamp: std({ map: lamp, roughness: 0.16, metalness: 0.1 }), glass: new THREE.MeshPhysicalMaterial({ map: glass, transparent: true, roughness: 0.12, metalness: 0.05, clearcoat: 0.6, envMapIntensity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
   return AD;
