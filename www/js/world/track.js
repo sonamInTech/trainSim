@@ -17,66 +17,78 @@ export function initTrackMaterials(lite = false) {
   TRACK_MAT.lite = lite; // phones / Low: plain box sleepers (12 triangles) and no rail clips (sub-pixel at those resolutions)
   if (TRACK_MAT.rail) { TRACK_MAT.sleeperGeo = TRACK_MAT.sleepers[lite ? 1 : 0]; return TRACK_MAT; }
   TRACK_MAT.wirePx = { value: 0.001 };
-  // ballast: crushed granite (assets/tex, 2.4 x 2.55 m). Where sleepers come so close together on the screen that they would
-  // shimmer, they sink out of the bed and the shader goes on with their bands (8 per 4.8 m along u, 2.7 m wide across v). The
-  // band has the sleeper's own colour, laid on after the dirt of the stones, so the change cannot be seen
+  TRACK_MAT.clipRange = { value: 65 };
+  // The ballast UVs follow the alignment even on loops. Keep eight sleepers
+  // per 4.8 m tile, with the same phase as the 60 cm instance grid.
   TRACK_MAT.ballast = new THREE.MeshStandardMaterial({ map: photo('ballast', { repeat: 2 }), normalMap: photo('ballast-n', { srgb: false, repeat: 2 }), normalScale: new THREE.Vector2(0.67, 0.67), roughness: 0.96, vertexColors: true, color: STONE }); // dark grey granite
   TRACK_MAT.ballast.onBeforeCompile = (sh) => {
     sh.fragmentShader = 'float slBand = 0.0;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-  { vec2 bu = vMapUv * 0.5; float fw = fwidth(bu.x * 8.0), hw = mix(0.2, 0.27, smoothstep(0.1, 0.35, fw)), band = 1.0 - smoothstep(hw - fw, hw + fw, abs(fract(bu.x * 8.0 + 0.5) - 0.5)); band = mix(band, 0.6, smoothstep(0.35, 0.9, fw)); // low over the track the raised sleepers hide much of the stone between them
-    // Tie shadows and the rusty fines below the running faces. Use
-    // track metres here, independent of the stone tile and camera.
+  { vec2 bu = vMapUv * 0.5;
+    float pitch=bu.x*8., phase=abs(fract(pitch+.5)-.5);
+    // Cycles per pixel measured perpendicular to the projected ties. Filter
+    // the edges first, then converge to mean coverage at the Nyquist limit.
+    float fw=length(vec2(dFdx(pitch),dFdy(pitch)));
+    float aa=clamp(.48*fw,.008,.24), unresolved=smoothstep(.32,.54,fw);
+    float band=1.-smoothstep(.18-aa,.18+aa,phase);
+    band=mix(band,.36,unresolved);
     float lateral=abs((bu.y-.5)*5.1), rail=abs(lateral-.874);
     float soil=smoothstep(2.12,2.98,lateral+.21*sin(bu.x*9.1)+.07*sin(bu.x*45.));
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.82,.71,.52)+vec3(.043,.034,.017),soil);
-    float tie=abs(fract(bu.x*8.0+.5)-.5);
-    float tieShade=(1.-smoothstep(.16,.315,tie))*(1.-smoothstep(1.33,1.48,lateral))*(1.-smoothstep(.06,.25,fw));
+    float footprint=1.-smoothstep(1.33,1.42,lateral);
+    float tieShade=mix(1.-smoothstep(.16,.315,phase),.475,unresolved)*footprint;
     float rust=1.-smoothstep(.055,.39,rail);
     float oil=(1.-smoothstep(.04,.52,lateral))*(.5+.5*sin(bu.x*1.2+sin(bu.x*.3)));
-    diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.59,.44),rust*.78)*(1.-.32*tieShade-.24*oil);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.59,.44),rust*.78)*(1.-.4*tieShade-.24*oil);
     diffuseColor.rgb*=1.-.36*(1.-smoothstep(.063,.13,rail));
-    slBand = band * step(abs(bu.y - 0.5), 0.2647) * smoothstep(0.09, 0.17, fw); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.155, 0.145, 0.131), slBand); }`)
+
+    // Match the darker exposed faces and iron seats as the geometry recedes.
+    // A telephoto lens can still resolve ties beyond the instance cutoff.
+    float lod=max(smoothstep(.23,.42,fw),smoothstep(300.,375.,length(vViewPosition)));
+    float seat=1.-smoothstep(.13,.20,rail);
+    vec3 concrete=vec3(.205,.191,.17)*mix(vec3(1.),vec3(.82,.59,.44),rust);
+    concrete*=1.-.63*seat-.10*oil;
+    diffuseColor.rgb*=1.-lod*footprint*.49;
+    slBand=band*footprint*lod;
+    diffuseColor.rgb=mix(diffuseColor.rgb,concrete,slBand);
+
+    // Fine stone mipmaps average to grey at grazing angles. Sample the same
+    // granite at a coarser scale so patches of dark fines remain between rails.
+    float fines=texture2D(map,vMapUv*vec2(.105,.23)+.37).g;
+    diffuseColor.rgb*=1.+smoothstep(.09,.52,fw)*clamp((fines-.215)*2.6,-.38,.34); }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, slBand)); rX = mix(rX, vec3(1.0), slBand);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  { float dry = smoothstep(0.35, 0.7, roughnessFactor); reflectedLight.directSpecular *= 1.0 - 0.8 * dry; reflectedLight.indirectSpecular *= 1.0 - 0.8 * dry; } // dry stones have no sheen, wet ones do');
   };
-  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast4'; tunnelLit(TRACK_MAT.ballast); relief(TRACK_MAT.ballast, 'ballast', { repeat: 2, depth: 0.016, steps: 12, near: 8, far: 21, wet: 0.7 }); // stones stand about 5 cm proud
+  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast5'; tunnelLit(TRACK_MAT.ballast); relief(TRACK_MAT.ballast, 'ballast', { repeat: 2, depth: 0.016, steps: 12, near: 8, far: 21, wet: 0.7 }); // stones stand about 5 cm proud
   // rails: bright worn running band, steel head, rusty web and foot (colours per profile vertex)
   TRACK_MAT.rail = weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.25, side: THREE.DoubleSide }), { scale: 1.3, bump: 0 }); tunnelLit(TRACK_MAT.rail);
   TRACK_MAT.railTop = new THREE.MeshStandardMaterial({ color: 0xbfc2c1, roughness: 0.28, metalness: 0.48 }); tunnelLit(TRACK_MAT.railTop);
   // PSC sleepers: weathered concrete with aggregate speckle, normal map & smooth distance sink to prevent Moire aliasing
   TRACK_MAT.sleeper = new THREE.MeshStandardMaterial({ map: photo('grain'), normalMap: photo('grain-n', { srgb: false }), roughness: 0.93, vertexColors: true }); TRACK_MAT.sleeper.color.setRGB(0.73, 0.705, 0.65);
-  TRACK_MAT.sleeper.onBeforeCompile = (sh) => {
-    sh.uniforms.uWirePx = TRACK_MAT.wirePx;
-    sh.vertexShader = 'uniform float uWirePx;\n' + sh.vertexShader.replace(
-      '#include <project_vertex>',
-      `vec4 trPos = vec4( transformed, 1.0 );
-      #ifdef USE_BATCHING
-        trPos = batchingMatrix * trPos;
-      #endif
-      #ifdef USE_INSTANCING
-        trPos = instanceMatrix * trPos;
-      #endif
-      vec4 mvCheck = modelViewMatrix * trPos;
-      { // pixels from one sleeper to the next, as seen from here
-        vec3 along = vec3(1.0, 0.0, 0.0);
-      #ifdef USE_INSTANCING
-        along = mat3(instanceMatrix) * along;
-      #endif
-        float dc = length(mvCheck.xyz), px = 0.6 * length(cross(mvCheck.xyz / dc, mat3(modelViewMatrix) * along)) / (dc * uWirePx);
-        transformed.y -= (1.0 - smoothstep(2.6, 4.6, px)) * 0.15; }
-      vec4 mvPosition = vec4( transformed, 1.0 );
-      #ifdef USE_BATCHING
-        mvPosition = batchingMatrix * mvPosition;
-      #endif
-      #ifdef USE_INSTANCING
-        mvPosition = instanceMatrix * mvPosition;
-      #endif
-      mvPosition = modelViewMatrix * mvPosition;
-      gl_Position = projectionMatrix * mvPosition;`
-    );
-  };
-  TRACK_MAT.sleeper.customProgramCacheKey = () => 'ir-sleeper-sink2'; tunnelLit(TRACK_MAT.sleeper, { instanced: true });
   TRACK_MAT.clip = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.69, metalness:.28 });
+  // Keep fasteners attached through the fade. Measure spacing perpendicular
+  // to the projected sleeper, also when viewing adjacent tracks obliquely.
+  for (const mat of [TRACK_MAT.sleeper, TRACK_MAT.clip]) {
+    const clip = mat === TRACK_MAT.clip;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uWirePx = TRACK_MAT.wirePx;
+      if (clip) sh.uniforms.uClipRange = TRACK_MAT.clipRange;
+      sh.vertexShader = 'uniform float uWirePx, uClipRange;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec3 eye = (modelViewMatrix * instanceMatrix[3]).xyz;
+        vec3 up = modelViewMatrix[1].xyz;
+        ${clip ? 'eye -= .107 * up;' : ''}
+        float dc = max(.001, length(eye));
+        vec3 across = mat3(modelViewMatrix) * instanceMatrix[2].xyz;
+        float side = length(cross(eye, across));
+        float px = .6 * abs(dot(eye, up)) / (max(.001, side) * dc * uWirePx);
+        float detail = smoothstep(1.8, 3.3, px) * (1. - smoothstep(300., 375., dc));
+        ${clip ? 'transformed = mix(vec3(0.,0.,.021), transformed, detail * (1. - smoothstep(.74 * uClipRange, uClipRange, dc)));' : ''}
+        transformed.y -= (1. - detail) * .15;
+      #endif`);
+    };
+    mat.customProgramCacheKey = () => clip ? 'ir-clip-fade1' : 'ir-sleeper-sink3';
+  }
+  tunnelLit(TRACK_MAT.sleeper, { instanced: true });
   TRACK_MAT.wire = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.4, metalness: 0.85 }); tunnelLit(TRACK_MAT.wire);
   // wires are thinner than a pixel from a few metres on: hold them near one pixel, so they stay lines instead of flickering dashes
   { const w = TRACK_MAT.wire, prev = w.onBeforeCompile, key = w.customProgramCacheKey;
@@ -84,9 +96,14 @@ export function initTrackMaterials(lite = false) {
   { float dw = length((modelViewMatrix * vec4(position, 1.0)).xyz); transformed += aOff * max(0.0, uWirePx * dw * mix(0.5, 0.2, smoothstep(90.0, 500.0, dw)) - 0.007); }`); };
     w.customProgramCacheKey = () => 'wire' + key.call(w); }
   TRACK_MAT.mast = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.28 });
-  // two sleepers: the moulded one, and a plain box for phones / Low (white vertex colours: the material multiplies by them)
-  const full = sleeperGeometry(), bb = new THREE.Box3().setFromBufferAttribute(full.attributes.position), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
-  const plain = new THREE.BoxGeometry(sz.x * 0.86, sz.y, sz.z).translate(c.x, c.y, c.z); plain.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(plain.attributes.position.count * 3).fill(1), 3));
+  // The Low box ends at the concrete seat height, below the metal fittings.
+  const full = sleeperGeometry(), plain = new THREE.BoxGeometry(.219, .204, 2.75).translate(0, .002, 0);
+  const shades = [];
+  for (let i=0; i<plain.attributes.normal.count; i++) {
+    const shade = plain.attributes.normal.getY(i) > .5 ? 1 : .43;
+    shades.push(shade, shade, shade);
+  }
+  plain.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
   full.userData.shared = plain.userData.shared = true; TRACK_MAT.sleepers = [full, plain]; TRACK_MAT.sleeperGeo = TRACK_MAT.sleepers[lite ? 1 : 0];
   TRACK_MAT.chip = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.99,flatShading:true});
   // Let close stones settle into their texture before the 36 m groups
@@ -120,25 +137,55 @@ function sleeperGeometry() {
   //          z      foot   top    height
   const K = [[1.375, 0.25, 0.185, 0.045], [1.3, 0.252, 0.178, 0.078], [1.06, 0.255, 0.172, 0.104], [0.70, 0.252, 0.168, 0.094], [0.42, 0.226, 0.142, 0.052], [0, 0.218, 0.132, 0.044]];
   const S = [...K.map(([z, ...r]) => [-z, ...r]), ...K.slice(0, -1).reverse()], pos = [], uv = [], col = [], idx = [], n = 6;
-  S.forEach(([z, f, t, h]) => { [[-f / 2, -0.1], [-t / 2 - 0.008, h - 0.02], [-t / 2 + 0.012, h], [t / 2 - 0.012, h], [t / 2 + 0.008, h - 0.02], [f / 2, -0.1]].forEach(([x, y], j) => { pos.push(x, y, z); uv.push(z / 2.75 * 2 + 0.5, j / 6); const shade=j===0||j===5 ? .43 : j===1||j===4 ? .76 : 1;
+  S.forEach(([z, f, t, h]) => { [[-f / 2, -0.1], [-t / 2 - 0.008, h - 0.02], [-t / 2 + 0.012, h], [t / 2 - 0.012, h], [t / 2 + 0.008, h - 0.02], [f / 2, -0.1]].forEach(([x, y], j) => { pos.push(x, y, z); uv.push(z / 2.75 * 2 + 0.5, j / 6); const shade=j===0||j===5 ? .22 : j===1||j===4 ? .47 : 1;
     const rust=Math.abs(Math.abs(z)-GAUGE_C)<.21;
     col.push(shade,shade*(rust ? .81:1),shade*(rust ? .66:1)); }); });
   for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + 1; idx.push(a, a + n, b, b, a + n, b + n); }
   const e = (S.length - 1) * n; for (let j = 1; j < n - 1; j++) { idx.push(0, j, j + 1); idx.push(e, e + j + 1, e + j); }
   const pad = (z) => { const o = pos.length / 3; for (const [x, w] of [[-0.082, -0.09], [0.082, -0.09], [0.082, 0.09], [-0.082, 0.09]]) { pos.push(x, 0.1045 + (z > 0 ? w : -w) * 0.05, z + w); uv.push(0, 0); col.push(0.2, 0.2, 0.2); } idx.push(o, o + 2, o + 1, o, o + 3, o + 2); }; pad(-0.874); pad(0.874);
+  // A small cast shoulder under each clip remains part of the sleeper
+  // beyond the range of the curved spring mesh. No extra instance batches.
+  for (const rail of [-GAUGE_C, GAUGE_C]) for (const side of [-1, 1]) {
+    const base = pos.length / 3, z = rail + side * .121;
+    for (const dz of [-.039, .039]) for (const [x,y] of [[-.053,.093],[0,.148],[.053,.093]]) {
+      pos.push(x,y,z+dz); uv.push(.5+x,.5+dz); col.push(.19,.11,.072);
+    }
+    idx.push(base,base+1,base+2,base+3,base+5,base+4);
+    for (let j=base;j<base+2;j++) idx.push(j,j+3,j+1,j+1,j+3,j+4);
+  }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   const ng = g.toNonIndexed(); ng.computeVertexNormals(); return ng;
 }
 // elastic rail clip (ERC): a bent steel bar that presses the rail foot, plus its cast-iron insert
 // Rail clips are a hand's width across: kept in 40 m lengths so only those near enough to see are drawn, instead of
 // every clip of a 200 m block.
-const CLIP_RUN = 4 * 66, CLIP_REACH = 77;
+const CLIP_RUN = 4 * 66;
 function addClips(g, all, M) {
   if (M.lite) { all.dispose(); return; }
   const src = all.instanceMatrix.array;
-  for (let a = 0; a < all.count; a += CLIP_RUN) {
-    const n = Math.min(CLIP_RUN, all.count - a), im = new THREE.InstancedMesh(all.geometry, all.material, n); im.instanceMatrix.array.set(src.subarray(a * 16, (a + n) * 16));
-    const mid = (a + (n >> 1)) * 16; im.userData.nearAt = new THREE.Vector3(src[mid + 12], src[mid + 13], src[mid + 14]); im.userData.nearOnly = CLIP_REACH; g.add(im);
+  for (let a = 0; a < all.count;) {
+    // A station batch can jump to the start of another track. Split there
+    // so the clips on one line never inherit the other line's distance.
+    let n = 4;
+    while (n < CLIP_RUN && a + n < all.count) {
+      const i = (a + n) * 16;
+      const prev = i - 4 * 16;
+      if (Math.hypot(src[i+12]-src[prev+12], src[i+14]-src[prev+14]) > 1) break;
+      n += 4;
+    }
+    const im = new THREE.InstancedMesh(all.geometry, all.material, n);
+    im.instanceMatrix.array.set(src.subarray(a * 16, (a + n) * 16));
+    const mid = (a + (n >> 1)) * 16;
+    const centre = new THREE.Vector3(src[mid + 12], src[mid + 13], src[mid + 14]);
+    im.userData.nearAt = centre;
+    // World adds the same camera-dependent fade range used in the shader.
+    let radiusSq = 0;
+    for (let i = a * 16; i < (a + n) * 16; i += 16) {
+      radiusSq = Math.max(radiusSq, (src[i+12]-centre.x)**2 + (src[i+14]-centre.z)**2);
+    }
+    im.userData.nearOnly = Math.sqrt(radiusSq);
+    g.add(im);
+    a += n;
   }
   all.dispose();
 }

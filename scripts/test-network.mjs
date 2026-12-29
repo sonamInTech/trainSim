@@ -653,7 +653,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
 {
   const assert = (await import('node:assert/strict')).default;
   const { buildSignal } = await import('../www/js/world/features.js');
-  const { initTrackMaterials,trackChunk } = await import('../www/js/world/track.js');
+  const { initTrackMaterials,trackChunk,netTrackChunk } = await import('../www/js/world/track.js');
   const path={at:(s,p)=>Object.assign(p,{x:s,y:0,z:0,h:0})};
   for (const kind of ['home','starter','auto']) for(const dir of [1,-1]) {
     const sig={kind,dir,s:15,vd:-2.9*dir,aspect:'R',number:'S101',route:{path:[{turnout:true,d0:5,d1:0}]}};
@@ -706,6 +706,34 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
     assert.ok(Math.abs(Math.min(...head[1])-Math.max(...head[0])-1.676)<.0001);
     const ties=first.children.find(m=>m.material===M.sleeper);
     assert.equal(ties.count,40);
+    // A 200 m chunk boundary is not a multiple of sleeper spacing. Match
+    // the distant bands to instance centres on both sides of the seam.
+    const centres=[];
+    for(const span of [trackChunk(path,199,200,opts),trackChunk(path,200,202,opts)]) {
+      const {position,uv}=span.children.find(m=>m.material===M.ballast).geometry.attributes;
+      const instances=span.children.find(m=>m.material===M.sleeper);
+      const end=position.count-1;
+      for(let i=0;i<instances.count;i++) {
+        const x=instances.instanceMatrix.array[16*i+12];
+        const t=(x-position.getX(0))/(position.getX(end)-position.getX(0));
+        const band=(uv.getX(0)*(1-t)+uv.getX(end)*t)*M.ballast.map.repeat.x*4;
+        assert.ok(Math.abs(band-Math.round(band))<.0001);
+        centres.push(Math.round(band));
+      }
+    }
+    assert.deepEqual(centres,[332,333,334,335,336]);
+    // A multi-track batch must never cull one line's clips with another.
+    const sections=[5.3,10.6].map((d,i)=>({line:'L'+(i+2),kind:'main',s0:0,s1:91,d0:d,d1:d,d:()=>d}));
+    const yard=netTrackChunk(path,0,91,{graph:{sections}},opts);
+    const groups=yard.children.filter(o=>o.geometry===M.clipGeo);
+    assert.equal(groups.reduce((n,o)=>n+o.count,0),lite ? 0 : 2*152*4);
+    for(const o of groups){
+      const {nearAt,nearOnly}=o.userData, m=o.instanceMatrix.array;
+      for(let j=0;j<o.count;j++) {
+        const r=Math.hypot(m[16*j+12]-nearAt.x,m[16*j+14]-nearAt.z);
+        assert.ok(r<=nearOnly+1e-5 && nearOnly<21, 'clip should stay within its own track group');
+      }
+    }
     const bridge=trackChunk(path,0,24,{...opts,bridges:[{s:12,len:28}]});
     assert.ok(!bridge.children.some(m=>m.material===M.ballast || m.name==='Loose ballast'));
     for (const m of first.children) {

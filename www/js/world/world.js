@@ -351,7 +351,13 @@ export class World {
   }
   preload(focusS) { if (this.land) this.land.preload(this.path.world(focusS), focusS); this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
   update(dt, focusS, focusPos, camera, train) {
-    if (camera) TRACK_MAT.wirePx.value = 2 * Math.tan(camera.fov * PI / 360) / Math.max(200, this.renderer.domElement.height);
+    if (camera) {
+      const px = 2 / (camera.projectionMatrix.elements[5] * Math.max(1, this.renderer.domElement.height));
+      TRACK_MAT.wirePx.value = px;
+      // Keep a 12 cm spring visible down to roughly two pixels, with a
+      // ceiling on the number of full-detail fasteners in telephoto views.
+      TRACK_MAT.clipRange.value = clamp(.062 / px, 65, 112);
+    }
     shared.time.value += dt; if (this.land && camera) this.land.update(dt, camera.position, this.lite ? 1.6 : 2.4, focusS, this.landGroups());
     { const far = this.land ? 9500 : 4000; if (camera && camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } }
     const [a, b] = this.wanted(focusS);
@@ -410,7 +416,13 @@ export class World {
       });
     }
     // small track parts (rail clips) only near the camera
-    if (this.nearOnly) { const cp = camera.position; for (const [o, [c, r]] of this.nearOnly) o.visible = (c.x - cp.x) ** 2 + (c.z - cp.z) ** 2 < r * r; }
+    if (this.nearOnly) {
+      const cp = camera.position;
+      for (const [o, [c, r]] of this.nearOnly) {
+        const range = o.geometry === TRACK_MAT.clipGeo ? r + TRACK_MAT.clipRange.value : r;
+        o.visible = (c.x - cp.x) ** 2 + (c.z - cp.z) ** 2 < range * range;
+      }
+    }
     // battery saver only: ground cover (grass, flowers, crops, pebbles) only in the detail chunks
     // within ~330 m; the painted ground texture carries the colour beyond that
     { const G = window.__gfx || this.gfx, cull = !!G.battery, cp = camera.position;
