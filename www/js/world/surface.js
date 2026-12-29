@@ -7,6 +7,7 @@ import { THREE } from '../lib/util.js';
 import { photo, ready } from './photo.js';
 
 export const WET = { value: 0 };
+export const LAMPS = { value: 0 }; // how much the lamps of a station light the scene now (sky.js): they hang over platforms and trains, open ground stays dark
 export const FXU = { relief: { value: 1 }, mir: { value: null }, mirM: { value: new THREE.Matrix4() }, mirY: { value: -999 }, mirK: { value: 0 } };
 export const mirrorList = []; // [mesh, weight] of reflecting surfaces drawn since the last look (filled by reportMirror)
 export function reportMirror(mat, when = () => true) {

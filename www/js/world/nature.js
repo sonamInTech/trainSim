@@ -6,7 +6,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { shared } from './props.js';
 import { NATURAL_GREEN } from './look.js';
 import { photo, ready } from './photo.js';
-import { WET, FXU, MIRROR_GLSL, mirrorUniforms, reportMirror } from './surface.js';
+import { WET, LAMPS, FXU, MIRROR_GLSL, mirrorUniforms, reportMirror } from './surface.js';
 import { dominantRegionAt } from './route.js';
 import { sunThrough, selfGlow, LEAF_SHINE, leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, TREE_LOD, WOOD_LOD, COVER_K, DITHER } from './foliage.js';
 
@@ -36,9 +36,9 @@ const EARTH_HUE = { earth: '1.25, 0.95, 0.59', sand: '1.55, 0.83, 0.41', laterit
 export function upgradeGround(mat, region, land = region) {
   const earth = EARTH[land] || 'earth';
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uTime = shared.time; sh.uniforms.uCloud = cloudShade; sh.uniforms.uWet = WET; sh.uniforms.uStraw=strawTone; sh.uniforms.uTurf = ready(photo('turf', { srgb: false })); sh.uniforms.uSoil = ready(photo(earth, { srgb: false })); sh.uniforms.uSoilD = ready(photo(earth + '-d', { srgb: false })); sh.uniforms.uAerial = ready(photo('aerial', { srgb: false })); sh.uniforms.uLitter = ready(photo('litter', { srgb: false })); sh.uniforms.uTurfD = ready(photo('turf-d', { srgb: false })); sh.uniforms.uRelief = FXU.relief;
+    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uTime = shared.time; sh.uniforms.uCloud = cloudShade; sh.uniforms.uWet = WET; sh.uniforms.uLamps = LAMPS; sh.uniforms.uStraw=strawTone; sh.uniforms.uTurf = ready(photo('turf', { srgb: false })); sh.uniforms.uSoil = ready(photo(earth, { srgb: false })); sh.uniforms.uSoilD = ready(photo(earth + '-d', { srgb: false })); sh.uniforms.uAerial = ready(photo('aerial', { srgb: false })); sh.uniforms.uLitter = ready(photo('litter', { srgb: false })); sh.uniforms.uTurfD = ready(photo('turf-d', { srgb: false })); sh.uniforms.uRelief = FXU.relief;
     sh.vertexShader = 'attribute float aBeach; attribute vec4 aTown; varying vec4 vTown; varying float vBeach; varying vec3 vWPos;\nvarying vec2 vGUv;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGUv = uv; vBeach=aBeach; vTown = aTown;');
-    sh.fragmentShader = `varying vec4 vTown; varying float vBeach; uniform sampler2D uNoise, uTurf, uSoil, uSoilD, uTurfD, uAerial, uLitter; vec3 gPhoto = vec3(1.0), gHue = vec3(${EARTH_HUE[earth]}); float gBare = 0.0, gFall = ${earth === 'sand' ? '0.0' : '0.75'}, gLight = ${{ sand: '0.23', laterite: '0.085', stony: '0.1' }[earth] || '0.1'}; uniform float uTime, uCloud, uWet, uStraw, uRelief; vec3 gBump = vec3(0.0); float gHollow = 1.0;
+    sh.fragmentShader = `uniform float uLamps; varying vec4 vTown; varying float vBeach; uniform sampler2D uNoise, uTurf, uSoil, uSoilD, uTurfD, uAerial, uLitter; vec3 gPhoto = vec3(1.0), gHue = vec3(${EARTH_HUE[earth]}); float gBare = 0.0, gFall = ${earth === 'sand' ? '0.0' : '0.75'}, gLight = ${{ sand: '0.23', laterite: '0.085', stony: '0.1' }[earth] || '0.1'}; uniform float uTime, uCloud, uWet, uStraw, uRelief; vec3 gBump = vec3(0.0); float gHollow = 1.0;
 vec3 rel(vec3 c) { return dot(c, c) < 1e-4 ? vec3(1.0) : c * 2.0; } // a photo divided by its own average
 
 varying vec3 vWPos;
@@ -133,9 +133,10 @@ float gPuddle = 0.0;
     #endif
   }
   #endif
+  diffuseColor.rgb *= 1.0 - 0.66 * uLamps;
 `);
   };
-  mat.customProgramCacheKey = () => 'ground3-' + region + '-' + land;
+  mat.customProgramCacheKey = () => 'ground4-' + region + '-' + land;
   mat.needsUpdate = true;
   return mat;
 }

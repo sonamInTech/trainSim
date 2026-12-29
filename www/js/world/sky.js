@@ -1,6 +1,7 @@
 // Sky dome (gradient, sun, drifting fbm clouds, stars), day/night lighting, weather (fog, rain,
 // thunderstorm lightning) and the adhesion/visibility factors that weather feeds into physics.
 import './look.js';
+import { LAMPS } from './surface.js';
 import { solarPosition } from '../data/geo.js';
 import { THREE, V3, lerp, clamp, smooth, rng } from '../lib/util.js';
 
@@ -324,7 +325,7 @@ export class SkySystem {
       if (this.nextFlash < 0) { this.flashT = 0.35; { const a = Math.random() * 6.283; this.uni.bolt.value.set(Math.cos(a), 0.25 + Math.random() * 0.3, Math.sin(a)).normalize(); } this.nextFlash = 6 + Math.random() * 12; if (this.onThunder) setTimeout(() => this.onThunder && this.onThunder(), 700 + Math.random() * 1500); }
     }
     { // the lamps of a station light its platforms, trains and roofs after dark. lamps: 0 on the open line, 1 between the platforms (world.js)
-      this.lampK = lerp(this.lampK || 0, this.lamps || 0, Math.min(1, dt * 1.5)); const k = Math.round(this.lampK * this.night * 100) / 100; if (k !== this.lit && this.hemi0) { this.lit = k; this.hemi.intensity = this.hemi0.k + 1.35 * k; this.hemi.color.copy(this.hemi0.c).lerp(LAMP, k * 0.85); this.hemi.groundColor.copy(this.hemi0.g).lerp(LAMP_LOW, k * 0.85); } }
+      this.lampK = lerp(this.lampK || 0, this.lamps || 0, Math.min(1, dt * 1.5)); const k = Math.round(this.lampK * this.night * 100) / 100; if (k !== this.lit && this.hemi0) { this.lit = LAMPS.value = k; this.hemi.intensity = this.hemi0.k + 1.35 * k; this.hemi.color.copy(this.hemi0.c).lerp(LAMP, k * 0.85); this.hemi.groundColor.copy(this.hemi0.g).lerp(LAMP_LOW, k * 0.85); } }
     if (this.flashT > 0) { this.flashT -= dt; const f = this.flashT > 0.2 || (this.flashT > 0.05 && this.flashT < 0.12) ? 1 : 0; this.uni.flash.value = f * 0.6; this.hemi.intensity += f * 1.5; } else if (this.uni.flash.value) { this.uni.flash.value = 0; this.apply(); }
   }
 }
