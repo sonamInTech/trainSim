@@ -9,6 +9,7 @@
   "main": "electron/main.cjs",
   "scripts": {
     "test": "node scripts/test-network.mjs",
+    "test:real": "node --no-warnings scripts/test-real.mjs",
     "serve": "npx --yes http-server www -p 8080 -c-1",
     "start": "electron .",
     "exe": "electron-builder --win nsis portable",

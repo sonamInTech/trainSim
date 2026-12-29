@@ -1,8 +1,21 @@
 // Inverse of scripts/real/make.py's local tangent grid (x east, z south).
 // Origins are the rounded centres of the waypoints in make_lines.py, not
 // the bounding box of the finished track, which has overruns at each end.
-const origins = { r_mithila: [26.104, 85.932], r_tirhut: [25.855, 85.428] };
-export const mapped = route => !!route && Object.hasOwn(origins, route.real);
+import { lay } from '../data/real/stationRail.js';
+const origins = {
+  r_punjab: [31.482, 75.229],
+  r_rajasthan: [26.896, 75.52],
+  r_ghats: [18.719, 73.598],
+  bhor: [18.83, 73.364],
+  r_konkan: [16.435, 73.572],
+  r_gangetic: [25.29, 82.474],
+  r_mithila: [26.104, 85.932],
+  r_tirhut: [25.855, 85.428],
+  r_kashmir: [33.11, 74.99],
+};
+// mapped: the two lines of Bihar with their own style of ponds, streets and halls; charted: every line drawn from map data
+export const mapped = route => !!route && (route.real === 'r_mithila' || route.real === 'r_tirhut');
+export const charted = route => !!route && Object.hasOwn(origins, route.real);
 
 export function locationAt(id, x, z) {
   const [lat, lon] = origins[id];
@@ -47,7 +60,18 @@ export function gridPoint(id, lat, lon) {
 // about 37.5 degrees. Their outer faces straddle the station pin unevenly.
 export function decodeLine(id, raw) {
   const line = { step:raw.step, x:raw.x.map(v=>v/10), z:raw.z.map(v=>v/10), y:raw.y.map(v=>v/100) };
-  if (!Object.hasOwn(origins,id)) return line;
+  if (lay[id]) { // the bank of tracks at every station lies where the map has it
+    const knots = lay[id], n = line.x.length, x = line.x.slice(), z = line.z.slice(); let k = 0;
+    for (let i=0; i<n; i++) {
+      const s = i*line.step; while (k<knots.length-2 && knots[k+1][0]<s) k++;
+      const [a,p] = knots[k], [b,q] = knots[k+1], t = Math.min(1,Math.max(0,(s-a)/(b-a||1)));
+      const d = p+(q-p)*t*t*t*(10+t*(-15+6*t)); if (!d) continue;
+      const j = Math.max(0,i-1), m = Math.min(n-1,i+1), h = Math.atan2(z[m]-z[j],x[m]-x[j]);
+      line.x[i] -= Math.sin(h)*d; line.z[i] += Math.cos(h)*d;
+    }
+    return line;
+  }
+  if (id !== 'r_mithila' && id !== 'r_tirhut') return line;
   shiftBanks(id, line);
   const dir = id === 'r_mithila' ? 1 : -1;
   const stop = dir === 1 ? 75330 : 1060;

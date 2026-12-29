@@ -4,7 +4,7 @@ import { THREE, Batch, box, canvasTex, FONT } from '../lib/util.js';
 
 const bay = 5.4;
 export function entranceBays(st) {
-  if (!st.bihar) return 0;
+  if (!st.site?.bihar) return 0;
   if (st.id === 'SPJ') return 25;
   if (st.id === 'MBI') return 17;
   return st.size === 'halt' ? 3 : 0;
@@ -162,7 +162,7 @@ export function mappedOffice(frame, st, S, boardDecal) {
   const b = new Batch(), floors = st.id==='KRBP' ? 1 : st.id==='MFP' ? 2 : 3;
   const cream = new THREE.Color('#eedcc0'), red = new THREE.Color('#9d4030');
   const glass = new THREE.Color('#394e55'), stone = new THREE.Color('#b2a798');
-  for (const ring of st.bihar.offices) {
+  for (const ring of st.site.offices) {
     const outline = new THREE.Shape(ring.map(([x,z])=>new THREE.Vector2(x,-z)));
     const slab = (y,h,c) => b.add(new THREE.ExtrudeGeometry(outline,{depth:h,bevelEnabled:false}),
       S.plain,0,y,0,-Math.PI/2,0,0,1,1,1,c);

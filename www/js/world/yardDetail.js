@@ -43,7 +43,7 @@ export function* yardDetail(world, st, group, trees) {
     for (const {x,z,s,d,u} of run) {
       // Stop short of a level road or pond. Only the main network has
       // controlled crossings. Track in the fine strip uses its height.
-      if (Number.isFinite(land.ponds.at(x,z)) || land.roads.hit(x,z)<1.5) {
+      if (Number.isFinite(land.ponds?.at(x,z)) || land.roads.hit(x,z)<1.5) {
         addTrack(group,part);
         part = [];
         continue;
@@ -54,6 +54,7 @@ export function* yardDetail(world, st, group, trees) {
     addTrack(group,part);
     yield;
   }
+  if (!land.corridor) return;
   // Fill gaps along banks and streets using WorldCover and the colour of
   // the local Sentinel sample. Yard trees are taken from the building kit.
   const rand = rng(Math.round(st.lat*100000));

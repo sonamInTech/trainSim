@@ -319,6 +319,8 @@ for l in A:
     for n,a in J:
         if n not in place: z=g.interpolate(g.project(shapely.Point(f(a))));place[n]=np.array([z.x,z.y])
     if (radius(q)<BEND[l['k']]*.45).any(): tight+=1
+for l in A: # a hairpin left where two junctions held a road too tightly opens out; its side roads follow below
+    if l['k']<3 and radius(dense(l['q'],STEP)).min()<8 and not l['x']: l['q']=smooth(l['q'],2,[],3)
 # ---- every end lies exactly on the road it meets, also where that one was moved later
 G_=[shapely.LineString(l['q']) for l in A];TR=shapely.STRtree(G_)
 for i,l in enumerate(A):

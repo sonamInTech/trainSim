@@ -1,3 +1,4 @@
+import { crossBend } from './roadShape.js';
 import { roadRows, sampleRoad, ribbonGeometry } from './roadRibbon.js';
 import { photo, weather } from './photo.js';
 import { bridgeLayout } from './bridgeLayout.js';
@@ -122,7 +123,7 @@ export function buildCrossing(path, lc, ground = null) {
 }
 // a highway crossing the track at s, spanning out into the distant hills (-580..580 m) following terrain & bend
 function crossingSample(path, ground, s, d) {
-  const p = path.at(s, {}), sr = s + Math.sin(Math.max(0, Math.abs(d) - 110) / 175) * 26;
+  const p = path.at(s, {}), sr = s + crossBend(d);
   const ty = ground ? Math.max(ground.height(sr,d),ground.height(sr-4,d),ground.height(sr+4,d))+.16 : p.y+.04;
   const isDbl = !!(ground && ground.net && ground.net.double);
   const trackMin = -3.8, trackMax = isDbl ? 9.1 : 3.8;
@@ -148,8 +149,9 @@ export function crossRoadY(path,ground,s,d) {
 }
 /* ---------- parallel road segment with smooth curved horizon exits at both ends ---------- */
 export function roadDAt(a, b, d, s) {
-  const tA = smooth(a + 220, a, s), tB = smooth(b - 220, b, s);
-  return d + Math.sign(d || 1) * (tA * tA + tB * tB) * 440;
+  // a true arc of 140 m, then straight away from the line at 62 degrees: the shape of a built road, never a hook
+  const L = Math.min(360, (b - a) / 2), u = Math.max(0, a + L - s, s - b + L), R = 140, m = R * 0.883;
+  return d + Math.sign(d || 1) * (u < m ? R - Math.sqrt(R * R - u * u) : R * 0.5305 + (u - m) * 1.8807);
 }
 // Test the actual curved exits and crossings, not just the main highway
 // offset. Houses in classic villages are scattered on both sides of them.
@@ -157,7 +159,7 @@ export function nearHighway(ground,s,d,radius) {
   const margin=radius+4.6;
   for (const c of ground.crossings || []) {
     if (Math.abs(s-c)>margin+26 || Math.abs(d)>580+margin) continue;
-    const bend=Math.sin(Math.max(0,Math.abs(d)-110)/175)*26;
+    const bend=crossBend(d);
     if (Math.abs(s-c-bend)<margin*1.03) return true;
   }
   for (const [a,b,offset] of ground.route?.roads || []) {
@@ -173,9 +175,10 @@ export function nearHighway(ground,s,d,radius) {
 export function highwayRows(path,ground,a,b,d) {
   const cache=ground.highwayRows ||= new Map(), key=[a,b,d].join(':');
   if (cache.has(key)) return cache.get(key);
-  const rows=[],count=Math.ceil((b-a)/5);
-  for (let i=0;i<=count;i++) {
-    const s=lerp(a,b,i/count), dc=roadDAt(a,b,d,s), p=path.world(s,dc);
+  const rows=[],at=[a];
+  for (let s=a;s<b-.01;) { const e=Math.min(s-a,b-s)<364 ? 2.5 : 5; s=s+e*1.4>b ? b : s+e; at.push(s); } // closer on the curved exits
+  for (const s of at) {
+    const dc=roadDAt(a,b,d,s), p=path.world(s,dc);
     const deck=!!ground.deckAt?.(s,d) && Math.abs(dc-d)<4;
     let y=(deck ? ground.roadY(s,d) : Math.max(ground.height(s,dc-4),ground.height(s,dc),
       ground.height(s,dc+4)))+.1;

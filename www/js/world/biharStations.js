@@ -1,4 +1,5 @@
 import { mappedWays } from './railDetail.js';
+import { stationRail } from '../data/real/stationRail.js';
 
 // Art direction for the two offline lines. All distances below are design
 // choices in the simulator, constrained by its platform and overhead grid.
@@ -42,6 +43,7 @@ function profile(route, station) {
 // deck. Platform counts do not always agree, so never assign a distant
 // outline across the yard. Keep operational stopping limits unchanged.
 export function stationProfile(route, station, path, plats) {
+  if (stationRail[route.real]?.[station.id]) return chartedProfile(route, station, path, plats);
   let p = profile(route,station);
   if (route.works !== 'bihar') return null;
   const at = path.at(station.s,{}), u = Math.cos(at.h), v = Math.sin(at.h);
@@ -83,13 +85,31 @@ export function stationProfile(route, station, path, plats) {
     const x=ring.map(point=>point[0]), z=ring.map(point=>point[1]);
     return [Math.min(...x),Math.max(...x),Math.min(...z),Math.max(...z)];
   });
-  return { ...p, bridges, decks, offices, lots };
+  return { ...p, bihar:true, bridges, decks, offices, lots };
+}
+
+// The other lines from map data: footbridges and the length of every platform after the map; roofs are plain sheets on posts, short at
+// halts and wayside stations, longer the bigger the station is. The station building itself comes from StationGenerator.
+const sheets = { r_punjab:'#8fa0ab', r_rajasthan:'#b3aa98', r_ghats:'#9fa9ae', bhor:'#9fa9ae', r_konkan:'#a5a69c', r_gangetic:'#97a2a8', r_kashmir:'#8e5148' };
+function chartedProfile(route, station, path, plats) {
+  const at = path.at(station.s,{}), u = Math.cos(at.h), v = Math.sin(at.h), edges = [];
+  for (const {kind,points} of mappedWays(route.real,station)) if (kind === 'platform') {
+    const s = points.map(([x,z]) => (x-at.x)*u+(z-at.z)*v).sort((a,b)=>a-b), d = points.map(([x,z]) => (z-at.z)*u-(x-at.x)*v);
+    edges.push({ a:s[0], b:s.at(-1), mid:(Math.min(...d)+Math.max(...d))/2 });
+  }
+  const decks = plats.map(plat => {
+    const mid = (plat.a+plat.b)/2, e = edges.filter(e=>Math.abs(e.mid-mid)<9).sort((a,b)=>Math.abs(a.mid-mid)-Math.abs(b.mid-mid))[0];
+    return e ? [e.a,e.b] : null;
+  });
+  const L = station.platLen, span = { halt:44, small:74, medium:120, major:200 }[station.size] ?? 60;
+  return { roof:sheets[route.real], span:Math.min(span,L/2-14), split:station.size==='halt'||station.size==='small',
+    bridges:stationRail[route.real][station.id].at.map(m=>m/L), decks, offices:[], lots:[] };
 }
 
 // Intersect each shelter with the clear zones around the footbridge stairs.
 // Use these same intervals for the sheet, its supports and hanging signs.
 export function shelterRuns(st, platform, bridges, gap) {
-  const p = st.bihar;
+  const p = st.site;
   const entrance = st.side ? st.plats.at(-1) : st.plats[0];
   const edge = p.decks?.[st.plats.indexOf(platform)];
   const lo = Math.max(-st.platLen/2+12,edge ? edge[0]+6 : -Infinity);
@@ -110,6 +130,6 @@ export function shelterRuns(st, platform, bridges, gap) {
 
 // Keep procedural buildings, trees and car parks clear of custom halls.
 export function officeAt(st,s,d,r=0) {
-  return st.bihar?.lots?.some(([a,b,c,e]) =>
+  return st.site?.lots?.some(([a,b,c,e]) =>
     s-st.s>=a-r && s-st.s<=b+r && d>=c-r && d<=e+r);
 }

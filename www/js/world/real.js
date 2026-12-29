@@ -54,7 +54,7 @@ export class RealLand {
     Object.assign(this, { data, route, path, layout, net }); this.group = new THREE.Group(); this.bore = section(!!route.double); this.tiles = new Map(); this.p = {}; this.q = { s: 0, d: 0 }; this.rgb = [0, 0, 0]; for (const st of layout.stations) { const w = path.world(st.s); st.lx = w.x; st.lz = w.z; }
     this.sq = new Map(); this.secs = new Map(); this.cells = new Map(); this.lanes = []; this.pool = []; this.inbox = []; this.n10 = Math.floor((path.length - 1) / 10); this.last = null; this.lastK = -1; this.lcs = layout.crossings.map((c) => ({ ...c, ...(route.lc[c.s] || {}) })); for (const c of layout.crossings) Object.assign(c, route.lc[c.s] || {});
     this.roads = new Roads(this); this.hilly = !!route.hilly; this.fields = []; this.spans = []; for (const b of route.bridges) { const p = this.spans.at(-1); if (p && p.more) { const a = p.s - p.len / 2, e = b.s + b.len / 2; p.s = (a + e) / 2; p.len = e - a; p.depth = Math.max(p.depth, b.depth); p.more = b.more; } else this.spans.push({ ...b }); } /* a long bridge comes in lengths: for the land it is one */ this.corridor = mapped(route);
-    this.sidings = this.corridor ? new YardRails(route,path,layout,net) : null;
+    this.sidings = new YardRails(route,path,layout,net);
     this.ponds = this.corridor ? new PondBed() : null;
     this.mid = route.double ? 2.65 : 0;
     this.rough = this.corridor ? 0.08 : this.hilly ? 1.5 : 0.3; this.clock = 0;
@@ -141,7 +141,7 @@ export class RealLand {
   bare(s, d, small) {
     if (!small && Math.abs(d - this.mid) < 22 && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
-    if (this.ponds && (Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x,z,5))) return true;
+    if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x,z,5)) return true;
     const g = this.square(x, z); if (!g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] || this.wet(x, z) > 0.12 || this.roads.hit(x, z) < (small ? 1.1 : 3)) return true;
     const c = this.cover(x, z); if (c === BUILT) return hash2(x * 3 | 0, z * 3 | 0) < (small ? 0.5 : 0.6); if (c === CROP) return small ? this.crop(x, z) !== 0 : hash2(x * 3 | 0, z * 3 | 0) < 0.93; return c === BARE && hash2(x | 0, z | 0) < 0.8;
   }
@@ -209,12 +209,12 @@ export class RealLand {
       // near() reuses a scratch record. Road clearance checks below call it
       // again, so keep the centre's chainage independent of the last corner.
       const centre = this.near(x, z), q = centre && { s: centre.s, d: centre.d };
-      if (this.ponds && (Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x,z))) continue;
+      if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x,z)) continue;
       if (S.icons.some((e) => e.l ? this.isTaken(x, z) && this.onField(e, x, z) : (x - e.x) ** 2 + (z - e.z) ** 2 < ((e.r || 0) + l * 0.4) ** 2)) continue;
       if (q) {
         const half = this.corridor ? crossTrackRadius(l, w, a - this.path.at(q.s, SP).h) : Math.max(w, l) * 0.5;
         const margin = this.corridor ? 6 + this.mid + half : 9 + half * 0.8;
-        if (Math.abs(q.d - this.mid) < margin && !this.route.tunnels.some((t) => q.s > t.s0 + 12 && q.s < t.s1 - 12)) continue; if (this.layout.stations.some((st) => officeAt(st,q.s,q.d,half+2) || q.s > st.s0 - 70 && q.s < st.s1 + 70 && q.d > stationLand(st)[0] - 4 - half && q.d < stationLand(st)[1] - 2 + half)) continue; }
+        if (Math.abs(q.d - this.mid) < margin && !this.route.tunnels.some((t) => q.s > t.s0 + 12 && q.s < t.s1 - 12)) continue; if (this.layout.stations.some((st) => officeAt(st,q.s,q.d,half+2) || q.s > st.s0 - 70 && q.s < st.s1 + 70 && q.d > stationLand(st)[0] - 4 - half && q.d < stationLand(st)[1] - 2 + half || (st.size === 'major' || st.size === 'medium') && Math.abs(q.s - st.s) < 75 + half && (st.side ? q.d > 0 && q.d < stationLand(st)[1] + 28 + half : q.d < 0 && q.d > stationLand(st)[0] - 28 - half) /* the forecourt */)) continue; }
       // Allow a small setback for overhangs and the road shoulder. Keep
       // nearby houses by shifting shallow overlaps away from the roadway.
       const setback=1.15;

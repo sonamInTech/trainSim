@@ -101,3 +101,6 @@ export function levelProfile(y,dist,grade,lower,upper) {
     }
   }
 }
+
+// How far the side road of a level crossing swings along the line at the distance d from it: straight over the rails, then one long easy curve
+export const crossBend = (d) => 13 * (1 - Math.cos(Math.min(Math.PI, Math.max(0, Math.abs(d) - 60) / 165)));

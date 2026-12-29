@@ -17,6 +17,18 @@ so a run that broke off goes on where it stopped.
    haze picture by picture, evens out pictures of different days, writes the sections and `lines.js` (always for all lines, so keep
    every `work/<line>` folder, or restore them by running the steps again). `notone` rewrites only `lines.js`.
 
+6. Roads and stations, both from the Overture tables (`segment`, `infrastructure`, and the station buildings out of `building`; cut to
+   the box of the line). Needs `numpy scipy shapely pyarrow`. First the stations, because they move the track a little:
+   `python stations.py <line> segments.parquet infrastructure.parquet buildings.parquet > <line>.sta.json` for every line, then
+   `python stations.py write *.sta.json`: number of tracks, middle and length of the platforms and side of the building go to
+   `lines.js`; platforms, footbridges, sidings and the sideways shift of the tracks to `data/real/stationRail.js`. Published numbers
+   of platforms are in `HAND`. (The two lines of Bihar keep their own `biharRail.js`.)
+   Then `node frame.mjs <line> > frame.json` (the finished track with gates, bridges, stations) and
+   `python roads.py <line> frame.json segments.parquet skip/<line>.json`: only roads that lead somewhere, each one smooth curve ending
+   on the road it meets. Check with `node ../audit-roads.mjs <line>`: loose ends, pinched bends and steps within 600 m of the
+   track. What it finds can be added to `skip/<line>.json` ([class, x, z]). Run steps 5 and 6 in this order: `finish.py` writes the
+   raw roads and stations again.
+
 Reading a satellite picture: Esri allows drawing from World Imagery inside its own apps and sharing the drawing, never the picture
 (see `www/assets/real/CREDITS.md`). What was read there is kept in `drawn.json` (kilns, landmarks, ponds) and in `MORE` in `finish.py`
 (side of the station building, number of footbridges, plain platform roofs). Google, Apple, Bing and Bhuvan do not allow it.

@@ -1,3 +1,4 @@
+import { crossBend } from './roadShape.js';
 import { townExtent } from './cityStyles.js';
 import { section, cutSlope, CREST } from './tunnel.js';
 import { forestAt } from './forest.js';
@@ -223,7 +224,7 @@ export class Ground {
     }
     // level-crossing roads extend out toward the horizon along a gentle bend so they never chop abruptly into a hillside
     for (const c of this.crossings) if (Math.abs(d) < 620) {
-      const sRoad = c + Math.sin(Math.max(0, Math.abs(d) - 110) / 175) * 26;
+      const sRoad = c + crossBend(d);
       if (Math.abs(s - sRoad) < 58) {
         const k = (1 - smooth(10, 52, Math.abs(s - sRoad))) * (1 - smooth(540, 620, Math.abs(d)));
         const crossY = lerp(p.y - 0.3, nat, smooth(25, 220, Math.abs(d)));

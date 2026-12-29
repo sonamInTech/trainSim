@@ -1,4 +1,4 @@
-import { mapped } from './world/corridor.js';
+import { charted } from './world/corridor.js';
 import { openRouteMap } from './routeMap.js';
 import { stationButton } from './stationPicker.js';
 // Indian Railways: The Ultimate Journey: app shell, screens, input and the main loop.
@@ -441,7 +441,7 @@ function openFree() {
   preferredFormation = null;
   const isIndia = freeRoute === 'india';
   const r = isIndia ? synthesizeCorridorRoute({ fromCode: freeIndiaFrom, toCode: freeIndiaTo }) : ROUTES[freeRoute];
-  if (mapped(r)) {
+  if (charted(r)) {
     const btn = document.createElement('button');
     btn.id = 'freeMap'; btn.textContent = 'Satellite map';
     btn.setAttribute('aria-haspopup', 'dialog');
@@ -903,7 +903,7 @@ function resumeDrive(requested) {
   let txt = null; try { txt = localStorage.getItem(RESUME); localStorage.removeItem(RESUME); } catch (e) {} if (window.name.startsWith(RESUME)) { txt ||= window.name.slice(RESUME.length); window.name = ''; } if (!txt) return false;
   try {
     const k = JSON.parse(txt); if (Date.now() - k.at > 18e5 || k.n > 3) return false; // too old, or it keeps failing: to the menu
-    if (mapped(REAL[requested]) && requested !== k.id) return false;
+    if (charted(REAL[requested]) && requested !== k.id) return false;
     const route = ROUTES[k.id] || (k.synth && registerRoute(synthesizeCorridorRoute(k.synth))); if (!route) return false;
     const mission = k.mission ? (MISSIONS.find((m) => m.id === k.mission) || null) : undefined; if (mission === null) return false;
     resumedN = k.n; resumedAt = performance.now(); startSession({ ...k.o, route: route.id, routeObj: route, mission, weather: k.q.weather, resume: k.q }); return true;
@@ -1065,7 +1065,7 @@ function pause(on) {
   if (on) {
     app.audio.silence();
     const s = app.session;
-    $('#pauseMap').hidden = !mapped(s.world.route);
+    $('#pauseMap').hidden = !charted(s.world.route);
     $('#pauseSkip').disabled = !s.skipOptions().length;
     $('#pauseInfo').textContent = s.mission && s.jumpCount ? 'Practice run · No career rewards' : s.mission ? s.mission.desc : 'Free roam. Change the weather or time below.';
     $('#pWeather').innerHTML = Object.entries(WEATHER).map(([k, w]) => `<option value="${k}" ${k === s.weather ? 'selected' : ''}>${w.name}</option>`).join('');
@@ -1213,7 +1213,7 @@ startAttract();
 const requested = new URLSearchParams(location.search).get('route');
 if (!resumeDrive(requested)) {
   goMenu();
-  if (mapped(REAL[requested])) {
+  if (charted(REAL[requested])) {
     save.settings.world = 'real';
     freeRoute = requested;
     openFree();

@@ -179,7 +179,7 @@ export function buildDistinctStation(path, st, region, big, r) {
     }
     addEntranceCanopy(b, S, 36, -D, y0, white);
     addBuildingSign(f, st, y0 + H + 2.6, 26, 1.5, D);
-  } else if (stStyle === 'pnbe_arch' && st.bihar) {
+  } else if (stStyle === 'pnbe_arch' && st.site) {
     // Patna north entrance. Broad, shallow arches span both levels of the wings.
     const cream = C('#f2e8d7'), dark = C('#324248'), H = 11.6;
     const wall = (x,y,z,w,h,d,col) => b.add(box(w,h,d),S.plain,x,y,z,0,0,0,1,1,1,col);
