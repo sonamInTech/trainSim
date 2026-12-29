@@ -1,5 +1,5 @@
 import { roadRows, sampleRoad, ribbonGeometry } from './roadRibbon.js';
-import { weather } from './photo.js';
+import { photo, weather } from './photo.js';
 import { bridgeLayout } from './bridgeLayout.js';
 import { waterStrip } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
@@ -20,32 +20,20 @@ import { villageHouse, villageLook, SHRINES } from './landmarks.js';
 import { prepareFacades } from './facades.js';
 
 const C = (h) => new THREE.Color(h);
-// Each material uses a tile whose length is eight metres. The painted
-// and plain surfaces share the same tar and wheel paths through junctions.
+// Shared offline PBR tiles. Colours use sRGB, surface data stays linear.
+// Preserve the eight-metre road repeat through bends and streaming cuts.
 function roadFinish(kind) {
-  const dirt=kind==='gravel', marked=kind==='marked';
-  const map=canvasTex(512,512,(g,w,h)=>{
-    const random=rng(451), img=g.createImageData(w,h), px=img.data;
-    const base=dirt ? [137,119,96] : [77,78,79];
-    for (let x=0;x<w;x++) {
-      const u=(x+.5)/w, edge=Math.min(u,1-u);
-      const tyre=Math.sin(2*PI*u)**4, dust=1-smooth(.005,.095,edge);
-      const wear=6*Math.sin(21*u)+4*Math.cos(82*u)-10*tyre;
-      for (let y=0;y<h;y++) {
-        const t=y/h, i=(y*w+x)*4;
-        const fleck=(random()+random()-1)*(dirt?48:32);
-        const tar=wear+fleck+3*Math.sin(2*PI*t+u*23)+3*Math.cos(6*PI*t+u*7);
-        const line=marked && (Math.abs(edge-.045)<.009 || Math.abs(u-.5)<.009 && y%256<119);
-        const paint=line ? .72+random()*.19 : 0;
-        for (let c=0;c<3;c++) px[i+c]=lerp(base[c]+tar+dust*(39-11*c),238-c*9+fleck,paint);
-        px[i+3]=255;
-      }
-    }
-    g.putImageData(img,0,0);
-  });
-  map.wrapT=THREE.RepeatWrapping;
-  return new THREE.MeshStandardMaterial({map,roughness:dirt?1:.92,polygonOffset:true,
-    polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+  const dirt=kind==='gravel';
+  const map=photo(dirt ? 'verge' : kind==='marked' ? 'highway' : 'street');
+  const normalMap=photo(dirt ? 'verge-n' : 'tar-n',{srgb:false});
+  const roughnessMap=dirt ? null : photo('tar-r',{srgb:false});
+  for (const tile of [map,normalMap,roughnessMap]) if (tile) {
+    tile.anisotropy=8;
+    tile.wrapS=THREE.ClampToEdgeWrapping;
+  }
+  const strength=dirt ? .72 : .55;
+  return new THREE.MeshStandardMaterial({map,normalMap,normalScale:new THREE.Vector2(strength,strength),
+    roughnessMap,roughness:1,metalness:0,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
 }
 const FM = {};
 export function featureMats() { return fm(); }
@@ -186,6 +174,25 @@ export function crossRoadY(path,ground,s,d) {
 export function roadDAt(a, b, d, s) {
   const tA = smooth(a + 220, a, s), tB = smooth(b - 220, b, s);
   return d + Math.sign(d || 1) * (tA * tA + tB * tB) * 440;
+}
+// Test the actual curved exits and crossings, not just the main highway
+// offset. Houses in classic villages are scattered on both sides of them.
+export function nearHighway(ground,s,d,radius) {
+  const margin=radius+4.6;
+  for (const c of ground.crossings || []) {
+    if (Math.abs(s-c)>margin+26 || Math.abs(d)>580+margin) continue;
+    const bend=Math.sin(Math.max(0,Math.abs(d)-110)/175)*26;
+    if (Math.abs(s-c-bend)<margin*1.03) return true;
+  }
+  for (const [a,b,offset] of ground.route?.roads || []) {
+    if (s<a-margin || s>b+margin) continue;
+    const lo=Math.max(a,s-margin), hi=Math.min(b,s+margin);
+    for (let x=lo;x<hi+3;x+=3) {
+      const u=Math.min(x,hi);
+      if (Math.hypot(s-u,d-roadDAt(a,b,offset,u))<margin+1) return true;
+    }
+  }
+  return false;
 }
 export function highwayRows(path,ground,a,b,d) {
   const cache=ground.highwayRows ||= new Map(), key=[a,b,d].join(':');
@@ -349,7 +356,7 @@ export function* buildVillageGen(path, ground, region, s, d, seed, { n: nOpt, sp
   prepareFacades({ lite }); const B = new Builder({ tile: 1e6 }), look = villageLook(kind || { punjab: 'punjab', rajasthan: 'raj', ghats: 'konkan', konkan: 'konkan', himalaya: 'snow', bengal: 'bengal', assam: 'assam', kerala: 'kerala', coastal_tn: 'tamil', coastal_ap: 'andhra', deccan: 'deccan', foothill: 'central', coalbelt: 'jharkhand' }[regEff]);
   for (let i = 0, tries = 0; i < n && tries < n * 8; tries++) {
     const ss = s + (r() - 0.5) * 140 * spread, dd = d + (r() - 0.5) * 110 * spread, kd = wl(r, look.h), rad = { punjab: 9.6, kerala: 9.6, raj: 7.4, jhopa: 3.2, small: 4 }[kd] || 6;
-    if (!free(ss, dd, rad)) continue;
+    if (!free(ss, dd, rad) || nearHighway(ground,ss,dd,rad+2)) continue;
     const levels = [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0]].map(([u, v]) => ground.height(ss + u * rad * .6, dd + v * rad * .6)), base = Math.max(...levels); if (base - Math.min(...levels) > 2.4) continue;
     i++; houses.push({ s: ss, d: dd, r: rad }); const p = P(ss, dd), yaw = -p.h + (r() < 0.5 ? 0 : PI) + (r() - 0.5) * 0.35, dz = kd === 'punjab' || kd === 'kerala' ? -2.6 : 0;
     B.lod = (Math.abs(dd) < 160 ? 0 : 1) + (lite ? 1 : 0); B.at(p.x + dz * Math.sin(yaw), p.z + dz * Math.cos(yaw), base, yaw); const out = villageHouse(B, kd, r, look.pal[Math.floor(r() * look.pal.length)]); if (base - Math.min(...levels) > 0.8) B.box(0, -2.5, dz ? 1 : 0, out[0], 2.48, out[1], '#7d766a'); B.b = B.t.main;
@@ -363,7 +370,7 @@ export function* buildVillageGen(path, ground, region, s, d, seed, { n: nOpt, sp
     if (i % 2 === 0) yield;
   }
   if (n >= 6) { // the village shrine, in the manner of the region
-    const [sh, k0, rad] = look.shrine || ['nagara', 0.5, 5]; for (let k = 0; k < 14; k++) { const ss = s + (r() - 0.5) * 130 * spread, dd = d + (r() - 0.5) * 100 * spread; if (!free(ss, dd, rad)) continue; houses.push({ s: ss, d: dd, r: rad }); const p = P(ss, dd); B.num = 5; B.lod = lite ? 1 : 0; B.at(p.x, p.z, p.y + 0.05, -p.h + (dd > 0 ? PI : 0), k0); SHRINES[sh](B, r); break; } }
+    const [sh, k0, rad] = look.shrine || ['nagara', 0.5, 5]; for (let k = 0; k < 14; k++) { const ss = s + (r() - 0.5) * 130 * spread, dd = d + (r() - 0.5) * 100 * spread; if (!free(ss, dd, rad) || nearHighway(ground,ss,dd,rad+2)) continue; houses.push({ s: ss, d: dd, r: rad }); const p = P(ss, dd); B.num = 5; B.lod = lite ? 1 : 0; B.at(p.x, p.z, p.y + 0.05, -p.h + (dd > 0 ? PI : 0), k0); SHRINES[sh](B, r); break; } }
   B.build(g); yield;
   { const kinds = look.trees || (kind === 'snow' ? ['snowpine'] : kind === 'hill' ? ['pine', 'oak'] : ['neem', 'mango', 'neem']), list = []; for (let k = 0; k < n * (lite ? 0.35 : 1.1); k++) { const ss = s + (r() - 0.5) * 150 * spread, dd = d + (r() - 0.5) * 118 * spread; if (!free(ss, dd, 1.6)) continue; houses.push({ s: ss, d: dd, r: 1.2 }); const t = kinds[Math.floor(r() * kinds.length)], p = P(ss, dd); list.push([p.x, p.y, p.z, t, 0.55 + r() * 0.35, r() * 6]); }
     if (list.length) plantTrees(g, list, treeTint); yield; }

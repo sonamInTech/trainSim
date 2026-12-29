@@ -12,6 +12,12 @@ export function roadTrace(points, radius, step) {
     v.push(x,z);
   }
   if (v.length<4) return v;
+  // The map is quantised. Discard sub-decimetre doglegs on straights.
+  // Never extend a line past either endpoint or shortcut a switchback.
+  for (let i=v.length-4;i>=2;i-=2) {
+    const ax=v[i]-v[i-2], az=v[i+1]-v[i-1], bx=v[i+2]-v[i], bz=v[i+3]-v[i+1];
+    if (ax*bx+az*bz>0 && Math.abs(ax*bz-az*bx)<.095*Math.hypot(ax+bx,az+bz)) v.splice(i,2);
+  }
   const out=v.slice(0,2);
   function add(x,z,last=false) {
     const a=out.at(-2),b=out.at(-1),len=Math.hypot(x-a,z-b);
@@ -27,11 +33,14 @@ export function roadTrace(points, radius, step) {
     const la=Math.hypot(ax,az),lb=Math.hypot(bx,bz);
     const turn=Math.atan2(ax*bz-az*bx,ax*bx+az*bz);
     if (Math.abs(turn)<.035) { add(x,z); continue; }
-    const t=Math.tan(turn/2),leg=Math.min(.48*la,.48*lb,radius*Math.abs(t));
+    // A shallow deflection needs a broad curve. Keep tight junctions
+    // near the survey point so side streets still reach the through road.
+    const extent=Math.min(radius*3.5, radius/Math.min(1,Math.abs(turn)));
+    const t=Math.tan(turn/2),leg=Math.min(.48*la,.48*lb,extent*Math.abs(t));
     const r=leg/t,dx=ax/la,dz=az/la;
     const x0=x-dx*leg,z0=z-dz*leg;
     add(x0,z0);
-    const n=Math.max(2,Math.ceil(Math.abs(turn)/.17),Math.ceil(Math.abs(r*turn)/step));
+    const n=Math.max(2,Math.ceil(Math.abs(turn)/.105),Math.ceil(Math.abs(r*turn)/step));
     for (let j=1;j<=n;j++) {
       const a=turn*j/n,u=r*Math.sin(a),w=r*(1-Math.cos(a));
       add(x0+dx*u-dz*w,z0+dz*u+dx*w);

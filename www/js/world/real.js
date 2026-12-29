@@ -74,6 +74,14 @@ export class RealLand {
     for (const i of this.route.icons || []) { const R = i.r || 0; if (!S.sq.some((q) => i.x > q.x0 - R && i.x < q.x0 + Q + R && i.z > q.z0 - R && i.z < q.z0 + Q + R)) continue; S.icons.push(i); for (let u = -R; u <= R; u += 9) for (let v = -R; v <= R; v += 9) if (u * u + v * v < R * R) this.mark(i.x + u, i.z + v); if (i.l && !this.fields.includes(i)) { const c = Math.cos(i.a) * i.l / 2, s = -Math.sin(i.a) * i.l / 2; i.h0 = this.raw(i.x - c, i.z - s); i.h1 = this.raw(i.x + c, i.z + s); this.fields.push(i); } if (i.l) for (let u = -i.l / 2; u <= i.l / 2; u += 9) for (let v = -465; v <= 60; v += 9) if (v > -130 || u > i.l * 0.15 && u < i.l * 0.36) this.mark(i.x + u * Math.cos(i.a) + v * Math.sin(i.a), i.z - u * Math.sin(i.a) + v * Math.cos(i.a)); }
     if (this.ponds) yield* this.ponds.attach(S);
     yield; S.water = yield* this.makeWater(D); this.group.add(S.water); yield* this.roads.build(D, S); yield* this.sortHouses(D, S);
+    for (const other of this.secs.values()) if (other!==S) for (const cell of other.cells) {
+      if (!cell.list.length || !S.cells.some(c=>c.roads.length && Math.abs(c.x-cell.x)<=500 && Math.abs(c.z-cell.z)<=500)) continue;
+      const safe=cell.list.filter(h=>this.roads.houseGap(h.x,h.z,h.l,h.w,h.a)>=1.15);
+      if (safe.length!==cell.list.length) {
+        this.drop(cell,'near'); this.drop(cell,'far'); cell.list=safe;
+      }
+      yield;
+    }
     for (const [, t] of this.tiles) if (t.mesh && S.sq.some((q) => t.x < q.x0 + Q && t.x + t.size > q.x0 && t.z < q.z0 + Q && t.z + t.size > q.z0)) t.old = true; this.stale = true; // the land is laid once its roads are known
     for (const p of D.pts) { const x = p[1] + ox, z = p[2] + oz; if (p[0] >= 20 || p[4]) this.cellAt(S, x, z).pts.push([p[0], x, z, p[3]]); }
     for (const f of D.fac) this.cellAt(S, f[0] + ox, f[1] + oz).fac.push([f[0] + ox, f[1] + oz, f[2], f[3], f[4], f[7]]);
@@ -207,8 +215,27 @@ export class RealLand {
         const half = this.corridor ? crossTrackRadius(l, w, a - this.path.at(q.s, SP).h) : Math.max(w, l) * 0.5;
         const margin = this.corridor ? 6 + this.mid + half : 9 + half * 0.8;
         if (Math.abs(q.d - this.mid) < margin && !this.route.tunnels.some((t) => q.s > t.s0 + 12 && q.s < t.s1 - 12)) continue; if (this.layout.stations.some((st) => officeAt(st,q.s,q.d,half+2) || q.s > st.s0 - 70 && q.s < st.s1 + 70 && q.d > stationLand(st)[0] - 4 - half && q.d < stationLand(st)[1] - 2 + half)) continue; }
-      { const c = Math.cos(a), s = Math.sin(a), worst = () => { let m = 1e9; for (const [u, v] of [[0, 0], [0.45, 0.45], [0.45, -0.45], [-0.45, 0.45], [-0.45, -0.45], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) { const px = x + u * l * c - v * w * s, pz = z + u * l * s + v * w * c; m = Math.min(m, this.roads.hit(px, pz)); if (this.sidings?.close(px,pz) || (q && Math.abs(q.d) < 90 && this.roads.rail(px, pz) < 4.2)) m = -9; } return m; }; let e = worst(); // a house that reaches into a road moves back a little, or is left out
-        if (e < 0.2 && e > -3.2) { const gx = this.roads.hit(x + 1, z) - this.roads.hit(x - 1, z), gz = this.roads.hit(x, z + 1) - this.roads.hit(x, z - 1), g = Math.hypot(gx, gz) || 1, t = 0.35 - e; x += gx / g * t; z += gz / g * t; e = worst(); } if (e < 0) { S.off = (S.off || 0) + 1; continue; } }
+      // Allow a small setback for overhangs and the road shoulder. Keep
+      // nearby houses by shifting shallow overlaps away from the roadway.
+      const setback=1.15;
+      const gap=this.roads.houseGap(x,z,l,w,a);
+      if (gap<setback) {
+        if (gap<setback-3.5) continue;
+        const gx=this.roads.hit(x+1,z)-this.roads.hit(x-1,z);
+        const gz=this.roads.hit(x,z+1)-this.roads.hit(x,z-1);
+        const t=(setback+.15-gap)/(Math.hypot(gx,gz)||1);
+        x+=gx*t; z+=gz*t;
+        if (this.roads.houseGap(x,z,l,w,a)<setback || this.wet(x,z)>.1) continue;
+      }
+      if (this.sidings || (q && Math.abs(q.d)<90)) {
+        const c=Math.cos(a), s=Math.sin(a);
+        let blocked=false;
+        for (const u of [-.5,0,.5]) for (const v of [-.5,0,.5]) {
+          const px=x+u*l*c-v*w*s, pz=z+u*l*s+v*w*c;
+          if (this.sidings?.close(px,pz) || (q && Math.abs(q.d)<90 && this.roads.rail(px,pz)<4.2)) blocked=true;
+        }
+        if (blocked) continue;
+      }
       this.cellAt(S, x, z).list.push({ i: D.k * 20011 + i, x, z, l, w, a, k: h.k, f: h.f, off: q ? Math.abs(q.d) : 700, s: q ? q.s : 0 }); const c = Math.cos(a), s = Math.sin(a);
       for (let e = -l / 2; e <= l / 2 + 0.1; e += Math.max(5, l / 6)) for (const v of [-w / 2 - 1, 0, w / 2 + 1]) this.mark(x + e * c - v * s, z + e * s + v * c); }
   }
@@ -260,7 +287,7 @@ export class RealLand {
     const B = new Builder({ tile: 260 }), g = new THREE.Group();
     for (let e = 0; e < cell.list.length; e++) { if (e % 3 === 2) yield; const h = cell.list[e], K = h.K ||= this.look(h), [lo, hi] = h.lv ||= this.levels(h), { S, H, kind, V } = K, r = rng(h.i * 77 + 5), face = this.entrance(h), l = h.l, w = h.w;
       B.lod = (h.off < 95 ? 0 : h.off < 190 ? 1 : 2) + (lite ? 1 : 0); B.at(h.x, h.z, hi + 0.06, face); if (hi - lo > 0.3) B.box(0, Math.max(lo - hi - 0.8, -9), 0, l + 0.1, Math.min(hi - lo + 0.78, 8.98), w + 0.1, '#716e68');
-      if (kind === 'low') { const vk = !K.town && l > 5 && l < 15 && V.h ? Object.keys(V.h)[Math.floor(r() * Object.keys(V.h).length)] : null; if (vk && B.lod < 2) { B.at(h.x, h.z, hi + 0.06, face, clamp(l / ({ punjab: 13, kerala: 13, raj: 10, jhopa: 5, small: 6 }[vk] || 9), 0.6, 1.3)); villageHouse(B, vk, r, V.pal[Math.floor(r() * V.pal.length)]); } else { B.box(0, 0, 0, l, 2.7, w, K.col); B.box(l * 0.15, 0, w / 2 + 0.02, 1, 2, 0.06, '#4b3a2c'); B.box(-l * 0.22, 1, w / 2 + 0.02, 0.9, 0.9, 0.06, '#33383a'); if (K.pitched) B.roof('gable', -l / 2, l / 2, -w / 2, w / 2, 2.7, Math.min(2.2, w * 0.3), LAY.tile, K.roof, { over: 0.5, wall: LAY.plain, wallCol: K.col }); else B.terrace(-l / 2, l / 2, -w / 2, w / 2, 2.7, 'low', K.col); } }
+      if (kind === 'low') { const vk = !K.town && l > 5 && l < 15 && V.h ? Object.keys(V.h)[Math.floor(r() * Object.keys(V.h).length)] : null; if (vk && B.lod < 2 && this.roads.hit(h.x,h.z)>Math.max(l,w)+2) { B.at(h.x, h.z, hi + 0.06, face, clamp(l / ({ punjab: 13, kerala: 13, raj: 10, jhopa: 5, small: 6 }[vk] || 9), 0.6, 1.3)); villageHouse(B, vk, r, V.pal[Math.floor(r() * V.pal.length)]); } else { B.box(0, 0, 0, l, 2.7, w, K.col); B.box(l * 0.15, 0, w / 2 + 0.02, 1, 2, 0.06, '#4b3a2c'); B.box(-l * 0.22, 1, w / 2 + 0.02, 0.9, 0.9, 0.06, '#33383a'); if (K.pitched) B.roof('gable', -l / 2, l / 2, -w / 2, w / 2, 2.7, Math.min(2.2, w * 0.3), LAY.tile, K.roof, { over: 0.5, wall: LAY.plain, wallCol: K.col }); else B.terrace(-l / 2, l / 2, -w / 2, w / 2, 2.7, 'low', K.col); } }
       else if (kind === 'shed') PART.hall(B, 0, 0, l, w, clamp(4 + Math.sqrt(l * w) * 0.13, 4.6, 13), r, { roof: '#' + K.roof.getHexString(), wall: '#' + K.col.getHexString(), kind: l * w > 1500 ? undefined : 'gable' });
       else if (kind === 'shrine') { const sh = h.k === 4 ? 'mosque' : h.k === 5 ? 'gurdwara' : h.k === 6 ? 'church' : (() => { let n = shrineOf(S, r); return ['mosque', 'church', 'churchk', 'gurdwara'].includes(n) ? 'nagara' : n; })(); B.at(h.x, h.z, hi + 0.06, face, clamp(Math.max(l, w) / ({ gopuram: 26, jain: 16, gurdwara: 24, mosque: 24, keralat: 24 }[sh] || 13), 0.5, 1.7)); SHRINES[sh](B, r); }
       else if (kind === 'civic') { const t = B.body(-l / 2, l / 2, -w / 2, w / 2, 0, Math.max(0, K.fl - 1), { front: h.k === 7 ? LAY.office : LAY.govt, back: LAY.flat, side: LAY.flat, ground: h.k === 7 ? LAY.lobby : LAY.govt, groundSide: LAY.doors, col: K.col }); B.terrace(-l / 2, l / 2, -w / 2, w / 2, t, 'solid', K.col); B.clutter(-l / 2, l / 2, -w / 2, w / 2, t, r, { col: K.col }); if (h.k === 7) { B.box(0, t + 1, w / 2 - 0.1, 3, 1, 0.2, '#c0392b'); B.box(0, t + 0.1, w / 2 - 0.1, 1, 3, 0.2, '#c0392b'); } else B.box(0, 0, w / 2 + 6, 0.1, 7, 0.1, '#ccc'); }

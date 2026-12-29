@@ -15,7 +15,8 @@ import { waterMaterial, treeMesh, initTrees, plantTrees } from './nature.js';
 import { getStationIdentity } from './StationIdentityManager.js';
 import { coastalShoreDist } from './terrain.js';
 import { dominantRegionAt } from './route.js';
-import { treeTint } from './features.js';
+import { Roads } from './roads.js';
+import { treeTint, nearHighway } from './features.js';
 import { Builder, buildHouse, KINDS, wl, L, pick } from './buildings.js';
 import { cityLook, townExtent, rollHouse, shrineOf } from './cityStyles.js';
 import { SHRINES, ICONS, CIVIC } from './landmarks.js';
@@ -47,6 +48,7 @@ function urbanGround(F, st, halfS, maxD, region, minD = 24, tone = '#8f8676', sA
 export function frame(path, ground) {
   const p = {};
   return {
+    streets: new Roads(),
     xz: (s, d) => { path.at(s, p); return [p.x - Math.sin(p.h) * d, p.z + Math.cos(p.h) * d]; },
     y: (s, d) => ground.height(s, d),
     head: (s) => path.at(s, p).h,
@@ -65,6 +67,7 @@ export function ribbon(F, pts, w, mat, group, lift = 0) {
   }
   if (rows.length<2) return;
   roadRows(rows,w/2);
+  F.streets?.indexRibbon(rows);
   const mesh=new THREE.Mesh(ribbonGeometry(rows),mat);
   mesh.receiveShadow=true; mesh.renderOrder=-1; group.add(mesh);
   if (rows[0].s<rows.at(-1).s && rows.every(p=>p.d===rows[0].d)) {
@@ -194,7 +197,9 @@ export function* buildTown(world, st, roadMat) {
       const K = KINDS[H.kind]; let len = Math.min(left, K[0] + r() * (K[1] - K[0])); if (left - len < 4.2) len = Math.min(left, K[1] * 1.15); const dep = Math.min(bench ? 11 : 24, room) * K[2] * (0.78 + r() * 0.22), sc = s + len / 2, dc = dBase + face * dep / 2, W = len - K[3]; s += len;
       if (!ok(sc, side * dc)) continue; const levels = [[-1, -1], [1, 1], [1, -1], [-1, 1], [0, 0]].map(([a, e]) => F.y(sc + a * W / 2, side * dc + e * dep / 2));
       const low = Math.min(...levels), base = Math.max(...levels) + .08;
-      const onRoad = bench && world.route.roads.some(([a, e, d]) => sc > a - 10 && sc < e + 10 && Math.abs(side * dc - d) < dep / 2 + 6);
+      const [hx,hz]=F.xz(sc,side*dc);
+      const onRoad=F.streets.houseGap(hx,hz,W,dep,F.head(sc))<.8 ||
+        nearHighway(world.ground,sc,side*dc,Math.hypot(W,dep)/2);
       if (base - low > 2.35 || onRoad || (bench && (r() < .2 || dc + dep / 2 > bench.width))) continue;
       if ((base - low > .4 || bench) && H.kind !== 'open') { const ht = base - low + .65; slab(sc, side * dc, base - ht / 2 - 0.02, W + .1, ht, dep + .1, '#716e68'); }
       stand(sc, side * dc, base, face > 0); const c = new THREE.Color(H.col).multiplyScalar(0.8 + r() * 0.2); if (r() < 0.3) c.lerp(new THREE.Color('#fbf8f0'), 0.4); // sun-bleached or newly painted
@@ -337,24 +342,6 @@ export function* buildOSM(world, st, data, roadMat) {
   const bench = st.zone.slope ? hillBench(world.route, st) : null;
   if (!bench) g.add(urbanGround(F, st, 900, 650, world.region, 26));
   const R = 1100, keep = (s, d) => Math.abs(s - st.s) < R && Math.abs(d) > (s > st.s0 - 30 && s < st.s1 + 30 ? 42 : 24) && !world.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 20);
-  const est = { apartments: 18, residential: 9, house: 6.5, detached: 6.5, commercial: 12, retail: 8, office: 15, industrial: 9, warehouse: 9, school: 10, hospital: 16, temple: 11, church: 12, mosque: 12, train_station: 10, yes: 0 };
-  let n = 0, nEst = 0;
-  const osmReg = world.region === 'grand' ? (st.region || dominantRegionAt(world.route, st.s)) : world.region;
-  const S = cityLook(st, osmReg);
-  for (const b of data.buildings) {
-    const fp = b.c.map(([a, o]) => toWorld(a, o)); if (fp.length > 3 && fp[0][0] === fp[fp.length - 1][0] && fp[0][1] === fp[fp.length - 1][1]) fp.pop(); if (fp.length < 3) continue;
-    const cx = fp.reduce((s, p) => s + p[0], 0) / fp.length, cz = fp.reduce((s, p) => s + p[1], 0) / fp.length, [s, d] = sd(cx, cz);
-    if (!keep(s, d)) continue;
-    let h = b.h || (b.lv ? b.lv * FLOOR + 0.6 : 0); if (!h) { h = est[b.type] || 6 + r() * 6; nEst++; }
-    const floors = Math.max(1, Math.round(h / FLOOR)), type = b.type;
-    const style = /commercial|retail|office|supermarket|kiosk/.test(type) ? wl(r, S.f.office) : /industrial|warehouse|factory|shed/.test(type) ? 'shed' : wl(r, floors > 9 ? S.f.tower : floors > 4 ? S.f.apt : S.f.row);
-    const levels = fp.map(([x,z]) => world.ground.height(...sd(x,z)));
-    const low=Math.min(...levels), high=Math.max(...levels);
-    if (bench && high-low>.38) continue;
-    const base = bench ? high : low;
-    B.lod = Math.abs(d) < 150 ? 0 : 1; B.num = 1 + (n * 47) % 120; B.prism(fp, base, h, L[style], /commercial|retail/.test(type) ? L.shops : style === 'shed' ? L.shed : L.doors, C(S.pal[Math.floor(r() * S.pal.length)]), r);
-    if (++n % 60 === 0) yield;
-  }
   const W = { motorway: 14, trunk: 12, primary: 10, secondary: 8.5, tertiary: 7, residential: 5.5, unclassified: 5.5, living_street: 4.5, service: 3.5, road: 5 };
   for (const rd of data.roads) {
     let pts=[];
@@ -369,6 +356,27 @@ export function* buildOSM(world, st, data, roadMat) {
       pts.push([s,d]);
     }
     flush();
+  }
+  const est = { apartments: 18, residential: 9, house: 6.5, detached: 6.5, commercial: 12, retail: 8, office: 15, industrial: 9, warehouse: 9, school: 10, hospital: 16, temple: 11, church: 12, mosque: 12, train_station: 10, yes: 0 };
+  let n = 0, nEst = 0;
+  const osmReg = world.region === 'grand' ? (st.region || dominantRegionAt(world.route, st.s)) : world.region;
+  const S = cityLook(st, osmReg);
+  for (const b of data.buildings) {
+    const fp = b.c.map(([a, o]) => toWorld(a, o)); if (fp.length > 3 && fp[0][0] === fp[fp.length - 1][0] && fp[0][1] === fp[fp.length - 1][1]) fp.pop(); if (fp.length < 3) continue;
+    const cx = fp.reduce((s, p) => s + p[0], 0) / fp.length, cz = fp.reduce((s, p) => s + p[1], 0) / fp.length, [s, d] = sd(cx, cz);
+    if (!keep(s, d)) continue;
+    let rx=0,rz=0;
+    for (const [x,z] of fp) { rx=Math.max(rx,Math.abs(x-cx)); rz=Math.max(rz,Math.abs(z-cz)); }
+    if (F.streets.houseGap(cx,cz,rx*2,rz*2,0)<.6 || nearHighway(world.ground,s,d,Math.hypot(rx,rz))) continue;
+    let h = b.h || (b.lv ? b.lv * FLOOR + 0.6 : 0); if (!h) { h = est[b.type] || 6 + r() * 6; nEst++; }
+    const floors = Math.max(1, Math.round(h / FLOOR)), type = b.type;
+    const style = /commercial|retail|office|supermarket|kiosk/.test(type) ? wl(r, S.f.office) : /industrial|warehouse|factory|shed/.test(type) ? 'shed' : wl(r, floors > 9 ? S.f.tower : floors > 4 ? S.f.apt : S.f.row);
+    const levels = fp.map(([x,z]) => world.ground.height(...sd(x,z)));
+    const low=Math.min(...levels), high=Math.max(...levels);
+    if (bench && high-low>.38) continue;
+    const base = bench ? high : low;
+    B.lod = Math.abs(d) < 150 ? 0 : 1; B.num = 1 + (n * 47) % 120; B.prism(fp, base, h, L[style], /commercial|retail/.test(type) ? L.shops : style === 'shed' ? L.shed : L.doors, C(S.pal[Math.floor(r() * S.pal.length)]), r);
+    if (++n % 60 === 0) yield;
   }
   const water = waterMaterial(0x2c5052);
   for (const wa of data.water) { const fp = wa.c.map(([a, o]) => toWorld(a, o)); const c = fp.reduce((s, p) => [s[0] + p[0] / fp.length, s[1] + p[1] / fp.length], [0, 0]), [s, d] = sd(...c); if (!keep(s, d)) continue; const tris = THREE.ShapeUtils.triangulateShape(fp.map(([x, z]) => new THREE.Vector2(x, z)), []), pos = [], y = world.ground.height(s, d) + 0.15; for (const t of tris) for (const k of t) pos.push(fp[k][0], y, fp[k][1]); const geo2 = new THREE.BufferGeometry(); geo2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo2.computeVertexNormals(); const nm = geo2.attributes.normal; for (let i = 0; i < nm.count; i++) nm.setXYZ(i, 0, 1, 0); const uv = new Float32Array(pos.length / 3 * 2); geo2.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.add(new THREE.Mesh(geo2, water)); }

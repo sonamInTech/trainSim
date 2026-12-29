@@ -16,3 +16,9 @@ All scans are CC0 (public domain) from Poly Haven, repackaged for the game.
   Blocks 03"; earth-d, laterite-d, sand-d, stony-d and turf-d from the maps of the same ground scans; ballast-x and paver-x worked out from the game's own maps
 Each asset is at https://polyhaven.com/a/<name in lower case with underscores>. The ground scans and rock are divided by their
 own average colour (mid-grey = unchanged), so the game's regional ground colours stay in charge.
+
+- Roads (street, highway, tar-n, tar-r): composites of Rob Tuytel’s
+  [Asphalt 02](https://polyhaven.com/a/asphalt_02), CC0. 1K diffuse, OpenGL
+  normal and roughness scans with generated wear, dust and road markings.
+  Verge and verge-n use the Sandy Gravel 02 and Rocky Trail scans above.
+  Rebuild with scripts/ground/roads.py.

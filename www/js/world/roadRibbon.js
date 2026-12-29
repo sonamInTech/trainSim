@@ -40,8 +40,9 @@ export function ribbonGeometry(rows) {
     // Private shoulder vertices keep the road flat under grazing light.
     for (const side of [-1,1]) {
       const u=side<0 ? 0 : 1;
-      const rim=[side*p.w,p.y,u],toe=[side*(p.w+(p.deck?0:.65)),p.y-(p.deck ? .18 : 1.65),u];
-      for (const [d,y,t] of side<0 ? [toe,rim,rim] : [rim,rim,toe]) {
+      const rim=[side*p.w,p.y,u],lip=[side*p.w,p.y,.24];
+      const toe=[side*(p.w+(p.deck?0:.65)),p.y-(p.deck ? .18 : 1.65),.12];
+      for (const [d,y,t] of side<0 ? [toe,lip,rim] : [rim,lip,toe]) {
         pos.push(p.x+d*p.nx,y,p.z+d*p.nz); uv.push(t,p.v);
       }
     }

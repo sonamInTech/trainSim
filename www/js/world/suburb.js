@@ -11,7 +11,7 @@ import { SHRINES, CIVIC } from './landmarks.js';
 import { signLayer, prepareFacades } from './facades.js';
 import { frame, ribbon, groundPatch } from './city.js';
 import { plantTrees, initTrees } from './nature.js';
-import { treeTint } from './features.js';
+import { treeTint, nearHighway } from './features.js';
 import { cityDepth } from './cityPlan.js';
 import { buildFlyover, buildRaised, cityR0, flyoverFoot, raisedPose } from './flyover.js';
 import { crowd, dressPerson, personKind, bodyFor, MODE } from './life.js';
@@ -42,6 +42,9 @@ export function* buildSuburb(world, part, roadMat) {
         const left = sb - s; if (left < KINDS[H.kind][0]) { if (left < 4.4) break; Object.assign(H, { kind: 'row', front: S.f.row.flat ? 'flat' : Object.keys(S.f.row)[0], fl: Math.min(H.fl, 3), roof: null }); }
         const K = KINDS[H.kind]; let len = Math.min(left, K[0] + r() * (K[1] - K[0])); if (left - len < 4.4) len = Math.min(left, K[1] * 1.15); const dep = Math.min(24, room) * K[2] * (0.74 + r() * 0.26), sc = s + len / 2, dc = base + face * dep / 2, W = len - K[3]; s += len;
         if (nearFly(sc, W / 2 + 8.5) && dc < flyoverFoot(z, side) + 6) continue; if (blocked(sc, side * dc)) continue; if (dc < 45 && world.net.nearTrack(sc, side * dc) < dep / 2 + 7.5) continue;
+        const [hx,hz]=F.xz(sc,side*dc);
+        if (F.streets.houseGap(hx,hz,W,dep,F.head(sc))<.8 ||
+            nearHighway(world.ground,sc,side*dc,Math.hypot(W,dep)/2)) continue;
         const [lo, hi] = levels(sc, side * dc, W, dep); if (hi - lo > 2.3) continue; stand(sc, side * dc, hi + 0.08, toLine); if (hi - lo > 0.35 && H.kind !== 'open') B.box(0, lo - hi - 0.6, 0, W + 0.1, hi - lo + 0.58, dep + 0.1, '#716e68');
         const c = new THREE.Color(H.col).multiplyScalar(0.8 + r() * 0.2); if (r() < 0.3) c.lerp(new THREE.Color('#fbf8f0'), 0.4); buildHouse(B, H.kind, W, dep, { ...H, col: c, r, S, signs, shop: H.shop }); if (++built % 5 === 0) yield;
       } };

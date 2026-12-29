@@ -680,6 +680,30 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   for (let i=1;i<grades.length;i++)
     assert.ok(Math.abs(grades[i]-grades[i-1]) <= .1*(distances[i]-distances[i-1])+.0001);
   const roads = new Roads({route:{bridges:[]}});
+  // A lane approaching Pandaul already clears the railway bridge. The
+  // previous bridge offset added 4.7 m, including 0.9 m per short arc sample.
+  const bridge = new Roads({
+    route:{bridges:[{s:140,len:130}]}, path:{at:()=>({h:0})}, near:(x,z)=>({s:x,d:z})
+  });
+  const lane=[0,15,40,15,61,15,61.7,15,62.4,15,100,15,180,15,250,15,300,15];
+  const clear=lane.slice();
+  bridge.aside(clear,3);
+  assert.deepEqual(clear,lane);
+  const tight=lane.map((v,i)=>i%2 ? 6 : v);
+  bridge.aside(tight,3);
+  assert.ok(tight[11]>=9.69);
+  for(let i=3;i<tight.length;i+=2)
+    assert.ok(Math.abs(tight[i]-tight[i-2])<=.18*(tight[i-1]-tight[i-3]));
+  // A lane crossing a large house between the old nine sample points.
+  const laneIndex=new Roads();
+  laneIndex.indexRibbon([-50,50].map(z=>({x:10,z,nx:1,nz:0,w:2})));
+  assert.ok(laneIndex.houseGap(0,0,44,16,0)<0);
+  assert.ok(laneIndex.houseGap(0,0,8,22,Math.PI/2)<0);
+  assert.ok(laneIndex.houseGap(-15,0,12,8,Math.PI/4)>1.15);
+  const surface=Roads.mats().top[3];
+  assert.ok(surface.normalMap && surface.roughnessMap);
+  assert.equal(surface.normalMap.colorSpace,'');
+  assert.equal(surface.map.colorSpace,'srgb');
   const bend = roads.make([0,0,8,0,8,0,8,3,6,3,6,14,6,14],1,0);
   for (let i=1;i<bend.n;i++) {
     const {X,Z,W,NX,NZ}=bend;

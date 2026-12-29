@@ -8,7 +8,7 @@ import { stationLand } from './station.js';
 import { DECK_ROAD } from './greatBridges.js';
 
 export const HALF = [5.4, 4.2, 3.2, 2.2, 1.5]; // half width by class: trunk, main, local, lane, track
-const BEND = [70, 45, 26, 9, 6], CELL = 48, REACH = 34, RUN = 6, GONE = 1, DECK = 2, HIGH = 4, RAILS = 8, DEEP = 1.1, WALL = 0.28;
+const BEND = [70, 45, 28, 16, 9], CELL = 48, REACH = 34, RUN = 6, GONE = 1, DECK = 2, HIGH = 4, RAILS = 8, DEEP = 1.1, WALL = 0.28;
 const key = (a, b) => (a + 8192) * 16384 + b + 8192;
 
 export class Roads {
@@ -22,13 +22,41 @@ export class Roads {
     if (any < 6) return; for (const d of [1, -1]) for (let i = d > 0 ? 1 : n - 2; i > 0 && i < n - 1; i += d) if (!nx[i] && !nz[i] && (nx[i - d] || nz[i - d])) { off[i] = off[i - d] * 0.8; nx[i] = nx[i - d]; nz[i] = nz[i - d]; if (Math.abs(off[i]) < 0.05) { nx[i] = nz[i] = 0; } }
     for (let i = 0; i < n; i++) { T[i * 2] += nx[i] * off[i]; T[i * 2 + 1] += nz[i] * off[i]; }
   }
-  // a road that runs along a long bridge of the railway moves aside, clear of its piers
+  // A bridge only displaces a parallel road by the clearance it lacks.
+  // Spread the correction in metres along the surveyed centreline. Dense
+  // arc samples must not turn a bridge approach into a sideways step.
   aside(T, k) {
-    const L = this.land, long = L.route.bridges.filter((b) => b.len > 90 && b.type !== 'doubledeck'), n = T.length / 2; this.onDeck(T); if (!long.length || n < 6) return; const M = new Float32Array(n), dx = new Float32Array(n), dz = new Float32Array(n); let any = false;
-    for (let i = 0; i < n; i++) { const q = L.near(T[i * 2], T[i * 2 + 1]); if (!q || Math.abs(q.d - 2.6) > 24 || !long.some((b) => Math.abs(b.s - q.s) < b.len / 2 + 12)) continue; const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), h = L.path.at(q.s, {}).h, tx = T[b * 2] - T[a * 2], tz = T[b * 2 + 1] - T[a * 2 + 1], c = Math.abs(tx * Math.cos(h) + tz * Math.sin(h)) / (Math.hypot(tx, tz) || 1); if (c < 0.93) continue;
-      const mid = L.route.double ? 2.65 : 0, o = q.d - mid, want = HALF[k] + mid + 7.5; const sg = o < 0 ? -1 : 1; M[i] = sg * (want - 5); dx[i] = -Math.sin(h); dz[i] = Math.cos(h); any = true; }
-    if (!any) return; for (const d of [1, -1]) for (let i = d > 0 ? 1 : n - 2; i > 0 && i < n - 1; i += d) if (Math.abs(M[i - d]) - 0.9 > Math.abs(M[i])) { M[i] = Math.sign(M[i - d]) * (Math.abs(M[i - d]) - 0.9); dx[i] = dx[i - d]; dz[i] = dz[i - d]; }
-    for (let i = 1; i < n - 1; i++) { T[i * 2] += dx[i] * M[i]; T[i * 2 + 1] += dz[i] * M[i]; }
+    const L=this.land, n=T.length/2;
+    this.onDeck(T);
+    const long=L.route.bridges.filter(b=>b.len>90 && b.type!=='doubledeck');
+    if (!long.length || n<3) return;
+    const mid=L.route.double ? 2.65 : 0, clearance=mid+HALF[k]+7.5;
+    const dist=new Float64Array(n), push=[];
+    for (let i=1;i<n;i++) dist[i]=dist[i-1]+Math.hypot(T[2*i]-T[2*i-2],T[2*i+1]-T[2*i-1]);
+    for (let i=1;i<n-1;i++) {
+      const q=L.near(T[i*2],T[i*2+1]);
+      if (!q || Math.abs(q.d-mid)>=clearance || !long.some(b=>Math.abs(b.s-q.s)<b.len/2+12)) continue;
+      const h=L.path.at(q.s,{}).h, tx=T[2*i+2]-T[2*i-2], tz=T[2*i+3]-T[2*i-1];
+      if (Math.abs(tx*Math.cos(h)+tz*Math.sin(h))<.93*Math.hypot(tx,tz)) continue;
+      const off=q.d-mid, amount=(off<0 ? -clearance : clearance)-off;
+      push.push({i,amount,h});
+    }
+    if (!push.length) return;
+    const shifts=new Float32Array(n), angles=new Float32Array(n);
+    for (const {i,amount,h} of push) {
+      const run=Math.max(32,Math.abs(amount)*9);
+      for (const dir of [-1,1]) for (let j=i;j>0 && j<n-1;j+=dir) {
+        const along=Math.abs(dist[j]-dist[i]);
+        if (along>=run) break;
+        const weight=1-smooth(0,run,along);
+        const shift=amount*weight*smooth(0,run,Math.min(dist[j],dist[n-1]-dist[j]));
+        if (Math.abs(shift)>Math.abs(shifts[j])) { shifts[j]=shift; angles[j]=h; }
+      }
+    }
+    for (let i=1;i<n-1;i++) if (shifts[i]) {
+      T[2*i]-=Math.sin(angles[i])*shifts[i];
+      T[2*i+1]+=Math.cos(angles[i])*shifts[i];
+    }
   }
   make(P, k, id) {
     const T = Roads.trace(P, k, k < 3 ? 9 : 10); if (k < 4) this.aside(T, k); // Deck alignment may collapse consecutive map samples.
@@ -45,9 +73,14 @@ export class Roads {
     fitWidths(R);
     return R;
   }
+  indexRibbon(rows) {
+    const column=name=>rows.map(p=>p[name]);
+    this.enter({n:rows.length, X:column('x'), Z:column('z'), W:column('w'),
+      NX:column('nx'), NZ:column('nz'), F:new Uint8Array(rows.length)});
+  }
   enter(R, S) {
     for (let i = 0; i < R.n - 1; i += RUN) { const j = Math.min(R.n - 1, i + RUN); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let e = i; e <= j; e++) { x0 = Math.min(x0, R.X[e]); x1 = Math.max(x1, R.X[e]); z0 = Math.min(z0, R.Z[e]); z1 = Math.max(z1, R.Z[e]); }
-      const E = [R, i, j]; for (let a = Math.floor((x0 - REACH) / CELL); a <= Math.floor((x1 + REACH) / CELL); a++) for (let b = Math.floor((z0 - REACH) / CELL); b <= Math.floor((z1 + REACH) / CELL); b++) { const k = key(a, b); let l = this.grid.get(k); if (!l) this.grid.set(k, (l = [])); l.push(E); S.roadKeys.add(k); } }
+      const E = [R, i, j]; for (let a = Math.floor((x0 - REACH) / CELL); a <= Math.floor((x1 + REACH) / CELL); a++) for (let b = Math.floor((z0 - REACH) / CELL); b <= Math.floor((z1 + REACH) / CELL); b++) { const k = key(a, b); let l = this.grid.get(k); if (!l) this.grid.set(k, (l = [])); l.push(E); S?.roadKeys.add(k); } }
   }
   leave(S) { if (!S.roads) return; const mine = new Set(S.roads); for (const k of S.roadKeys) { const l = this.grid.get(k); if (!l) continue; const r = l.filter((E) => !mine.has(E[0])); if (r.length) this.grid.set(k, r); else this.grid.delete(k); } }
   around(x, z) { return this.grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); }
@@ -56,6 +89,39 @@ export class Roads {
     const l = this.around(x, z); if (!l) return 1e9; let m = 1e9;
     for (const [R, a, b] of l) for (let i = a; i < b; i++) { if ((R.F[i] | R.F[i+1]) & GONE || !high && R.F[i] & (HIGH | DECK)) continue; const X = R.X, Z = R.Z, ux = X[i + 1] - X[i], uz = Z[i + 1] - Z[i], t = clamp(((x - X[i]) * ux + (z - Z[i]) * uz) / (ux * ux + uz * uz || 1), 0, 1), e = Math.hypot(x - X[i] - ux * t, z - Z[i] - uz * t) - lerp(R.W[i], R.W[i + 1], t); if (e < m) m = e; }
     return m;
+  }
+  // Signed clearance of the whole oriented footprint, including road ends.
+  // Project each segment onto the two house axes and its own normal. A
+  // positive separation on any axis rules out overlap. Expand by the full
+  // mitred half-width, so even an oblique corner cannot cut into a lane.
+  houseGap(x,z,length,width,angle) {
+    const c=Math.cos(angle), s=Math.sin(angle), u=length/2, v=width/2;
+    const rx=Math.max(0,Math.abs(c)*u+Math.abs(s)*v+12-REACH);
+    const rz=Math.max(0,Math.abs(s)*u+Math.abs(c)*v+12-REACH);
+    let gap=Infinity;
+    for (let gx=Math.floor((x-rx)/CELL);gx<=Math.floor((x+rx)/CELL);gx++)
+      for (let gz=Math.floor((z-rz)/CELL);gz<=Math.floor((z+rz)/CELL);gz++) {
+        const group=this.grid.get(key(gx,gz));
+        if (!group) continue;
+        for (const [R,a,b] of group) {
+          const {X,Z,W,NX,NZ,F}=R;
+          for (let j=a;j<b;j++) {
+            if ((F[j]|F[j+1])&GONE) continue;
+            const px=X[j]-x, pz=Z[j]-z, qx=X[j+1]-x, qz=Z[j+1]-z;
+            const ax=px*c+pz*s, bx=qx*c+qz*s;
+            const dx=Math.max(Math.min(ax,bx),-Math.max(ax,bx))-u;
+            if (dx>12) continue;
+            const az=pz*c-px*s, bz=qz*c-qx*s;
+            const dz=Math.max(Math.min(az,bz),-Math.max(az,bz))-v;
+            if (dz>12) continue;
+            const tx=bx-ax,tz=bz-az;
+            const across=(Math.abs(ax*tz-az*tx)-u*Math.abs(tz)-v*Math.abs(tx))/(Math.hypot(tx,tz)||1);
+            const w=Math.max(W[j]*Math.hypot(NX[j],NZ[j]),W[j+1]*Math.hypot(NX[j+1],NZ[j+1]));
+            gap=Math.min(gap,Math.max(dx,dz,across)-w);
+          }
+        }
+      }
+    return gap;
   }
   // level of a finished road under a point, or null
   level(x, z, not, m = 0.2, flat = false) {
@@ -98,8 +164,8 @@ export class Roads {
   // The map leaves out a piece of a main road here and there: an end that meets nothing runs on to the next road ahead of it
   mend(big, all) {
     const H = new Map(), Q = 24, cell = (x, z) => Math.floor(x / Q) * 100003 + Math.floor(z / Q), lines = [...big, ...all]; lines.forEach(([k, p], n) => { for (let i = 0; i < p.length; i += 2) { const h = cell(p[i], p[i + 1]); let l = H.get(h); if (!l) H.set(h, (l = [])); l.push(p[i], p[i + 1], n, i === 0 || i === p.length - 2 ? 0.5 : 1); } });
-    big.forEach((m, n) => { if (m[0] > 2) return; for (let side = 0; side < 2; side++) { const p = m[1], e = p.length, x = p[e - 2], z = p[e - 1], tx = x - p[e - 4], tz = z - p[e - 3], tl = Math.hypot(tx, tz) || 1; let best = null, bd = 75, loose = true;
-      for (let a = -4; a <= 4 && loose; a++) for (let b = -4; b <= 4 && loose; b++) { const l = H.get(cell(x + a * Q, z + b * Q)); if (l) for (let i = 0; i < l.length; i += 4) { if (l[i + 2] === n) continue; const dx = l[i] - x, dz = l[i + 1] - z, d = Math.hypot(dx, dz); if (d < 1.5) { loose = false; break; } if (d * l[i + 3] < bd && (dx * tx + dz * tz) / (d * tl) > 0.8) { bd = d * l[i + 3]; best = [l[i], l[i + 1]]; } } }
+    big.forEach((m, n) => { if (m[0] > 2) return; for (let side = 0; side < 2; side++) { const p = m[1], e = p.length, x = p[e - 2], z = p[e - 1], tx = x - p[e - 4], tz = z - p[e - 3], tl = Math.hypot(tx, tz) || 1; let best = null, bd = 12, loose = true;
+      for (let a = -4; a <= 4 && loose; a++) for (let b = -4; b <= 4 && loose; b++) { const l = H.get(cell(x + a * Q, z + b * Q)); if (l) for (let i = 0; i < l.length; i += 4) { if (l[i + 2] === n) continue; const dx = l[i] - x, dz = l[i + 1] - z, d = Math.hypot(dx, dz); if (d < 1.5) { loose = false; break; } if (d <= 14 && d * l[i + 3] < bd && (dx * tx + dz * tz) / (d * tl) > 0.94) { bd = d * l[i + 3]; best = [l[i], l[i + 1]]; } } }
       if (loose && best) m[1] = p.concat(best); const o = []; for (let i = m[1].length - 2; i >= 0; i -= 2) o.push(m[1][i], m[1][i + 1]); m[1] = o; } });
   }
   // does another road, finished or not, touch this point of a road?
@@ -176,7 +242,7 @@ export class Roads {
           const tilt=slope*ny/(Math.hypot(NX[i],NZ[i])||1);
           B.nor.push(-NZ[i]*tilt,ny,NX[i]*tilt); B.uv.push(u < 0 ? 0 : 1, v); }
         const high = F[i] & HIGH; if (prev >= 0) B.idx.push(prev, prev + 1, o, prev + 1, o + 1, o);
-        if (!(F[i] & RAILS && !high)) { const e = E.pos.length / 3; for (const sd of [-1, 1]) { const u = sd * w, h = high ? 0.6 : clamp(y - L.surface(X[i] + NX[i] * (u + sd), Z[i] + NZ[i] * (u + sd)) + 0.35, 0.6, 7), out = [u + sd * (0.75 + (h - 0.6) * 0.9), -h], rim = [u, 0]; for (const [v, d] of sd < 0 ? [out, rim] : [rim, out]) { E.pos.push(X[i] + NX[i] * v, y + d, Z[i] + NZ[i] * v); E.nor.push(NX[i] * sd * 0.45, 0.9, NZ[i] * sd * 0.45); E.uv.push(d===-h ? .72 : .18, v); } } if (pe >= 0 && !(high && F[i - 1] & HIGH)) E.idx.push(pe, pe + 1, e, pe + 1, e + 1, e, pe + 2, pe + 3, e + 2, pe + 3, e + 3, e + 2); pe = e; } else pe = -1;
+        if (!(F[i] & RAILS && !high)) { const e = E.pos.length / 3; for (const sd of [-1, 1]) { const u = sd * w, h = high ? 0.6 : clamp(y - L.surface(X[i] + NX[i] * (u + sd), Z[i] + NZ[i] * (u + sd)) + 0.35, 0.6, 7), out = [u + sd * (0.75 + (h - 0.6) * 0.9), -h], rim = [u, 0]; for (const [v, d] of sd < 0 ? [out, rim] : [rim, out]) { E.pos.push(X[i] + NX[i] * v, y + d, Z[i] + NZ[i] * v); E.nor.push(NX[i] * sd * 0.45, 0.9, NZ[i] * sd * 0.45); E.uv.push(d===-h ? .18+Math.min(.8,h/4) : .18, cum[i]/4); } } if (pe >= 0 && !(high && F[i - 1] & HIGH)) E.idx.push(pe, pe + 1, e, pe + 1, e + 1, e, pe + 2, pe + 3, e + 2, pe + 3, e + 3, e + 2); pe = e; } else pe = -1;
         if (prev >= 0 && (high || F[i - 1] & HIGH)) { // parapets, and under them the wall of the ramp or the side of the bridge
           const j = i - 1, deck = F[i] & DECK && F[j] & DECK, yj = Y[j] + dy; for (const sd of [-1, 1]) { const nx = NX[i] * sd, nz = NZ[i] * sd, uo = sd * (w + WALL), uj = sd * (W[j] + WALL), a = deck ? yj - DEEP : foot(j, sd), b = deck ? y - DEEP : foot(i, sd);
             quad(K, P(j, uj, a), P(i, uo, b), P(i, uo, y + 0.85), P(j, uj, yj + 0.85), nx, 0, nz); quad(K, P(j, sd * W[j], yj - 0.05), P(i, sd * w, y - 0.05), P(i, sd * w, y + 0.85), P(j, sd * W[j], yj + 0.85), -nx, 0, -nz); quad(K, P(j, sd * W[j], yj + 0.85), P(i, sd * w, y + 0.85), P(i, uo, y + 0.85), P(j, uj, yj + 0.85), 0, 1, 0); }
