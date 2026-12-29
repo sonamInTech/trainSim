@@ -37,8 +37,8 @@ export function upgradeGround(mat, region, land = region) {
   const earth = EARTH[land] || 'earth';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uTime = shared.time; sh.uniforms.uCloud = cloudShade; sh.uniforms.uWet = WET; sh.uniforms.uStraw=strawTone; sh.uniforms.uTurf = ready(photo('turf', { srgb: false })); sh.uniforms.uSoil = ready(photo(earth, { srgb: false })); sh.uniforms.uSoilD = ready(photo(earth + '-d', { srgb: false })); sh.uniforms.uAerial = ready(photo('aerial', { srgb: false })); sh.uniforms.uLitter = ready(photo('litter', { srgb: false })); sh.uniforms.uTurfD = ready(photo('turf-d', { srgb: false })); sh.uniforms.uRelief = FXU.relief;
-    sh.vertexShader = 'attribute float aBeach; varying float vBeach; varying vec3 vWPos;\nvarying vec2 vGUv;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGUv = uv; vBeach=aBeach;');
-    sh.fragmentShader = `varying float vBeach; uniform sampler2D uNoise, uTurf, uSoil, uSoilD, uTurfD, uAerial, uLitter; vec3 gPhoto = vec3(1.0), gHue = vec3(${EARTH_HUE[earth]}); float gBare = 0.0, gFall = ${earth === 'sand' ? '0.0' : '0.75'}, gLight = ${{ sand: '0.23', laterite: '0.085', stony: '0.1' }[earth] || '0.1'}; uniform float uTime, uCloud, uWet, uStraw, uRelief; vec3 gBump = vec3(0.0); float gHollow = 1.0;
+    sh.vertexShader = 'attribute float aBeach; attribute vec4 aTown; varying vec4 vTown; varying float vBeach; varying vec3 vWPos;\nvarying vec2 vGUv;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGUv = uv; vBeach=aBeach; vTown = aTown;');
+    sh.fragmentShader = `varying vec4 vTown; varying float vBeach; uniform sampler2D uNoise, uTurf, uSoil, uSoilD, uTurfD, uAerial, uLitter; vec3 gPhoto = vec3(1.0), gHue = vec3(${EARTH_HUE[earth]}); float gBare = 0.0, gFall = ${earth === 'sand' ? '0.0' : '0.75'}, gLight = ${{ sand: '0.23', laterite: '0.085', stony: '0.1' }[earth] || '0.1'}; uniform float uTime, uCloud, uWet, uStraw, uRelief; vec3 gBump = vec3(0.0); float gHollow = 1.0;
 vec3 rel(vec3 c) { return dot(c, c) < 1e-4 ? vec3(1.0) : c * 2.0; } // a photo divided by its own average
 
 varying vec3 vWPos;
@@ -47,6 +47,7 @@ float gPuddle = 0.0;
 ` + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, mix(0.55, 0.04, gPuddle), uWet);`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (uRelief > 0.0) normal = normalize(normal + mat3(viewMatrix) * gBump * (1.0 - 0.7 * uWet) * (1.0 - gPuddle * uWet));`).replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb = mix(vTown.rgb, diffuseColor.rgb, clamp(vTown.a, 0.0, 1.0)); // round a mapped station: the ground as it was seen from space (a mesh without it has a = 1)
   vec2 wp = vWPos.xz; float gTurf = 0.0, gEarth = 0.0; vec3 gSoil;
   vec4 n0 = texture2D(uNoise, wp * 1.9), n1 = texture2D(uNoise, wp * 0.29), n2 = texture2D(uNoise, wp * 0.041), n3 = texture2D(uNoise, wp * 0.0057);
   float det = n1.r * 0.42 + n2.g * 0.36 + n3.b * 0.22;
@@ -562,13 +563,13 @@ export function* detailChunk(path, ground, region, s0, s1, seed, avoidNear, qual
       if (clump && noise2(s / 9 + dens * 7, d / 7) < 0.12) continue; // these grow in stands, not as an even sprinkle
       if (kind === 'kans' && Math.abs(d) < 7.5) continue;
       if (avoidNear(s, d)) continue;
-      if (!land && (regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17 && (kind === 'kans' || r() < 0.85)) { const f = fieldAt(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; }
+      if (!land && (regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17 && (kind === 'kans' || r() < 0.85)) { const f = ground.field(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; }
       { const near = 1 - 0.3 * smooth(9, 5, Math.abs(d)); push(kind, s, d, (0.8 + r() * 0.55) * near, r() * PI * 2, (0.6 + r() * 0.6) * near); }
     }
   }
   yield;
   { const [kind, dens] = cfg.carpet, n = Math.round(len * 38 * 2 * dens * 0.17 * q);
-    for (let i = 0; i < n; i++) { if ((i & 191) === 191) yield; const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (4.85 + Math.pow(r(), 1.3) * 38); if (avoidNear(s, d)) continue; if (!land && (regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17) { const f = fieldAt(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; } push(kind, s, d, .9+r()*.5,r()*PI*2,.6+r()*.6); } }
+    for (let i = 0; i < n; i++) { if ((i & 191) === 191) yield; const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (4.85 + Math.pow(r(), 1.3) * 38); if (avoidNear(s, d)) continue; if (!land && (regEff === 'punjab' || regEff === 'gangetic') && Math.abs(d) > 17) { const f = ground.field(regEff, s, d); if (f && CROP_GEO[f.crop]) continue; } push(kind, s, d, .9+r()*.5,r()*PI*2,.6+r()*.6); } }
   for (const [kind, dens] of cfg.flowers) { const n = Math.round(area(60) * 2 * dens * 0.11 * q); yield; for (let i = 0; i < n; i++) { const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (5.2 + Math.pow(r(), 1.5) * 60); if (!avoidNear(s, d)) push(kind, s, d, 0.8 + r() * 0.5); } }
   yield;
   if (land && q > 0.15) { const dmax = q >= 0.9 ? 62 : 40; let n = 0;
@@ -582,7 +583,7 @@ export function* detailChunk(path, ground, region, s0, s1, seed, avoidNear, qual
       if ((++rows % 14) === 0) yield;
       if (region === 'grand') { const rs = dominantRegionAt(ground.route, s); if (rs !== 'punjab' && rs !== 'gangetic') continue; }
       for (let ad = 17.5; ad < dmax; ad += stepD) {
-        const d = side * ad, f = fieldAt(regEff, s, d);
+        const d = side * ad, f = ground.field(regEff, s, d);
         if (!f || !CROP_GEO[f.crop] || ad < f.d0 + 0.9 || ad > f.d1 - 0.9) continue;
         if (s < f.s0 + 1.0 || s > f.s1 - 1.0) continue;
         if (avoidNear(s, d)) continue;

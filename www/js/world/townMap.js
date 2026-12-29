@@ -1,0 +1,133 @@
+// The real surroundings of the stations on the classic lines and on the all-India network. scripts/real/town_map.py lays the map
+// round a station out along its railway: u metres along the line from the middle of the platforms, v metres to its right. This file
+// loads those maps and turns them to the way the train runs: a TownFrame answers in the track frame (s, d) of the game what lies there.
+// The things themselves are built in townLand.js. © OpenStreetMap contributors · Copernicus · ESA WorldCover.
+import { clamp, lerp, smooth, noise2 } from '../lib/util.js';
+import { TOWNS, PACKS } from '../data/real/towns.js';
+
+const DS = [0, 5.3, 17.3, 22.6, 34.6, 39.9, 51.9, 57.2, 69.2, 74.5], EDGE = 640, FADE = 340;
+export const TREES = 1, SHRUB = 2, GRASS = 3, CROP = 4, BUILT = 5, WATER = 8;
+const codeOf = (st) => String(st.code || st.id || '').toUpperCase();
+const bin = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+const unzip = async (t) => new Uint8Array(await new Response(new Blob([bin(t)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+async function picture(t) { // the colours seen from space, as r, g, b
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
+  const im = await createImageBitmap(new Blob([bin(t)], { type: 'image/webp' }), { colorSpaceConversion: 'none' }), c = document.createElement('canvas');
+  c.width = im.width; c.height = im.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  return { w: im.width, h: im.height, d: g.getImageData(0, 0, im.width, im.height).data };
+}
+const read = async (n) => { const r = await fetch('assets/real/towns/' + n + '.json'); if (!r.ok) throw new Error('town map ' + n + ' ' + r.status); return r.json(); };
+
+const DATA = new Map(); let FILM = null;
+export const townRow = (st) => TOWNS[codeOf(st)] || null;
+// Fetches the maps of all stations of a classic or network route. What cannot be read is built from rules as before.
+export async function loadTowns(route, reader = read) {
+  if (route.real) return; const want = route.stations.map(codeOf).filter((c) => TOWNS[c]);
+  for (const c of [...DATA.keys()]) if (!want.includes(c)) DATA.delete(c);
+  const packs = new Set(want.filter((c) => !DATA.has(c)).map((c) => TOWNS[c][0]));
+  if (!FILM) try { FILM = await reader('film'); } catch (e) { FILM = {}; }
+  await Promise.all([...packs].map(async (n) => {
+    try { const P = await reader(PACKS[n]); for (const c of want) if (P[c] && !DATA.has(c)) { const D = P[c], h = await unzip(D.h), k = await unzip(D.c); DATA.set(c, { ...D, h: new Int16Array(h.buffer, 0, h.length >> 1), c: k, s: D.s ? await picture(D.s) : null }); } }
+    catch (e) { console.warn('station map', e); }
+  }));
+  const film = {}; for (let i = 1; i < want.length; i++) { const a = want[i - 1], b = want[i], k = a < b ? a + '-' + b : b + '-' + a; if (FILM[k]) { const [n, t] = FILM[k], u = await unzip(t); film[a + '-' + b] = { n, h: new Int8Array(u.buffer, 0, n * 18), c: u.subarray(n * 18), back: a > b }; } }
+  route._frames = film;
+}
+
+// The land beside the real track between two stations (scripts/real/film.py): a few dozen cuts across the line, evenly spread over the
+// shorter way the game has between them. d: metres to the right of the train.
+const LAT = [-620, -500, -380, -280, -200, -140, -90, -50, -20, 20, 50, 90, 140, 200, 280, 380, 500, 620];
+export class Film {
+  constructor(route, stations) { this.parts = []; for (let i = 1; i < stations.length; i++) { const a = stations[i - 1], b = stations[i], F = route._frames && route._frames[codeOf(a) + '-' + codeOf(b)]; if (F) this.parts.push({ ...F, s0: a.s, s1: b.s }); } }
+  at(s) { const L = this.last; if (L && s >= L.s0 && s < L.s1) return L; for (const p of this.parts) if (s >= p.s0 && s < p.s1) return (this.last = p); return null; }
+  slot(d) { let i = 0; while (i < 16 && LAT[i + 1] < d) i++; return i; }
+  relief(s, d) {
+    const p = this.at(s); if (!p) return null; if (p.back) d = -d; d = clamp(d, -620, 620); let t = (s - p.s0) / (p.s1 - p.s0); if (p.back) t = 1 - t; const x = clamp(t * p.n - 0.5, 0, p.n - 1.001), i = Math.floor(x), a = smooth(0, 1, x - i), j = this.slot(d), b = (d - LAT[j]) / (LAT[j + 1] - LAT[j]), H = p.h, q = i * 18 + j; return 2 * lerp(lerp(H[q], H[q + 1], b), lerp(H[q + 18], H[q + 19], b), a);
+  }
+  cover(s, d) { // the borders between two samples wander, so no field or wood is a rectangle
+    const p = this.at(s); if (!p) return 0; const e = noise2(s / 90 + 3.1, d / 70) * 0.8; d += noise2(s / 60, d / 45 + 7.7) * (10 + Math.abs(d) * 0.12); if (p.back) d = -d; let t = (s - p.s0) / (p.s1 - p.s0); if (p.back) t = 1 - t; const i = clamp(Math.floor(t * p.n + e), 0, p.n - 1); let j = this.slot(clamp(d, -620, 620)); if (d - LAT[j] > (LAT[j + 1] - LAT[j]) / 2) j++; return p.c[i * 18 + j];
+  }
+  share(k, s, d, r) { let n = 0; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (this.cover(s + a, d + b) === k) n++; return n / 5; }
+}
+
+// Does the train run against the direction the map is laid out in? Asked of the stations before and after.
+function turned(list, i) {
+  const g = (k) => list[k] && townRow(list[k]), a = g(i - 1) || g(i), b = g(i + 1) || g(i), T = g(i); if (!a || !b || a === b) return false;
+  const e = (b[6] - a[6]) * Math.cos(a[5] * Math.PI / 180), s = a[5] - b[5]; return e * Math.cos(T[4]) + s * Math.sin(T[4]) < 0;
+}
+// Tracks, length of the platforms and side of the building after the map: [pack, n, len, side, head, lat, lon, U, o, footbridges]
+export function fitStations(route) {
+  if (route.real) return route.stations;
+  return route.stations.map((st, i) => {
+    const T = townRow(st); if (!T) return st; const flip = turned(route.stations, i), prev = route.stations[i - 1], next = route.stations[i + 1], gap = Math.min(prev ? st.s - prev.s : 1e9, next ? next.s - st.s : 1e9);
+    let n = st.size === 'small' || st.size === 'halt' ? T[1] : Math.max(3, T[1]), len = T[2]; while (n > 2 && 2 * (len / 2 + 60 + 82 * n) + 260 > gap) n--; // short lines have no room for long ladders
+    if (gap < 1900) len = Math.min(len, 440);
+    const size = n >= 8 ? 'major' : n >= 5 && st.size !== 'major' ? 'medium' : st.size;
+    return { ...st, size, nLines: n, platLen: len, side: T[3] ^ (flip ? 1 : 0) || undefined, mapFlip: flip, lat: st.lat ?? T[5], lon: st.lon ?? T[6], fobAt: T[9].map((u) => (flip ? -u : u) / T[2]) };
+  });
+}
+// platform roofs and footbridges for the station builder
+export function townProfile(st, plats) {
+  const T = townRow(st); if (!T) return null; const L = st.platLen, span = { halt: 44, small: 74, medium: 120, major: 200 }[st.size] ?? 60;
+  const roof = { konkan: '#a5a69c', ghats: '#9fa9ae', kerala: '#9a6a58', himalaya: '#7c4b41', assam: '#7f9a8c', rajasthan: '#b3aa98', punjab: '#8fa0ab', bengal: '#93a7a4' }[st.region] || '#9aa4aa';
+  return { roof, span: Math.min(span, L / 2 - 14), split: st.size === 'halt' || st.size === 'small', bridges: (st.fobAt || []).filter((f) => Math.abs(f) * L < L / 2 - 26), decks: plats.map(() => null), offices: [], lots: [] };
+}
+
+export class TownFrame {
+  constructor(st, zone, net) {
+    const T = townRow(st), D = DATA.get(codeOf(st)); Object.assign(this, { st, zone, D, U: T[7], flip: !!st.mapFlip }); const n = st.nLines, W = DS[T[1] - 1], w = DS[n - 1];
+    this.sh = this.flip ? T[8] + W - (st.side ? W - w : 0) : T[8] + (st.side ? W - w : 0); // the side of the building stays where it is when tracks are left out
+    this.nu = D.nc[0]; this.nv = D.nc[1]; this.big = 0; for (const r of D.rel) for (const v of r) this.big = Math.max(this.big, Math.abs(v));
+    const all = D.rel.flat().sort((a, b) => a - b); this.hills = all[Math.floor(all.length * 0.97)] - all[Math.floor(all.length * 0.03)] > 26; // else the model sees no more than roofs and trees
+    this.wetN = Math.ceil(2 * this.U / 10); this.wet = null; this.water = this.rings(); if (this.water.length) this.soak(); this.fine = this.hills || !!this.wet;
+  }
+  uv(s, d) { const u = s - this.st.s; return this.flip ? [-u, this.sh - d] : [u, d + this.sh]; }
+  sd(u, v) { return this.flip ? [this.st.s - u, this.sh - v] : [this.st.s + u, v - this.sh]; }
+  // towards the ends of the map everything swings away from the line, so no road breaks off beside the track
+  warp(s, d) {
+    const z = this.zone, e = Math.min(s - z.s0, z.s1 - s), f = Math.min(FADE, (z.s1 - z.s0) * 0.2); if (e >= f) return d; const t = Math.min(1, 1 - e / f); return d + Math.sign(d) * 690 * t * t;
+  }
+  unwarp(s, d) { const z = this.zone, e = Math.min(s - z.s0, z.s1 - s), f = Math.min(FADE, (z.s1 - z.s0) * 0.2); if (e >= f) return d; const t = Math.min(1, 1 - e / f); return Math.sign(d) * Math.max(Math.min(40, Math.abs(d)), Math.abs(d) - 690 * t * t); }
+  cover(s, d) { const [u, v] = this.uv(s, this.unwarp(s, d)), i = Math.floor((u + this.U) / 20), j = Math.floor((v + EDGE) / 20); return i < 0 || j < 0 || i >= this.nu || j >= this.nv ? 0 : this.D.c[j * this.nu + i]; }
+  share(k, s, d, r) { let n = 0; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (this.cover(s + a, d + b) === k) n++; return n / 5; }
+  hue(s, d, o) {
+    const S = this.D.s; if (!S) return null; const [u, v] = this.uv(s, this.unwarp(s, d)), x = clamp((u + this.U) / (2 * this.U) * S.w - 0.5, 0, S.w - 1.001), y = clamp((v + EDGE) / (2 * EDGE) * S.h - 0.5, 0, S.h - 1.001), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
+    for (let k = 0; k < 3; k++) { const q = (p, r) => S.d[((j + r) * S.w + i + p) * 4 + k]; o[k] = (lerp(lerp(q(0, 0), q(1, 0), a), lerp(q(0, 1), q(1, 1), a), b) / 255) ** 2; } return o;
+  }
+  // colour of the bare ground, and how much of the painted ground of the region stays (1 = all of it)
+  tone(s, d, rel, o) {
+    const z = this.zone, ad = Math.abs(d), w = smooth(0, 90, Math.min(s - z.s0, z.s1 - s)) * smooth(7, 15, ad) * (1 - smooth(560, 620, ad)); o[3] = 1 - w; if (w <= 0) { o[0] = o[1] = o[2] = 0; return; }
+    let g = 0, e = 0; for (const [a, b] of [[0, 0], [22, 0], [-22, 0], [0, 22], [0, -22]]) { const c = this.cover(s + a, d + b); if (c === TREES || c === GRASS || c === CROP) g++; else if (c === SHRUB || !c) { g += 0.6; e += 0.4; } else e++; } g /= g + e || 1; g = Math.max(g, 0.62 * smooth(-0.15, 0.45, noise2(s / 41, d / 27))); // weeds and grass on what is bare
+    const S = this.hue(s, d, o) ? 1 : 0, l = S ? (o[0] + o[1] + o[2]) / 3 || 0.1 : 1, k = S ? clamp(l / 0.15, 0.72, 1.4) : 1, m = [lerp(0.25, 0.165, g), lerp(0.212, 0.225, g), lerp(0.15, 0.083, g)], a = (m[0] + m[1] + m[2]) / 3; for (let q = 0; q < 3; q++) o[q] = lerp(m[q], S ? o[q] / l * a : m[q], 0.35) * k;
+  }
+  // height of the land over the railway; only the hill stations keep it, elsewhere the model of heights shows roofs and trees
+  relief(s, d) {
+    if (!this.hills) return 1.2 * smooth(24, 240, Math.abs(d)); const [u, v] = this.uv(s, d), R = this.D.rel, x = clamp((u + this.U) / 40 - 0.5, 0, R[0].length - 1.001), y = clamp((v + EDGE) / 40 - 0.5, 0, R.length - 1.001), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
+    return lerp(lerp(R[j][i], R[j][i + 1], a), lerp(R[j + 1][i], R[j + 1][i + 1], a), b) * smooth(8, 60, Math.abs(d));
+  }
+  rings() {
+    const z = this.zone, out = []; for (const [t, name, ...R] of this.D.water) {
+      const L = R.map((r) => { const o = []; for (let i = 0; i < r.length; i += 2) { let [s, d] = this.sd(r[i], r[i + 1]); o.push([clamp(s, z.s0 + 4, z.s1 - 4), d]); } return o; });
+      let a = 0, lo = 1e9, hi = -1e9; const r = L[0]; r.forEach(([s, d], i) => { const q = r[(i + 1) % r.length]; a += s * q[1] - q[0] * d; lo = Math.min(lo, Math.abs(d)); hi = Math.max(hi, Math.abs(d)); }); a = Math.abs(a) / 2;
+      if (a > (lo > 250 ? 1100 : 420)) out.push({ t, name, L, a });
+    } return out;
+  }
+  // water on a grid of 10 m, soft at the edges, for the bed cut into the ground
+  soak() {
+    const N = this.wetN, M = EDGE / 5, A = new Float32Array(N * M), z = this.zone, id = new Uint8Array(N * M); this.levels = [];
+    this.water.forEach((w, k) => {
+      let low = 1e9; for (const [s, d] of w.L[0]) low = Math.min(low, this.relief(s, d)); w.y = (this.hills ? low : 0.4) - 1.1; this.levels.push(w.y);
+      for (let j = 0; j < M; j++) { const v = -EDGE + 5 + j * 10, X = []; for (const r of w.L) for (let i = 0; i < r.length; i++) { const p = this.uv(...r[i]), q = this.uv(...r[(i + 1) % r.length]); if ((p[1] > v) !== (q[1] > v)) X.push(p[0] + (v - p[1]) / (q[1] - p[1]) * (q[0] - p[0])); } X.sort((a, b) => a - b);
+        for (let e = 0; e + 1 < X.length; e += 2) for (let i = Math.max(0, Math.ceil((X[e] + this.U) / 10 - 0.5)); i < N && (i + 0.5) * 10 - this.U <= X[e + 1]; i++) { A[j * N + i] = 1; id[j * N + i] = k + 1; } }
+    });
+    const B = A.slice(), J = id.slice(); for (let j = 1; j < M - 1; j++) for (let i = 1; i < N - 1; i++) { let t = 0; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) { const q = (j + y) * N + i + x; t += A[q] * (x && y ? 0.5 : x || y ? 1 : 2); if (id[q] && !J[j * N + i]) J[j * N + i] = id[q]; } B[j * N + i] = t / 8; }
+    this.wet = B; this.wetId = J;
+  }
+  wetAt(s, d) { if (!this.wet) return 0; const [u, v] = this.uv(s, d), N = this.wetN, M = EDGE / 5, x = clamp((u + this.U) / 10 - 0.5, 0, N - 1.001), y = clamp((v + EDGE) / 10 - 0.5, 0, M - 1.001), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, W = this.wet, q = j * N + i; this.wi = this.wetId[(b > 0.5 ? q + N : q) + (a > 0.5 ? 1 : 0)] || this.wetId[q]; return lerp(lerp(W[q], W[q + 1], a), lerp(W[q + N], W[q + N + 1], a), b); }
+  // the land's height h with the ponds and rivers cut into it; form = level of the railway's own ground
+  bed(h, form, s, d) { const w = this.wetAt(s, d); if (w < 0.12 || !this.wi) return h; const y = form + this.levels[this.wi - 1]; return lerp(h, Math.min(h, y - 1.6), smooth(0.3, 0.75, w)); }
+}
+export const mapped = (route) => route._maps || null;
+export function townMapAt(route, s, m = 0) { const L = route && route._maps; if (L) for (const f of L) if (s > f.zone.s0 - m && s < f.zone.s1 + m) return f; return null; }
+export const hasTown = (st) => DATA.has(codeOf(st)) && !!TOWNS[codeOf(st)];
+export const townFlyovers = (st) => DATA.get(codeOf(st)).over.map(([u, k]) => [st.s + (st.mapFlip ? -u : u), k]);

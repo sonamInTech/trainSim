@@ -8,8 +8,10 @@ from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter1d as G1
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from make_lines import LINES
-ID=sys.argv[1];F=json.load(open(sys.argv[2]));C=LINES[ID[2:] if ID.startswith('r_') else ID];la=[q[0] for q in C['way']];lo=[q[1] for q in C['way']]
-LA0,LO0=round((min(la)+max(la))/2,3),round((min(lo)+max(lo))/2,3);KX=math.cos(math.radians(LA0))*111320;KY=110650
+ID=sys.argv[1];F=json.load(open(sys.argv[2]));WIN=F.get('win') # WIN: the surroundings of one station, in its own frame (town_map.py)
+if WIN: LA0,LO0=F['o']
+else: C=LINES[ID[2:] if ID.startswith('r_') else ID];la=[q[0] for q in C['way']];lo=[q[1] for q in C['way']];LA0,LO0=round((min(la)+max(la))/2,3),round((min(lo)+max(lo))/2,3)
+KX=math.cos(math.radians(LA0))*111320;KY=110650
 SKIP={tuple(q) for q in json.load(open(sys.argv[4]))} if len(sys.argv)>4 else set()
 RC=dict(motorway=0,trunk=1,primary=1,secondary=2,tertiary=2,residential=3,unclassified=3,living_street=3)
 FAR=(5000,3200,1900,1300);LANE=420;LANE_GAP=48;HALF=(5.4,4.2,3.2,2.2);BEND=(120,70,36,15);SEC=12000;STEP=6.
@@ -163,6 +165,7 @@ def meet(l):
                 f=np.where(np.abs(v)>np.abs(f),v,f)
             for q in cr: f*=np.clip((np.abs(c-q)-14)/28,0,1)
             f=G1(f,3)*np.clip(np.minimum(c,c[-1]-c)/40,0,1);p=p+f[:,None]*np.c_[-H[j,1],H[j,0]];r=c[-1];c=cum(p);l['N']=[(m,a*c[-1]/r) for m,a in l['N']];l['len']=c[-1];s,d,j=sd(p)
+    if WIN: gone_=(np.abs(p[:,0])>WIN[0])|(np.abs(p[:,1])>WIN[1])
     l['p'],l['c']=p,c;near=np.hypot(*(p-RAIL[j]).T)<400
     tun=np.zeros(n,bool);sta=np.zeros(n,bool)
     for a,b in TUN: tun|=(s>a+9)&(s<b-9)
@@ -178,13 +181,14 @@ def meet(l):
             if lc: q=float(LCS[np.abs(LCS-q).argmin()])
             under=any(abs(b[0]-q)<b[1]/2+3 for b in BR);st=any(z['s0']-40<q<z['s1']+40 for z in ST);how=0 if lc else 2 if u[1] else 1 if under else 2 if l['k']<3 and not st and not u[2] else -1
             if any(a-48<q<b+48 for a,b in TUN) and how!=1: how=2
+            if WIN: how=2 if u[1] and l['k']<3 and not st and an<.6 and abs(p[m,0])<WIN[0]-60 else -1
             ok=how>=0 and an<.88 and (how==2 or not sta[i:e+1].any() or how==1)
             if ok: l['x'].append([m,round(q),how])
         if not ok and l['k']<3 and any(b[2]=='doubledeck' and ((np.abs(s[i:e+1]-b[0])<b[1]/2+20)&(np.abs(d[i:e+1]-2.65)<24)).mean()>.5 for b in BR): ok=True
         if not ok: bad[max(0,i):e+1]=True
         i=e+1
     # a crossing takes room: nothing may be cut close beside it
-    return bad
+    return bad|gone_ if WIN else bad
 def part(l,i,j):
     c=l['c'];q=dict(l);q['p']=l['p'][i:j+1];q['c']=cum(q['p']);q['len']=q['c'][-1];q['N']=[(n,float(np.clip(a-c[i],0,c[j]-c[i]))) for n,a in l['N'] if c[i]-2.2<=a<=c[j]+2.2];q['x']=[[m-i,*r] for m,*r in l['x'] if i<=m<=j];q['o']=[];q['G']=[(max(a,c[i])-c[i],min(b,c[j])-c[i]) for a,b in l['G'] if b>c[i]+1 and a<c[j]-1];return q
 def cuts(l,bad):
@@ -215,7 +219,8 @@ def prune(A):
             c=l['c'];J=[a for n,a in l['N'] if cnt[n]>1];s,d,j=sd(l['p'][[0,-1]]);D=np.hypot(*(l['p'][[0,-1]]-RAIL[j]).T);i0,i1=0,len(c)-1
             for e in (0,1):
                 end=c[0] if e==0 else c[-1]
-                if any(abs(a-end)<2.5 for a in J) or (l['k']<3 or l['G']) and D[e]>(900 if l['k']<3 else 700) or min(s[e],F['n']*1e9-s[e])<0 or l['k']<3 and (s[e]<60 or s[e]>len(RAIL)*10-90): continue
+                if any(abs(a-end)<2.5 for a in J) or WIN and l['k']<3 and (abs(l['p'][-e][1])>WIN[1]-9 or abs(l['p'][-e][0])>WIN[0]-9): continue
+                if not WIN and ((l['k']<3 or l['G']) and D[e]>(900 if l['k']<3 else 700) or min(s[e],F['n']*1e9-s[e])<0 or l['k']<3 and (s[e]<60 or s[e]>len(RAIL)*10-90)): continue
                 b=(min(J) if e==0 else max(J)) if J else None
                 if b is None: i0,i1=1,0;break
                 m=int(np.abs(c-b).argmin())
@@ -331,6 +336,14 @@ for i,l in enumerate(A):
         z=shapely.Point(q[e]);b=min((( G_[k].distance(z),k) for k in TR.query(z.buffer(32)) if k!=i),default=(99,0))
         if .5<b[0]<32: w_=G_[b[1]].interpolate(G_[b[1]].project(z));v=np.array([w_.x,w_.y])-q[e];u=np.clip(1-np.abs(c-(c[0] if e==0 else c[-1]))/max(30,min(c[-1]*.8,7*b[0])),0,1);q+=v*(u*u*(3-2*u))[:,None]
     l['q']=q;G_[i]=shapely.LineString(q)
+if WIN:
+    line=shapely.LineString(RAIL);X=[]
+    for l in A:
+        for m,sx,how in l['x']:
+            w=line.intersection(shapely.LineString(l['q']))
+            for w in getattr(w,'geoms',[w]):
+                if w.geom_type=='Point' and not any(abs(w.x-v[0])<60 for v in X): X.append([round(w.x),l['k']])
+    print();print(json.dumps(dict(roads=[[l['k']]+np.round(np.array(shapely.LineString(l['q']).simplify(.12).coords),1).ravel().tolist() for l in A],over=X)));sys.exit()
 # ---- cut at the borders of the map sections and packed
 K=F['n'];OUT=f'www/assets/real/{ID}/s%d.json';R=[[] for _ in range(K)];X=[[] for _ in range(K)];org=[json.load(open(OUT%k))['o'] if os.path.exists(OUT%k) else None for k in range(K)];sec=lambda s:np.clip(s//SEC,0,K-1).astype(int);km=collections.Counter()
 line=shapely.LineString(RAIL)

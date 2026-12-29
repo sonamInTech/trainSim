@@ -25,6 +25,7 @@ import { Post } from './game/post.js';
 import { Mirror } from './game/mirror.js';
 import { FXU } from './world/surface.js';
 import { loadReal } from './world/real.js';
+import { loadTowns } from './world/townMap.js';
 import { PerfMonitor } from './game/perf.js';
 import { Adaptive, LADDER } from './game/adaptive.js';
 import { PRESETS, OPTIONS, LABELS, DRAW, SHADOW, detectPreset, detectProfile, resolve, gradeFor, batteryCap, memoryCap } from './game/gfx.js';
@@ -874,6 +875,7 @@ function startSession(opts) {
   app.audio.init();
   setTimeout(async () => {
     if (routeRef.real) { loadMsg.textContent = 'Reading the real map… © OpenStreetMap contributors · Copernicus · ESA WorldCover'; const st0 = routeRef.stations[(opts.mission ? opts.mission.from : opts.from) || 0]; try { await loadReal(routeRef, opts.resume ? opts.resume.s : st0 ? st0.s : 0); } catch (e) { console.warn('map not loaded', e); loadMsg.textContent = 'The map of this line could not be loaded. Check the connection and try again.'; setTimeout(() => { loadEl.classList.add('done'); goMenu(); }, 3500); return; } loadMsg.textContent = `Building ${routeRef.name}…`; }
+    else await loadTowns(routeRef);
     disposeSession(); if (app.showroom) app.showroom.leave();
     dropShowroomAA(); const tb = performance.now(); app.session = new Session(app, { ...opts, route: routeRef }); app.session.daily = opts.daily; startAdaptive(); applyWorldGfx(app.session.world);
     const p0 = renderer.info.programs ? renderer.info.programs.length : 0, buildMs = Math.round(performance.now() - tb);
@@ -1156,7 +1158,7 @@ function updateStopGuide(g) {
   hudGet('.stopMeter i').style.width = (100*clamp(1-gap/g.range,0,1))+'%';
 }
 function updateHud(dt) {
-  { const w = app.session && app.session.world; let osm = false; if (w && w.towns) for (const g of w.towns.values()) if (g.userData.osm) osm = true; const el = $('#osmAttr'); if (el && el._v !== osm) { el.style.display = osm ? 'block' : 'none'; el._v = osm; } }
+  { const w = app.session && app.session.world; let osm = false; if (w && w.towns) for (const g of w.towns.values()) if (g.userData.osm) osm = true; if (w && w.townLand && w.townLand.shown()) osm = true; const el = $('#osmAttr'); if (el && el._v !== osm) { el.style.display = osm ? 'block' : 'none'; el._v = osm; } }
   hudT += dt; if (hudT < 0.08) return; hudT = 0;
   const h = app.session.hud();
   { const c = app.session.controls; for (const [id, v] of [['#thr', c.throttle], ['#brk', c.brake]]) { const el = hudGet(id); if (Math.abs(el.value - v) > 0.012 && !el.matches(':active')) el.value = v; } document.body.classList.toggle('incab', !!app.session.train.cabOn); } // levers moved on the desk

@@ -4,6 +4,7 @@ import { section, cutSlope, CREST } from './tunnel.js';
 import { forestAt } from './forest.js';
 import { crossing, riverSection, waterwayHeight } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
+import { townMapAt, CROP } from './townMap.js';
 // Procedural terrain in a track-aligned frame (s along the line, d across it).
 // Natural relief is region noise around the line's own level; near the line it blends into
 // the formation (cuttings and embankments), flattened around stations and opened under bridges.
@@ -75,7 +76,7 @@ export function coastalInfoAt(route, region, s, stations = null) {
     const z = st.zone, ds = z ? Math.max(0, z.s0 - s, s - z.s1) : Math.max(0, Math.abs(s - stS) - 240 - 480 * big); // the sea keeps clear of the whole city
     if (ds < 260) {
       const stPush = (st.size === 'major' ? 350 : st.size === 'medium' ? 255 : 195) * (1 - smooth(0, 260, ds));
-      bayD = Math.max(bayD, stPush);
+      bayD = Math.max(bayD, z && z.map ? 690 * (1 - smooth(60, 260, ds)) : stPush); // a mapped station has its own water
     }
   }
   return { region: maxReg, weight: cw, side, shoreD: side * bayD, open };
@@ -109,7 +110,7 @@ export class Ground {
     this.rivers = []; this.falls = []; this.canals = [];
     this.bridges = route.bridges || [];
     this.hilly = layout.stations.some((st) => hillBench(route, st)); // level ground under every city, a narrow shelf under the hill towns
-    this.benches = layout.stations.map((st) => { const z = st.zone; if (z) return { s0: z.s0, s1: z.s1, width: z.maxD, city: !z.slope }; const b = hillBench(route, st); return b && { s0: b.s - b.half, s1: b.s + b.half, width: b.width }; }).filter(Boolean);
+    this.benches = layout.stations.map((st) => { const z = st.zone; if (z) return { s0: z.s0, s1: z.s1, width: z.maxD, city: !z.slope, map: !!z.map }; const b = hillBench(route, st); return b && { s0: b.s - b.half, s1: b.s + b.half, width: b.width }; }).filter(Boolean);
     this.roads = route.roads || [];
     this.crossings = route.crossings || [];
     this.tunnels = route.tunnels || []; this.bore = section(!!route.double);
@@ -198,6 +199,11 @@ export class Ground {
     return hills + mount;
   }
   natural(x, z, d, s) {
+    const F = this.route && this.route._film, real = F ? F.relief(s, d) : null; if (real === null) return this.invented(x, z, d, s);
+    // the true lie of the land, with small unevenness; where a coast is drawn the shore keeps its own shape
+    const sea = coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations), w = smooth(-60, -170, sea), h = real * smooth(8, 26, Math.abs(d)) + (0.5 + Math.min(4, Math.abs(real) * 0.07)) * fbm(x / 90, z / 90, 3) * smooth(18, 60, Math.abs(d)); return w >= 1 ? h : lerp(this.invented(x, z, d, s), h, w);
+  }
+  invented(x, z, d, s) {
     if (!this.route || !this.route.biomes || !this.route.biomes.length) return this.naturalReg(this.region, x, z, d, s);
     const w = biomeWeightsAt(this.route, s);
     let h = 0;
@@ -231,7 +237,13 @@ export class Ground {
         nat = this.hilly ? lerp(nat,p.y-.3+.068*Math.max(0,Math.abs(d)-110),k) : lerp(nat, crossY, k * 0.92);
       }
     }
+    const town = this.route._maps && townMapAt(this.route, s, 108);
+    if (town) { // the surroundings of a station after the map
+      const z = town.zone, ds = Math.max(z.s0 - s, s - z.s1);
+      nat = lerp(nat, form + town.relief(s, d), 1 - smooth(8, 108, ds));
+    }
     for (const bench of this.benches) {
+      if (bench.map) continue;
       const ds = Math.max(bench.s0 - s, s - bench.s1);
       if (ds>108 || Math.abs(d)>bench.width+85) continue;
       const blend = (1-smooth(12,108,ds)) * (1-smooth(bench.width,bench.width+85,Math.abs(d)));
@@ -269,6 +281,10 @@ export class Ground {
       }
     }
     let h = pin > 0 ? lerp(nat, form, clamp(pin, 0, 1)) : nat;
+    if (town && s > town.zone.s0 && s < town.zone.s1) {
+      if (town.wet && pin < 1) h = lerp(town.bed(h, form, s, d), h, clamp(pin, 0, 1));
+      if (town.hills && town.ready) h = town.roads.apply(h, x, z, 24, smooth(9, 16, Math.abs(d)));
+    }
     // Smooth coastal beach profile: berm (-64..-34) -> sunlit golden sand (-34..0) -> sloping seabed (>0)
     if (!inTunnel) {
       const sdCoast = coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations);
@@ -287,6 +303,10 @@ export class Ground {
     }
     return inTunnel ? h : waterwayHeight(this,s,d,p.y,h);
   }
+  // the field at a place; round a mapped station only where the satellite saw fields
+  field(reg, s, d) { const t = this.route._maps && townMapAt(this.route, s) || this.route._film; if (t) { const c = t.cover(s, d); if (c && c !== CROP) return null; } return fieldAt(reg, s, d); }
+  // the columns of the strip at s: closer together, for a whole chunk, where the map of a station has water or hills away from the line
+  colsAt(s) { const c = Math.floor(s / 200) * 200, L = this.route._maps; return L && L.some((f) => f.fine && f.zone.s1 > c && f.zone.s0 < c + 200) ? D_FINE : D_OFFS; }
   // on the bare rock side of a tunnel's approach cutting?
   onCut(s, d) {
     const e = Math.max(this.bore.lo - d, d - this.bore.hi);
@@ -297,10 +317,13 @@ export class Ground {
 }
 // Close columns resolve the 5 m channel, sloping banks and station benches.
 const OFF = [0,3,6,10,15,22,28,32,35.4,38,40.6,43,46,52,59,66,73,80,87,94,101,108,115,122,129,136,145,155,173,195,250,320,400,500,620];
+const FINE = [...OFF.slice(0, 30), 213, 231, 250, 273, 297, 320, 346, 373, 400, 425, 450, 475, 500, 530, 560, 590, 620]; // has every column of OFF
+export const D_FINE = [...FINE.slice(1).reverse().map((v) => -v), ...FINE];
 export const D_OFFS = [...OFF.slice(1).reverse().map((v) => -v), ...OFF];
 export function terrainChunk(...a) { const it = terrainChunkGen(...a); let r; while (!(r = it.next()).done); return r.value; }
 export function* terrainChunkGen(ground, s0, s1, mat) {
-  const step = ground.lite && ['punjab','gangetic','bengal','rajasthan'].includes(ground.region) ? 10 : 8, cols = D_OFFS.length, rowS = [];
+  const D = ground.colsAt(s0 + 1), fine = D === D_FINE, edge = [fine && ground.colsAt(s0 - 1) !== D, fine && ground.colsAt(s1 + 1) !== D]; // beside a coarse chunk the edge follows its points
+  const step = ground.lite && ['punjab','gangetic','bengal','rajasthan'].includes(ground.region) ? 10 : 8, cols = D.length, rowS = [];
   for (let s = s0; s < s1 - 0.01; s += step) rowS.push(s); rowS.push(s1);
   // the ground steps from the cutting floor to the hilltop exactly at each portal (hidden behind the portal face)
   for (const t of ground.tunnels || []) for (const e of [t.s0 - 0.3, t.s0 + 0.3, t.s1 - 0.3, t.s1 + 0.3]) if (e > s0 && e < s1) rowS.push(e);
@@ -308,7 +331,7 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
     for (const e of [a,b]) if (e>s0 && e<s1 && !rowS.includes(e)) rowS.push(e);
   }
   rowS.sort((a, b) => a - b); const rows = rowS.length;
-  const beach=new Float32Array(rows*cols);
+  const beach=new Float32Array(rows*cols), town = (ground.route._maps || []).some((f) => f.zone.s1 > s0 && f.zone.s0 < s1) ? new Float32Array(rows * cols * 4) : null, tone = [0, 0, 0, 1];
   const pos = new Float32Array(rows * cols * 3), uv = new Float32Array(rows * cols * 2), col = new Float32Array(rows * cols * 3);
   const p = {};
   const base = (ground.region === 'ghats' || ground.region === 'konkan') ? [0.82, 0.9, 0.78] : ground.region === 'himalaya' ? [0.76, 0.84, 0.76] : ground.region === 'rajasthan' ? [1, 0.97, 0.92] : [0.92, 0.95, 0.88];
@@ -323,8 +346,8 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
     const under = ground.tunnels.some((t) => s >= t.s0 && s <= t.s1);
     const bw = ground.route && ground.route.biomes ? biomeWeightsAt(ground.route, s) : null;
     for (let c = 0; c < cols; c++) {
-      const d = D_OFFS[c], i = r * cols + c;
-      const y = ground.height(s, d);
+      const d = D[c], i = r * cols + c;
+      let y; if ((r === 0 && edge[0] || r === rows - 1 && edge[1]) && !D_OFFS.includes(d)) { let k = 0; while (D_OFFS[k + 1] < d) k++; y = lerp(ground.height(s, D_OFFS[k]), ground.height(s, D_OFFS[k + 1]), (d - D_OFFS[k]) / (D_OFFS[k + 1] - D_OFFS[k])); } else y = ground.height(s, d);
       const wx = p.x + rx * d, wz = p.z + rz * d;
       pos[i * 3] = wx; pos[i * 3 + 1] = y; pos[i * 3 + 2] = wz;
       uv[i * 2] = s / 1200; uv[i * 2 + 1] = 1 - ((under ? d + 45 : d) + 620) / 1240; // the hill over a tunnel shows no trackside earth
@@ -342,7 +365,7 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
             else if (fp < -0.22) { rr = 0.28; rg = 0.49; rb = 0.22; }
             else { rr = 0.35; rg = 0.55; rb = 0.25; }
             rr *= n; rg *= n; rb *= n;
-            const f = Math.abs(d) > 17 && fieldAt(reg, s, d), fcol = f && FIELD_COL[f.crop]; if (fcol) { rr = lerp(rr, fcol[0] * n, 0.8); rg = lerp(rg, fcol[1] * n, 0.8); rb = lerp(rb, fcol[2] * n, 0.8); }
+            const f = Math.abs(d) > 17 && ground.field(reg, s, d), fcol = f && FIELD_COL[f.crop]; if (fcol) { rr = lerp(rr, fcol[0] * n, 0.8); rg = lerp(rg, fcol[1] * n, 0.8); rb = lerp(rb, fcol[2] * n, 0.8); }
           } else if (reg === 'rajasthan') {
             const rock = smooth(15, 45, rel);
             rr = lerp(0.86 * n, 0.76, rock); rg = lerp(0.73 * n, 0.60, rock); rb = lerp(0.49 * n, 0.44, rock);
@@ -408,6 +431,7 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
         if (ground.region === 'coalbelt') { const rel = y - p.y; const slag = smooth(5, 22, rel); cr = lerp(cr, 0.25, slag); cg = lerp(cg, 0.25, slag); cb = lerp(cb, 0.27, slag); }
         if (ground.region === 'assam') { const rel = y - p.y; const tea = smooth(1.5, 16, rel); cr = lerp(cr, 0.55, tea * 0.45); cg = lerp(cg, 0.96, tea * 0.45); cb = lerp(cb, 0.35, tea * 0.45); }
       }
+      if (town) { const f = townMapAt(ground.route, s); if (f) f.tone(s, d, y - p.y, tone); else tone[3] = 1; const k = 1 - tone[3], u = 0.42 * n; cr = lerp(cr, u, k); cg = lerp(cg, u, k); cb = lerp(cb, u, k); for (let q = 0; q < 4; q++) town[i * 4 + q] = tone[q]; }
       // Golden sandy beach, wet tidal swash, and shallow turquoise seabed tint on coastal routes
       const dry=climate[0]*(1-smooth(22,75,y-p.y));
       cr*=1+dry*.25; cg*=1-dry*.12; cb*=1-dry*.23;
@@ -435,10 +459,10 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
   const idx = [];
   // the opening of a portal: no ground between the cutting floor and the crest of the hill (the portal wall stands there)
   const T = ground.tunnels || [], holed = (s) => T.some((t) => s >= t.s0 && s <= t.s1), [dl, dr] = ground.bore.top;
-  for (let r = 0; r < rows - 1; r++) for (let c = 0, gate = T.length && holed(rowS[r]) !== holed(rowS[r + 1]); c < cols - 1; c++) { if (gate && D_OFFS[c] >= dl && D_OFFS[c + 1] <= dr) continue; const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  for (let r = 0; r < rows - 1; r++) for (let c = 0, gate = T.length && holed(rowS[r]) !== holed(rowS[r + 1]); c < cols - 1; c++) { if (gate && D[c] >= dl && D[c + 1] <= dr) continue; const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.setAttribute('aBeach',new THREE.BufferAttribute(beach,1));
+  g.setAttribute('aBeach',new THREE.BufferAttribute(beach,1)); if (town) g.setAttribute('aTown', new THREE.BufferAttribute(town, 4));
   g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
   return m;

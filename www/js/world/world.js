@@ -38,6 +38,8 @@ import { buildTown, buildOSM, osmLoad } from './city.js';
 import { prepareFacades } from './facades.js';
 import { villageKind, routeScripts } from './cityStyles.js';
 import { cityDepth } from './cityPlan.js';
+import { TownLand } from './townLand.js';
+import { townMapAt } from './townMap.js';
 import { buildSuburb } from './suburb.js';
 import { flyoverPose, raisedPose, cityR0, flyoverFoot } from './flyover.js';
 import { setInteriorLights } from '../lib/materials.js';
@@ -48,13 +50,13 @@ export class World {
   constructor(scene, renderer, routeId) {
     this.scene = scene; this.route = resolveRoute(routeId); this.path = new Path(this.route);
     this.layout = buildLayout(this.route, this.path); this.net = new RailwayNetworkManager(this.route, this.path, this.layout); { const D = realData(this.route); this.land = this.route.land = D ? new RealLand(D, this.route, this.path, this.layout, this.net) : null; } this.ground = this.route.real ? new RealGround(this.route, this.path, this.layout, this.net, this.land) : new Ground(this.route, this.path, this.layout, this.net);
-    const lite = ['mobile', 'low'].includes((window.__gfx || {}).preset); this.lite = lite; this.ground.lite=lite;
+    const lite = ['mobile', 'low'].includes((window.__gfx || {}).preset); this.lite = lite; this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.ground.lite=lite;
     initPrefabs(lite); initTrackMaterials(lite); setCreatureLite(lite); setVehicleLite(lite); stationMaterials();
-    this.region = this.route.region;
+    this.region = this.route.region; this.townLand = this.route._maps && this.route._maps.length ? new TownLand(this) : null; // stations as they are on the map
     this.month=new Date().getMonth()+1;
     this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.land ? 'ghats' : this.region), vertexColors: true, roughness: 1 }), this.land ? 'ghats' : this.region, this.region); if (this.land) { this.land.mat = realGround(this.groundMat, this.land); this.land.lite = lite; }
     setTreeRenderer(renderer); initTrees(); { const t = prepareFacades({ lite, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); if (renderer.initTexture) renderer.initTexture(t); } this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
-    this.root = new THREE.Group(); scene.add(this.root); if (this.land) this.root.add(this.land.group);
+    this.root = new THREE.Group(); scene.add(this.root); if (this.land) this.root.add(this.land.group); if (this.townLand) this.root.add(this.townLand.group);
     this.sky = new SkySystem(scene, renderer, this.region); if (this.land) this.land.uni.uSunW = this.sky.uni.sunDir;
     this.chunks = new Map(); this.signals = new Map(); this.crossings = new Map(); this.stations = new Map(); this.anim = [];
     this.horizon = this.makeHorizon();
@@ -63,7 +65,7 @@ export class World {
     this.renderer = renderer; this.wind = new V3(1.4, 0, 0.5); this.roadMat = () => featureMats().road;
     this.towns = new Map(); this.osm = {}; this.townZones = this.layout.stations.map((st) => st.zone); // see cityPlan.js
     // a city goes up piece by piece: the old town round the station, then the suburbs, four or five blocks at a time
-    this.townParts = this.route.real ? [] : this.townZones.flatMap((z) => { const i = z.st.index, out = [{ id: i, zone: z, s0: z.c0, s1: z.c1, core: true }]; z.cross.forEach((list, e) => { for (let k = 0; k < list.length - 1; k += 4) { const c = list.slice(k, k + 5); if (c.length > 1) out.push({ id: `${i}s${e}${k}`, zone: z, s0: c[0][0], s1: c.at(-1)[0], cross: c, seed: i * 911 + e * 77 + k * 13 + 3 }); } }); return out; });
+    this.townParts = this.route.real ? [] : this.townZones.flatMap((z) => { if (z.map) return []; const i = z.st.index, out = [{ id: i, zone: z, s0: z.c0, s1: z.c1, core: true }]; z.cross.forEach((list, e) => { for (let k = 0; k < list.length - 1; k += 4) { const c = list.slice(k, k + 5); if (c.length > 1) out.push({ id: `${i}s${e}${k}`, zone: z, s0: c[0][0], s1: c.at(-1)[0], cross: c, seed: i * 911 + e * 77 + k * 13 + 3 }); } }); return out; });
     this.hubs = this.townZones.map((z) => { const g = new THREE.Group(); g.userData = { roads: [], turns: new Set(), junctions: [], centerS: z.st.s, activity: 1, zone: z }; this.root.add(g); return g; }); // what the traffic knows of each city
     // a Punjab distributary leaves each main canal and runs beside the line for a couple of km
     this.canals = [];
@@ -160,7 +162,7 @@ export class World {
     if (!over && (ad < 14 || this.net.nearTrack(s, d) < 14)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 78 && Math.abs(d - vd) < 62) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 44 && Math.abs(d - hd) < 36) return true;
-    if (this.inTown(s, d) || this.onFlyover(s, d)) return true;
+    if (this.onFlyover(s, d) || this.townHas(s, d, false) || this.inTown(s, d)) return true;
     for (const c of this.canals) if (s > c.a && s < c.b && Math.abs(d - c.d) < 7) return true;
     for (const st of this.layout.stations) if (s > st.s0 - 60 && s < st.s1 + 60 && (this.land ? d > stationLand(st)[0] - 8 && d < stationLand(st)[1] + 6 : ad < 70)) return true;
     for (const [a, b, rd] of this.route.roads) if (s > a && s < b && Math.abs(d - rd) < 9) return true;
@@ -177,7 +179,7 @@ export class World {
   *buildChunkGen(i) {
     const s0 = i * CH, s1 = Math.min(s0 + CH, this.path.length - 1), g = new THREE.Group(), dyn = [];
     const R = this.route, P = this.path, inside = (s) => s >= s0 && s < s1;
-    this.chunks.set(i, { group: g, dyn, building: true }); this.root.add(g);
+    this.chunks.set(i, { group: g, dyn, building: true }); this.root.add(g); if (this.townLand) yield* this.townLand.ahead(s0, s1);
     g.add(this.land ? yield* this.land.stripGen(s0, s1, this.groundMat) : yield* terrainChunkGen(this.ground, s0, s1, this.groundMat)); yield;
     { const net = this.net; net.noPortal ||= (s) => { if (!this.land) return this.onFlyover(s, 60); for (let d = -8; d < 60; d += 4) { const w = P.world(s, d, 0); if (this.land.roads.hit(w.x, w.z) < 2.5) return true; } return false; };
       const tc = trackChunk(P, s0, s1, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [], mastAt: (s) => net.mastSide(s, 0, net.section('L1', s)) }); g.add(tc); const c = P.world((s0 + s1) / 2, 0, 0); for (const o of tc.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); yield;
@@ -226,13 +228,15 @@ export class World {
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 70 && Math.abs(d - vd) < 56) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 42 && Math.abs(d - hd) < 34) return true;
     for (const c of this.canals) if (s > c.a - 2 && s < c.b + 2 && Math.abs(d - c.d) < 5.5) return true;
-    if (this.inTown(s, d, 24) || this.onFlyover(s, d)) return true;
+    if (this.onFlyover(s, d) || this.townHas(s, d, true) || this.inTown(s, d, 24)) return true;
     if (coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations) > -42) return true;
     return false;
   }
   onFlyover(s, d) { const ad = Math.abs(d); if (ad > 460 || !this.townZones) return false; for (const z of this.townZones) if (s > z.s0 - 20 && s < z.s1 + 20) for (const f of z.flyovers) if (Math.abs(s - f) < 11) return true; return false; }
   dryAt(s, d, z) { return coastalShoreDist(this.route, this.region, clamp(s, z.s0, z.s1), d, this.layout.stations) < -46; }
-  inTown(s, d, dMin = 26) { if (!this.townZones) return false; const ad = Math.abs(d); for (const z of this.townZones) if (s > z.s0 && s < z.s1 && ad > Math.min(dMin, 13.5) && ad < cityDepth(z, s) + 15) return true; return false; }
+  // on ground known from a map: whether a house, road, siding or pond is in the way there
+  townHas(s, d, small) { const f = this.townLand && townMapAt(this.route, s); return !!f && this.townLand.blocks(f, s, d, small); }
+  inTown(s, d, dMin = 26) { if (!this.townZones) return false; const ad = Math.abs(d); for (const z of this.townZones) if ((!z.map || dMin === 0) && s > z.s0 && s < z.s1 && ad > Math.min(dMin, 13.5) && ad < cityDepth(z, s) + 15) return true; return false; }
   *buildTownGen(i) {
     const part = this.townParts.find((p) => p.id === i), st = part.zone.st, g0 = new THREE.Group(); this.towns.set(i, g0); this.root.add(g0);
     const data = part.core && this.osm[st.id], roadMat = featureMats().road;
@@ -349,7 +353,7 @@ export class World {
     const at = (g, i) => (g.userData.mid ||= (() => { const s = (i + 0.5) * CH, w = this.path.world(s); return [w.x, w.z, Math.max(w.y, this.land.raw(w.x, w.z)) + 26]; })());
     if (this.vegLod) for (const [i, g] of this.vegLod) if (typeof i === 'number') { const m = at(g, i); yield [g, ...m]; } for (const [i, g] of this.detail) { const m = at(g, i); yield [g, ...m]; }
   }
-  preload(focusS) { if (this.land) this.land.preload(this.path.world(focusS), focusS); this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
+  preload(focusS) { if (this.land) this.land.preload(this.path.world(focusS), focusS); if (this.townLand) this.townLand.preload(this.path.world(focusS), focusS); this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
   update(dt, focusS, focusPos, camera, train) {
     if (camera) {
       const px = 2 / (camera.projectionMatrix.elements[5] * Math.max(1, this.renderer.domElement.height));
@@ -360,6 +364,7 @@ export class World {
     }
     shared.time.value += dt; if (this.land && camera) this.land.update(dt, camera.position, this.lite ? 1.6 : 2.4, focusS, this.landGroups());
     { const far = this.land ? 9500 : 4000; if (camera && camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } }
+    if (this.townLand && camera) this.townLand.update(dt, camera.position, this.lite ? 1.4 : 2.2, focusS);
     const [a, b] = this.wanted(focusS);
     this.jobs = this.jobs || [];
     // queue the nearest missing chunk and near-detail block, then spend at most ~5 ms per frame building
@@ -456,7 +461,7 @@ export class World {
     for (const hm of hCols) hm.material.color.set(0xf2f4f5).lerp(new THREE.Color(0x141a22), this.sky.night).lerp(new THREE.Color(0xa0a6ac), this.sky.weather.dark * 0.6 * (1 - this.sky.night)).lerp(new THREE.Color(0xffc49a), (1 - this.sky.night) * smooth(4.2, 6.0, Math.abs(this.sky.hours - 12)) * 0.35);
   }
   dispose() {
-    if (this.land) { this.land.dispose(); this.route.land = null; }
+    if (this.land) { this.land.dispose(); this.route.land = null; } if (this.townLand) this.townLand.dispose();
     for (const i of [...this.chunks.keys()]) this.disposeChunk(i);
     for (const i of [...this.detail.keys()]) this.disposeDetail(i);
     for (const i of [...this.towns.keys()]) this.disposeTown(i); this.disposed = true;
@@ -528,9 +533,10 @@ class Traffic {
     const W = this.w, out = []; if (W.route.real) { if (!W.land) return out; const p = W.path.world(focusS); return W.land.lanesNear(p.x, p.z).map((L) => ((L.mix = L.k ? MIX.road : MIX.fast), L)); }
     for (const [a, b, d] of W.route.roads) if (b > focusS - 600 && a < focusS + 1000) out.push({ kind: 'road', id: 'r' + a, a, b, d, mix: MIX.road, max: 12 });
     // the two town roads beside the line run the whole length of a city; side streets belong to the piece they are in
-    W.townZones.forEach((z, i) => { if (z.s1 < focusS - 600 || z.s0 > focusS + 1000) return; const hub = W.hubs[i], R0 = cityR0(z.st); for (const d of [-46, R0]) { if (d > z.maxD || !W.dryAt(focusS, d, z)) continue; out.push({ kind: 'town', id: 'c' + i + ':' + d, a: z.s0 + 6, b: z.s1 - 6, d, mix: MIX.town, max: Math.round((z.k > 0.8 ? 8 : 5) * (hub.userData.activity || 1)), town: hub, junctions: hub.userData.junctions || [] }); }
+    W.townZones.forEach((z, i) => { if (z.s1 < focusS - 600 || z.s0 > focusS + 1000) return; const hub = W.hubs[i], R0 = cityR0(z.st); if (!z.map) for (const d of [-46, R0]) { if (d > z.maxD || !W.dryAt(focusS, d, z)) continue; out.push({ kind: 'town', id: 'c' + i + ':' + d, a: z.s0 + 6, b: z.s1 - 6, d, mix: MIX.town, max: Math.round((z.k > 0.8 ? 8 : 5) * (hub.userData.activity || 1)), town: hub, junctions: hub.userData.junctions || [] }); }
       for (const f of z.flyovers) if (Math.abs(f - focusS) < 900) out.push({ kind: 'fo', id: 'f' + Math.round(f), f, zone: z, a: -1e9, b: 1e9, d: 0, mix: MIX.road, max: z.k > 0.8 ? 6 : 4 }); });
     for (const [i, t] of W.towns) for (const rd of t.userData.roads || []) if (rd[1] > focusS - 600 && rd[0] < focusS + 1000 && rd[2] !== -46 && !W.townZones.some((z) => rd[2] === cityR0(z.st) && rd[0] < z.s1 && rd[1] > z.s0)) out.push({ kind: 'town', id: 't' + i + ':' + rd[2], a: rd[0], b: rd[1], d: rd[2], mix: MIX.town, max: 3, town: t, junctions: t.userData.junctions || [] });
+    if (W.townLand) { const p = W.path.world(focusS); for (const L of W.townLand.lanesNear(p.x, p.z)) { L.mix = L.k ? MIX.town : MIX.road; out.push(L); } }
     return out;
   }
   update(dt, focusS, camera) {
@@ -539,7 +545,7 @@ class Traffic {
     if (r() < dt * 3) for (const L of this.lanes(focusS)) {
       const n = this.cars.filter((c) => c.id === L.id).length; if (n >= L.max || this.cars.length >= this.cap) continue;
       const dir = r() < 0.5 ? 1 : -1, edge = focusS - dir * (500 + r() * 300);
-      if (L.kind === 'fo') { const side = dir, pos = side * (flyoverFoot(L.zone, side) + 60); if (!this.cars.some((c) => c.id === L.id && c.side === side && Math.abs(c.pos - pos) < 25)) { const c = this.spawnOn(L, 0, 1, L.mix); Object.assign(c, { side, pos, end: flyoverFoot(L.zone, -side) + 80, two: c.two }); } continue; }
+      if (L.kind === 'fo') { const side = dir, pos = side * (flyoverFoot(L.zone, side) + (L.zone.map ? 10 : 60)); if (!this.cars.some((c) => c.id === L.id && c.side === side && Math.abs(c.pos - pos) < 25)) { const c = this.spawnOn(L, 0, 1, L.mix); Object.assign(c, { side, pos, end: flyoverFoot(L.zone, -side) + (L.zone.map ? 10 : 80), two: c.two }); } continue; }
       if (L.kind === 'real') { const s = clamp(L.x + (r() - 0.5) * 1100, 10, L.b - 10), way = L.one || dir; if (!this.cars.some((c) => c.id === L.id && c.dir === way && Math.abs(c.s - s) < 30)) this.spawnOn(L, s, way, L.mix); continue; }
       if (L.b - L.a < 80) continue;
       let s = clamp(edge, L.a + 25, L.b - 25); if (n < L.max * 0.4 && r() < 0.5) s = clamp(focusS + (r() - 0.3) * 600, L.a + 25, L.b - 25);
@@ -608,7 +614,7 @@ class Traffic {
           else {c.d=t.other;c.dir*=-1;c.id=c.id.split(':')[0]+':'+c.d;c.gk=null;c.turn=null;const rd=(c.town.userData.roads||[]).find((q)=>q[2]===c.d);if(rd){c.a=rd[0];c.b=rd[1]}}
         }
       } else if (c.kind === 'real') { // along a road of the map
-        c.s += c.dir * step; if (c.s < 6 || c.s > c.b - 6) { this.despawn(c); continue; } const o = W.land.roads.pose(c.road, c.s, this._o ||= {}), lane = c.dir * (c.one ? (c.two ? o.w * 0.5 : o.w * 0.12) : Math.max(c.two ? 1.4 : 1.15, o.w * (c.two ? 0.6 : 0.46))) - c.dir * c.lat * Math.min(1.3, o.w * 0.3), fp = this._fp ||= new V3(); P.world(focusS, 0, 0, fp); if (o.gone || (o.x - fp.x) ** 2 + (o.z - fp.z) ** 2 > 1e6) { this.despawn(c); continue; }
+        c.s += c.dir * step; if (c.s < 6 || c.s > c.b - 6) { this.despawn(c); continue; } const o = (c.roads || W.land.roads).pose(c.road, c.s, this._o ||= {}), lane = c.dir * (c.one ? (c.two ? o.w * 0.5 : o.w * 0.12) : Math.max(c.two ? 1.4 : 1.15, o.w * (c.two ? 0.6 : 0.46))) - c.dir * c.lat * Math.min(1.3, o.w * 0.3), fp = this._fp ||= new V3(); P.world(focusS, 0, 0, fp); if (o.gone || (o.x - fp.x) ** 2 + (o.z - fp.z) ** 2 > 1e6) { this.despawn(c); continue; }
         x = o.x + o.tz * lane; z = o.z - o.tx * lane; y = o.y + 0.03; yaw = -Math.atan2(o.tz, o.tx) + (c.dir < 0 ? PI : 0); c.grade = o.grade * c.dir;
       } else if (c.kind === 'fo') { // over the railway on a flyover
         c.pos -= c.side * step; if (Math.sign(c.pos) === -c.side && Math.abs(c.pos) > c.end) { this.despawn(c); continue; }

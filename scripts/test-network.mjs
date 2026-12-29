@@ -349,7 +349,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   tm.fastForward(100);
   assert.equal(slow.line, 'L3');
   assert.equal(slow.holdFor.until, null, 'Timer started during approach');
-  tm.fastForward(80);
+  tm.fastForward(95); // Godhra has its seven real lines: the ladder is longer, the train stands ten seconds later
   assert.equal(slow.holdsTaken,1);
   assert.equal(slow.holdFor.train,fast);
   assert.ok(slow.holdFor.until > S.elapsed && slow.holdFor.until <= S.elapsed+90);
