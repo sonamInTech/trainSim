@@ -9,9 +9,15 @@ import { tunnelLight, tunnelLit } from './tunnel.js';
 
 const RAIL = [[-0.075, -0.172], [0.075, -0.172], [0.075, -0.160], [0.012, -0.140], [0.008, -0.06], [0.036, -0.045], [0.036, -0.006], [0.03, 0], [-0.03, 0], [-0.036, -0.006], [-0.036, -0.045], [-0.008, -0.06], [-0.012, -0.140], [-0.075, -0.160]];
 // Broad gauge is measured between running faces. Each head is 72 mm wide.
-const GAUGE_C = (1.676+.072)/2;
+export const GAUGE_C = (1.676+.072)/2;
 const CROWN = [[-.026,.0004],[-.016,.0018],[.004,.0022],[.023,.0005]];
 export const TRACK_MAT = {}, STONE = new THREE.Color().setRGB(0.51, 0.53, 0.56); // the ballast: dark grey granite (rain darkens it in world.js)
+// A copy of a track material with a polygon offset: where two tracks lie over each other near a turnout the running line always wins the
+// depth test (2: loops and turnouts, 4: sidings)
+export function offMat(k, n = 2) {
+  const M = TRACK_MAT, O = (M._off ||= {}), key = n === 2 ? k : k + n; if (O[key]) return O[key]; const m = M[k].clone(); m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = n;
+  if (M[k].onBeforeCompile) { m.onBeforeCompile = M[k].onBeforeCompile; if (M[k].customProgramCacheKey) m.customProgramCacheKey = M[k].customProgramCacheKey; } return (O[key] = m);
+}
 export function initTrackMaterials(lite = false) {
   TRACK_MAT._off = {}; // polygon-offset clones for network tracks are rebuilt with the materials
   TRACK_MAT.lite = lite; // phones / Low: plain box sleepers (12 triangles) and no rail clips (sub-pixel at those resolutions)
@@ -329,7 +335,7 @@ export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tun
   return g;
 }
 // tint in red; how far green and blue fall short of it carries the lamp glow and the darkness of a tunnel
-function sleeperTint(c, i, L) { const t=.79+.31*hash2(i,71)+.06*Math.sin(i*.21); return L ? c.setRGB(t, t - L[1], t - L[0]) : c.setRGB(t, t, t); }
+export function sleeperTint(c, i, L) { const t=.79+.31*hash2(i,71)+.06*Math.sin(i*.21); return L ? c.setRGB(t, t - L[1], t - L[0]) : c.setRGB(t, t, t); }
 function mk(geo, mat, cast = false) { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = cast; return m; }
 export const SPAN = 45, CW = 5.55, MW = 6.95;
 const stagger = (k) => (k & 1 ? 0.2 : -0.2);
@@ -391,7 +397,7 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
   const g = new THREE.Group(), M = TRACK_MAT, geo = { ballast: [], rail: [], top: [] }, geoO = { ballast: [], rail: [], top: [] }, slp = [], slpO = [], light = tunnelLight(tunnels, s0, s1), ohe = oheList(), buffers = [];
   // turnouts and loop tracks are drawn with a polygon offset so where they overlap the main line (near the switch toes,
   // ballast shoulders) the main line always wins the depth test instead of flickering on low-precision depth buffers
-  const OFF = (M._off ||= {}), off = (k) => { if (OFF[k]) return OFF[k]; const m = M[k].clone(); m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 2; if (M[k].onBeforeCompile) { m.onBeforeCompile = M[k].onBeforeCompile; if (M[k].customProgramCacheKey) m.customProgramCacheKey = M[k].customProgramCacheKey; } return (OFF[k] = m); };
+  const off = (k) => offMat(k);
   const cutsAll = bridges.map((b) => [b.s - b.len / 2, b.s + b.len / 2]).sort((p, q) => p[0] - q[0]);
   for (const sec of net.graph.sections) {
     if (sec.line === 'L1' || sec.s1 <= s0 || sec.s0 >= s1) continue;

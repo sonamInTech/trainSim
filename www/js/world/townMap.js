@@ -18,6 +18,8 @@ async function picture(t) { // the colours seen from space, as r, g, b
   c.width = im.width; c.height = im.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
   return { w: im.width, h: im.height, d: g.getImageData(0, 0, im.width, im.height).data };
 }
+// t: the middle of the real running lines beside the axis of the map, every 50 m; rail: the other tracks, { a, b: what is at the ends, k, P: [u, v, ...] }
+function rails(R) { const n = R[0], t = Array.from(R.subarray(1, n + 1), (v) => v / 10), rail = []; for (let i = n + 1; i < R.length;) { const [a, b, k, m] = R.subarray(i, i + 4), P = []; i += 4; let u = 0, v = 0; for (let q = 0; q < m; q++, i += 2) { u += R[i]; v += R[i + 1]; P.push(u / 10, v / 10); } rail.push({ a, b, k, P }); } return { t, rail }; }
 const read = async (n) => { const r = await fetch('assets/real/towns/' + n + '.json'); if (!r.ok) throw new Error('town map ' + n + ' ' + r.status); return r.json(); };
 
 const DATA = new Map(); let FILM = null;
@@ -29,7 +31,7 @@ export async function loadTowns(route, reader = read) {
   const packs = new Set(want.filter((c) => !DATA.has(c)).map((c) => TOWNS[c][0]));
   const reel = FILM ? null : reader('film').catch(() => ({})); // everything is unpacked at once: one after another, each piece would wait for a picture on a slow machine
   await Promise.all([...packs].map(async (n) => {
-    try { const P = await reader(PACKS[n]); await Promise.all(want.filter((c) => P[c] && !DATA.has(c)).map(async (c) => { const D = P[c], [h, k, s] = await Promise.all([unzip(D.h), unzip(D.c), D.s ? picture(D.s) : null]); DATA.set(c, { ...D, h: new Int16Array(h.buffer, 0, h.length >> 1), c: k, s }); })); }
+    try { const P = await reader(PACKS[n]); await Promise.all(want.filter((c) => P[c] && !DATA.has(c)).map(async (c) => { const D = P[c], [h, k, s, r] = await Promise.all([unzip(D.h), unzip(D.c), D.s ? picture(D.s) : null, unzip(D.r)]); DATA.set(c, { ...D, h: new Int16Array(h.buffer, 0, h.length >> 1), c: k, s, ...rails(new Int16Array(r.buffer, 0, r.length >> 1)), r: null }); })); }
     catch (e) { console.warn('station map', e); }
   }));
   if (reel) FILM = await reel; const film = {}; await Promise.all(want.slice(1).map(async (b, i) => { const a = want[i], k = a < b ? a + '-' + b : b + '-' + a; if (FILM[k]) { const [n, t] = FILM[k], u = await unzip(t); film[a + '-' + b] = { n, h: new Int8Array(u.buffer, 0, n * 18), c: u.subarray(n * 18), back: a > b }; } }))
@@ -76,15 +78,22 @@ export function townProfile(st, plats) {
 }
 
 export class TownFrame {
-  constructor(st, zone, net) {
-    const T = townRow(st), D = DATA.get(codeOf(st)); Object.assign(this, { st, zone, D, U: T[7], flip: !!st.mapFlip }); const n = st.nLines, W = DS[T[1] - 1], w = DS[n - 1];
+  constructor(st, zone, route) {
+    const T = townRow(st), D = DATA.get(codeOf(st)); Object.assign(this, { st, zone, D, U: T[7], flip: !!st.mapFlip, mid: route && route.double ? 2.65 : 0, half: st.platLen / 2 + 20 }); const n = st.nLines, W = DS[T[1] - 1], w = DS[n - 1];
     this.sh = this.flip ? T[8] + W - (st.side ? W - w : 0) : T[8] + (st.side ? W - w : 0); // the side of the building stays where it is when tracks are left out
     this.nu = D.nc[0]; this.nv = D.nc[1]; this.big = 0; for (const r of D.rel) for (const v of r) this.big = Math.max(this.big, Math.abs(v));
     const all = D.rel.flat().sort((a, b) => a - b); this.hills = all[Math.floor(all.length * 0.97)] - all[Math.floor(all.length * 0.03)] > 26; // else the model sees no more than roofs and trees
     this.wetN = Math.ceil(2 * this.U / 10); this.wet = null; this.water = this.rings(); if (this.water.length) this.soak(); this.fine = this.hills || !!this.wet;
   }
-  uv(s, d) { const u = s - this.st.s; return this.flip ? [-u, this.sh - d] : [u, d + this.sh]; }
-  sd(u, v) { return this.flip ? [this.st.s - u, this.sh - v] : [this.st.s + u, v - this.sh]; }
+  // how far the first line of the game lies to the right of the axis at u: beside the platforms as they were fitted there, beyond them it
+  // follows the real running lines, so everything keeps its real distance from the train
+  off(u) {
+    const e = Math.abs(u) - this.half, t = this.D.t; if (e <= 0 || !t.length) return this.sh; const x = clamp((u + this.U) / 50, 0, t.length - 1.001), i = Math.floor(x), T = lerp(t[i], t[i + 1], x - i) + (this.flip ? this.mid : -this.mid);
+    const m = 0.28 * (e - 40 * (1 - Math.exp(-e / 40))) + 0.01; return this.sh + m * Math.tanh((T - this.sh) / m);
+  }
+  uv(s, d) { const u = s - this.st.s; return this.flip ? [-u, this.off(-u) - d] : [u, d + this.off(u)]; }
+  sd(u, v) { return this.flip ? [this.st.s - u, this.off(u) - v] : [this.st.s + u, v - this.off(u)]; }
+  turn(u) { return -Math.atan((this.off(u + 6) - this.off(u - 6)) / 12); } // what ran along the axis there is turned by so much
   // towards the ends of the map everything swings away from the line, so no road breaks off beside the track
   warp(s, d) {
     const z = this.zone, e = Math.min(s - z.s0, z.s1 - s), f = Math.min(FADE, (z.s1 - z.s0) * 0.2); if (e >= f) return d; const t = Math.min(1, 1 - e / f); return d + Math.sign(d) * 690 * t * t;

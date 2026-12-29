@@ -239,7 +239,7 @@ def one(st):
         if r.returncode: print(code,'roads',r.stderr[-300:],flush=True)
         else: z=json.loads(r.stdout.strip().splitlines()[-1]);roads,over=z['roads'],z['over']
         os.remove(f+'.json');os.remove(f+'.parquet')
-    D=dict(code=code,lat=la,lon=lo,head=round(float(math.atan2(H[i0+int(C//5)][1],H[i0+int(C//5)][0])),4),U=U,n=n,o=o,len=L,side=side,at=at,yard=yard,h=bi.tolist(),water=wat,roads=roads,over=over,axis=np.round(A[max(0,i0+int((C-U)//5)-1):i0+int((C+U)//5)+3:4],1).tolist())
+    D=dict(code=code,C=C,lat=la,lon=lo,head=round(float(math.atan2(H[i0+int(C//5)][1],H[i0+int(C//5)][0])),4),U=U,n=n,o=o,len=L,side=side,at=at,yard=yard,h=bi.tolist(),water=wat,roads=roads,over=over,axis=np.round(A[max(0,i0+int((C-U)//5)-1):i0+int((C+U)//5)+3:4],1).tolist())
     json.dump(D,open(f'{WK}/{code}.json','w'),separators=(',',':'),ensure_ascii=False)
     return D,f"{code:5} {st['category'][:9]:9} n {st.get('platforms')}->{n} o {o} len {L} C {C} side {side} {why:6} fob {at} yard {len(yard)} house {len(bi)} of {len(ar)} road {len(roads)} {round(sum(cum(np.array(r[1:]).reshape(-1,2))[-1] for r in roads)/1000,1)}km over {len(over)} water {len(wat)} tracks {[round(x) for x in g]} plats {[round(x) for x in want]}{'' if known else '?'}"
 for st in ST:

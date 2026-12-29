@@ -11,11 +11,12 @@ const RISE = 9.2, RAMP = 165, HW = 4.6, DEEP = 1.35;        // road above rail l
 const EL_H = 7.7, EL_D = -28, EL_IN = 75, EL_RAMP = 135;    // raised road: height, distance from the track, entry curve, ramp
 
 export const cityR0 = (st) => Math.max(30, (st.rightMax || 9.5) + 22); // the town road on the right-hand side
-const level = (z, d) => (d < 0 ? 57 : cityR0(z.st) + 11);
-export const flyoverFoot = (z, side) => level(z, side) + RAMP;
+// the road stays up as far as the outermost siding under it (z.yard: flyover -> [left, right], see townLand.js)
+const level = (z, d, f) => { const y = z.yard && z.yard.get(f); return Math.max(d < 0 ? 57 : cityR0(z.st) + 11, y ? y[d < 0 ? 0 : 1] : 0); };
+export const flyoverFoot = (z, side, f) => level(z, side, f) + RAMP;
 // height of the flyover's road at distance d from the track, and whether that is still above the ground road
 export function flyoverPose(world, z, f, d) {
-  const y0 = world.path.at(f, {}).y, u = Math.abs(d) - level(z, d); if (u <= 0) return y0 + RISE; const g = world.ground.height(f, d) + 0.3; return u >= RAMP ? g : lerp(y0 + RISE, g, smooth(0, 1, u / RAMP));
+  const y0 = world.path.at(f, {}).y, u = Math.abs(d) - level(z, d, f); if (u <= 0) return y0 + RISE; const g = world.ground.height(f, d) + 0.3; return u >= RAMP ? g : lerp(y0 + RISE, g, smooth(0, 1, u / RAMP));
 }
 // raised road: [distance from the track, height of the road] at s; it leaves the town road at both ends
 export function raisedPose(world, z, s) {
@@ -61,12 +62,14 @@ function lamps(B, g, list) { // [x, y, z, inward normal]
 // road bridge across the line at s = f
 export function* buildFlyover(B, g, world, z, f, look = 0) {
   const P = world.path, p = P.at(f, {}), right = world.net.rightEdge(f), c = Math.cos(p.h), sn = Math.sin(p.h), X = (d) => [p.x - sn * d, p.z + c * d], pts = [], dl = -8.4, dr = Math.max(5.3, right) + 8.4;
-  const a = -flyoverFoot(z, -1), b = flyoverFoot(z, 1), ds = new Set([a, dl, dr, b]); for (let d = -8.4 - 11; d > a; d -= 11) ds.add(d); for (let d = dr + 11; d < b; d += 11) ds.add(d); for (let k = 1; k < 3; k++) ds.add(lerp(dl, dr, k / 3));
+  const a = -flyoverFoot(z, -1, f), b = flyoverFoot(z, 1, f), ds = new Set([a, dl, dr, b]); for (let d = -8.4 - 11; d > a; d -= 11) ds.add(d); for (let d = dr + 11; d < b; d += 11) ds.add(d); for (let k = 1; k < 3; k++) ds.add(lerp(dl, dr, k / 3));
   const D = [...ds].sort((u, v) => u - v).filter((d, i, q) => !i || d - q[i - 1] > 2.5 || d === b); for (const d of D) { const [x, zz] = X(d); pts.push({ x, z: zz, d, y: flyoverPose(world, z, f, d), g: world.ground.height(f, d) }); }
   const steel = ['#3f6b8c', '#8a3a30', '#4f7a5a', '#7d858b'][look % 4], over = (i) => D[i] >= dl - 0.1 && D[i + 1] <= dr + 0.1;
   deck(B, g, pts, { over, steel, col: ['#b9b4a8', '#c4bda9', '#adb0ae'][look % 3], stripe: (i) => i < 4 || i > D.length - 6 }); yield;
   // piers: one pair each side of the tracks, then every 22 m, never on a road or a line
-  const R0 = cityR0(z.st); let last = null; for (const q of pts) { const d = q.d, main = d === dl || d === dr; if (!main && (d > dl - 15 && d < dr + 15)) continue; if (!main && last !== null && Math.abs(d - last) < 21) continue; if (Math.abs(d + 46) < 6.5 || Math.abs(d - R0) < 6.5 || world.net.nearTrack(f, d) < 4.6) continue; if (q.y - q.g < 3.4) continue; pier(B, q, [-sn, c], HW, '#b3aea2', main ? 1.9 : 1.5); if (!main) last = d; }
+  const R0 = cityR0(z.st), Y = world.yards; let last = null; for (let q of pts) { let d = q.d; const main = d === dl || d === dr; if (!main && (d > dl - 15 && d < dr + 15)) continue; if (!main && last !== null && Math.abs(d - last) < 21) continue;
+    if (Y) { const o = [0, 1.5, -1.5, 3, -3, 4.5, -4.5].find((e) => Y.at(f, d + e, 3.1) > 3.1 && (!main || e * d >= 0)); if (o === undefined) continue; if (o) { d += o; const [x, zz] = X(d); q = { x, z: zz, d, y: flyoverPose(world, z, f, d), g: world.ground.height(f, d) }; } } // between two sidings, or none here
+    if (Math.abs(d + 46) < 6.5 && !z.map || Math.abs(d - R0) < 6.5 && !z.map || world.net.nearTrack(f, d) < 4.6) continue; if (q.y - q.g < 3.4) continue; pier(B, q, [-sn, c], HW, '#b3aea2', main ? 1.9 : 1.5); if (!main) last = d; }
   if (look % 2 === 0) { // tied steel arch over the tracks
     const m = 10, rise = 5.4, col = C(steel); for (const s of [-1, 1]) { const at = (k) => { const d = lerp(dl, dr, k / m), [x, zz] = X(d), o = s * (HW + 0.35), t = 1 - (2 * k / m - 1) ** 2; return [x + c * o, p.y + RISE + 0.1 + rise * t, zz + sn * o]; }; for (let k = 0; k < m; k++) { beam(B, at(k), at(k + 1), 0.55, col); if (k) { const q = at(k); beam(B, q, [q[0], p.y + RISE, q[2]], 0.09, col); } } }
     for (const k of [3, 5, 7]) { const d = lerp(dl, dr, k / m), [x, zz] = X(d), y = p.y + RISE + 0.1 + rise * (1 - (2 * k / m - 1) ** 2), o = HW + 0.35; beam(B, [x + c * o, y, zz + sn * o], [x - c * o, y, zz - sn * o], 0.3, col); }

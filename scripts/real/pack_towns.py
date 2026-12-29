@@ -1,4 +1,4 @@
-"""Packs what town_map.py and town_land.py made:  pack_towns.py <work folder>  → www/assets/real/towns/p<k>.json, www/js/data/real/towns.js"""
+"""Packs what town_map.py, town_land.py and yards.py made:  pack_towns.py <work folder>  → www/assets/real/towns/p<k>.json, www/js/data/real/towns.js"""
 import sys,os,json,glob,gzip,base64,numpy as np
 W=sys.argv[1];R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../www/');C=json.load(open(R+'js/data/corridors.json'))['corridors'];ALL=[s['code'] for s in json.load(open(R+'js/data/stations.json'))['stations']]
 order=[];[order.append(c) for q in C for c in q['stations'] if c not in order];order+=[c for c in ALL if c not in order];b64=lambda b:base64.b64encode(gzip.compress(b,9,mtime=0)).decode()
@@ -7,10 +7,14 @@ def flush():
     global P,k,size,tot
     if not P: return
     s=json.dumps(P,separators=(',',':'),ensure_ascii=False);open(out+f'p{k}.json','w').write(s);tot+=len(s);P={};k+=1;size=0
+def rails(c): # the tracks of yards.py as one row of small whole numbers: length of t, t, then a, b, kind, points, u, v and the steps from point to point
+    D=json.load(open(f'{W}/{c}_rail.json'));o=[len(D['t']),*D['t']]
+    for a,b,k,*p in D['w']: q=np.array(p,int).reshape(-1,2);o+=[a,b,k,len(q),*q[0].tolist(),*np.diff(q,axis=0).ravel().tolist()]
+    a=np.array(o);assert np.abs(a).max()<32768,c;return b64(a.astype('<i2').tobytes())
 for c in order:
     f=f'{W}/{c}.json'
     if not os.path.exists(f) or not os.path.exists(f[:-5]+'_land.json'): miss.append(c);continue
-    D=json.load(open(f));L=json.load(open(f[:-5]+'_land.json'));e=dict(h=b64(np.array(D['h'],np.int16).reshape(-1,5).astype('<i2').tobytes()),c=L['c'],nc=L['nc'],s=L['s'],rel=L['rel'],roads=D['roads'],over=D['over'],water=[[t,n if n else 0,*r] for t,n,*r in D['water']],yard=D['yard'])
+    D=json.load(open(f));L=json.load(open(f[:-5]+'_land.json'));e=dict(h=b64(np.array(D['h'],np.int16).reshape(-1,5).astype('<i2').tobytes()),c=L['c'],nc=L['nc'],s=L['s'],rel=L['rel'],roads=D['roads'],over=D['over'],water=[[t,n if n else 0,*r] for t,n,*r in D['water']],r=rails(c))
     rows[c]=[k,D['n'],D['len'],D['side'],round(D['head'],2),round(D['lat'],4),round(D['lon'],4),D['U'],D['o'],D['at']];P[c]=e;size+=len(json.dumps(e,separators=(',',':')))
     if size>420000: flush()
 flush()

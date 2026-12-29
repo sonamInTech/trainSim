@@ -61,8 +61,9 @@ function boardTex(draw, w = 256, h = 256) { const t = canvasTex(w, h, draw); con
 
 export { buildSignal } from './railSignal.js';
 /* ---------- line-side boards ---------- */
-export function buildBoard(path, bd) {
-  const M = fm(), f = frameAt(path, bd.s, -3.0, 0); const b = new Batch();
+export function buildBoard(path, bd, yards = null) {
+  let d = -3, s = bd.s; if (yards) for (const o of [0, 12, -12, 24, -24, 40, -40, 60, -60]) { const q = yards.clear(s + o, -3, -1, 2.3); if (q !== null && q > -6) { d = q; s += o; break; } } // beside a turnout it stands a little further on
+  const M = fm(), f = frameAt(path, s, d, 0); f.name = 'board'; const b = new Batch();
   if (bd.type === 'km') {
     b.add(box(0.2, 1.1, 0.2), M.white, 0, 0.3, 0); b.build(f);
     const t = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.3), boardTex((g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = `800 ${h * 0.55}px ${FONT.bar}`; g.textAlign = 'center'; g.fillText(String(bd.km), w / 2, h * 0.7); }, 128, 192));
@@ -658,7 +659,7 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
 let TS = null;
 function tsMats() { if (TS) return TS; TS = { concrete: new THREE.MeshStandardMaterial({ color: 0xd9d6cf, roughness: 0.9 }), yellow: new THREE.MeshStandardMaterial({ color: 0xe8c547, roughness: 0.7 }), dark: new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.8 }), wall: new THREE.MeshStandardMaterial({ color: 0xcfc6b4, roughness: 0.95 }), wire: new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.5, metalness: 0.7 }), drain: new THREE.MeshStandardMaterial({ color: 0x8d8b85, roughness: 0.95 }) }; return TS; }
 export function wallClear(path,ground,net,s,d) {
-  if (net && net.nearTrack(s,d)<3.6) return false;
+  if (net && (net.nearTrack(s,d)<3.6 || net.yards && net.yards.at(s,d,4)<4)) return false;
   if (ground.crossings?.some(c=>Math.abs(s-c)<7)) return false;
   const land=ground.land;
   if (!land) return true;

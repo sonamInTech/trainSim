@@ -197,15 +197,15 @@ export class RailwayNetworkManager {
   portalAt(k) {
     const P = (this._portals ||= new Map()); if (P.has(k)) return P.get(k); let r = null; const s = k * 45, on = this.graph.at(s).filter((t) => s >= t.s0 && s <= t.s1 && t.kind !== 'branch'), lines = on.filter((t) => t.line);
     if (this.route.electrified !== false && lines.length >= 3 && !(this.route.tunnels || []).some((t) => s > t.s0 - 6 && s < t.s1 + 6) && !this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 3) && !(this.noPortal && this.noPortal(s))) {
-      const d = on.map((t) => t.d(s)), a = Math.min(...d) - 3.3, z = Math.max(...d) + 3.3; let roof = false; for (let q = a - 0.6; q <= z + 0.6 && !roof; q += 0.8) roof = this.roofAt(s, q);
-      if (!roof && z - a < 60) r = { a, z, ds: on.map((t) => { const q = t.d(s), free = (side) => on.every((o) => o === t || Math.abs(o.d(s) - q - side * 2.65) > 1.85); return { d: q, arm: !!t.line && t.kind !== 'siding', side: free(1) ? 1 : -1 }; }) };
+      const d = on.map((t) => t.d(s)), side = [Math.min(...d) - 3.3, Math.max(...d) + 3.3]; let [a, z] = side, roof = false; for (let q = a - 0.6; q <= z + 0.6 && !roof; q += 0.8) roof = this.roofAt(s, q);
+      if (this.yards) { a = this.yards.clear(s, a, -1); z = this.yards.clear(s, z, 1); } if (!roof && a !== null && z !== null && z - a < 60) r = { a, z, ds: on.map((t) => { const q = t.d(s), free = (side) => on.every((o) => o === t || Math.abs(o.d(s) - q - side * 2.65) > 1.85); return { d: q, arm: !!t.line && t.kind !== 'siding', side: free(1) ? 1 : -1 }; }) };
     }
     P.set(k, r); return r;
   }
   mastSide(s, d, sec = null) {
     if (this.portalAt(Math.round(s / 45))) return 0;
     for (const side of [1, -1]) {
-      const md = d + side * 3.4; let ok = !this.roofAt(s, md);
+      const md = d + side * 3.4; let ok = !this.roofAt(s, md) && !(this.yards && this.yards.at(s, md, 2.3) < 2.3);
       if (ok) for (const t of this.graph.at(s)) if (t !== sec && s >= t.s0 && s <= t.s1 && Math.abs(md - t.d(s)) < 2.5) { ok = false; break; }
       if (ok) return side;
     }

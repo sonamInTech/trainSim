@@ -1,5 +1,5 @@
 // Builds the surroundings of every mapped station of the classic lines and the all-India network without a browser and looks for
-// roads that end nowhere, kink or pinch, houses on rails or roads, and stations without surroundings.
+// roads that end nowhere, kink or pinch, tracks that hang on nothing, houses on rails or roads, and stations without surroundings.
 //   node scripts/audit-towns.mjs [part/of] [CODE …]      DUMP=<folder> also writes what was built, for a drawing
 import { registerHooks } from 'node:module';
 import path from 'node:path';
@@ -15,7 +15,7 @@ const { RailwayNetworkManager } = await import(url('js/rail/network.js'));
 const { Ground } = await import(url('js/world/terrain.js'));
 const { TownLand } = await import(url('js/world/townLand.js'));
 const { loadTowns } = await import(url('js/world/townMap.js'));
-const { TOWNS } = await import(url('js/data/real/towns.js'));
+const { TOWNS } = await import(url('js/data/real/towns.js')), { Yards } = await import(url('js/world/yardTracks.js')), { yardFaults } = await import('./yard-check.mjs');
 const CORR = JSON.parse(fs.readFileSync(path.join(www, 'js/data/corridors.json'))).corridors;
 const args = process.argv.slice(2), part = (args[0] || '').includes('/') ? args.shift().split('/').map(Number) : [0, 1], only = args;
 const packs = new Map(), reader = async (n) => packs.get(n) || packs.set(n, JSON.parse(fs.readFileSync(path.join(www, 'assets/real/towns', n + '.json')))).get(n);
@@ -26,7 +26,7 @@ for (const x of Object.keys(TOWNS)) if (!seen.has(x)) take({ fromCode: x, toCode
 const done = new Set(), bad = []; let roads = 0, houses = 0, n = 0;
 for (const [ji, route] of jobs.entries()) {
   if (ji % part[1] !== part[0]) continue; if ((only.length && !route.stations.some((s) => only.includes(s.code || s.id)))) continue; await loadTowns(route, reader);
-  const P = new Path(route), layout = buildLayout(route, P), net = new RailwayNetworkManager(route, P, layout), ground = new Ground(route, P, layout, net), W = { route, path: P, layout, net, ground, lite: false, root: null }; let T; try { T = new TownLand(W); } catch (e) { bad.push(route.id + ' ' + e.stack.slice(0, 300)); continue; }
+  const P = new Path(route), layout = buildLayout(route, P), net = new RailwayNetworkManager(route, P, layout), ground = new Ground(route, P, layout, net), W = { route, path: P, layout, net, ground, yards: (ground.yards = net.yards = new Yards(P, net)), lite: false, root: null }; let T; try { T = new TownLand(W); } catch (e) { bad.push(route.id + ' ' + e.stack.slice(0, 300)); continue; }
   for (const f of T.towns) {
     const id = f.st.code || f.st.id; if (done.has(id) || (only.length && !only.includes(id))) continue; done.add(id); n++; const t = performance.now(), slow = { max: 0 };
     try { f.job = T.prepareGen(f); for (;;) { const a = performance.now(), r = f.job.next(), e = performance.now() - a; slow.max = Math.max(slow.max, e); if (r.done) break; } } catch (e) { bad.push(id + ' ' + e.stack.slice(0, 400)); continue; }
@@ -37,8 +37,10 @@ for (const [ji, route] of jobs.entries()) {
     }
     if (loose) note.push(loose + ' loose ends'); if (kink) note.push(kink + ' kinks'); if (steep) note.push(steep + ' steep'); if (H < 12) note.push('few houses'); if (slow.max > 60) note.push('step ' + slow.max.toFixed(0) + ' ms');
     let on = 0; for (const c of f.cells) for (const h of c.list) { const q = T.near(h.x, h.z); if (net.nearTrack(q.s, q.d) < Math.min(h.l, h.w) / 2 + 2 || f.roads.hit(h.x, h.z) < 0) on++; } if (on) note.push(on + ' houses on rails or roads');
-    console.log(id.padEnd(5), String(L.length).padStart(4), 'roads', String(H).padStart(5), 'of', String(f.D.h.length / 5).padStart(5), 'houses', String(f.cells.reduce((a, c) => a + c.trees.length, 0)).padStart(5), 'trees', z.flyovers.length + '/' + f.D.over.length, 'flyovers', f.water.length, 'water', T.sidings.runs.get(f.st.id).length, 'sidings', Math.round(z.s1 - z.s0) + ' m', f.hills ? 'hills' : '', Math.round(performance.now() - t) + ' ms', note.length ? '  << ' + note.join(', ') : '');
-    if (process.env.DUMP) fs.writeFileSync(path.join(process.env.DUMP, id + '.json'), JSON.stringify({ id, z: [z.s0, z.s1, z.flyovers], st: [f.st.s0, f.st.s1, f.st.side ? 1 : 0, f.st.nLines], roads: L.map((R) => [R.k, ...[...R.X].flatMap((x, i) => { const q = T.near(x, R.Z[i]); return [+q.s.toFixed(1), +q.d.toFixed(1), +R.W[i].toFixed(1)]; })]), h: f.cells.flatMap((c) => c.list.map((h) => { const q = T.near(h.x, h.z); return [+q.s.toFixed(1), +q.d.toFixed(1), h.l, h.w, +(h.a - P.at(q.s, {}).h).toFixed(3)]; })), w: f.water.map((w) => w.L[0]), y: T.sidings.runs.get(f.st.id).map((r) => r.flatMap((p) => [+p.s.toFixed(1), +p.d.toFixed(1)])), t: f.cells.flatMap((c) => c.trees.map((p) => { const q = T.near(p[0], p[2]); return [Math.round(q.s), Math.round(q.d)]; })) }));
+    const runs = T.sidings.runs.get(f.st.id) || [], wrong = yardFaults(runs, net); if (wrong.length) { note.push(wrong.length + ' faulty tracks'); bad.push(id + ' ' + wrong.slice(0, 4).join(', ')); }
+    let near = 0; for (const c of f.cells) for (const h of c.list) if (net.yards.near(h.x, h.z, Math.min(h.l, h.w) / 2 + 1.7) < Infinity) near++; if (near) note.push(near + ' houses on sidings');
+    console.log(id.padEnd(5), String(L.length).padStart(4), 'roads', String(H).padStart(5), 'of', String(f.D.h.length / 5).padStart(5), 'houses', String(f.cells.reduce((a, c) => a + c.trees.length, 0)).padStart(5), 'trees', z.flyovers.length + '/' + f.D.over.length, 'flyovers', f.water.length, 'water', runs.length, 'tracks beside', Math.round(z.s1 - z.s0) + ' m', f.hills ? 'hills' : '', Math.round(performance.now() - t) + ' ms', note.length ? '  << ' + note.join(', ') : '');
+    if (process.env.DUMP) fs.writeFileSync(path.join(process.env.DUMP, id + '.json'), JSON.stringify({ id, z: [z.s0, z.s1, z.flyovers], st: [f.st.s0, f.st.s1, f.st.side ? 1 : 0, f.st.nLines], roads: L.map((R) => [R.k, ...[...R.X].flatMap((x, i) => { const q = T.near(x, R.Z[i]); return [+q.s.toFixed(1), +q.d.toFixed(1), +R.W[i].toFixed(1)]; })]), h: f.cells.flatMap((c) => c.list.map((h) => { const q = T.near(h.x, h.z); return [+q.s.toFixed(1), +q.d.toFixed(1), h.l, h.w, +(h.a - P.at(q.s, {}).h).toFixed(3)]; })), w: f.water.map((w) => w.L[0]), y: runs.map((r) => r.P.flatMap((p) => [+p[0].toFixed(1), +p[1].toFixed(1)])), t: f.cells.flatMap((c) => c.trees.map((p) => { const q = T.near(p[0], p[2]); return [Math.round(q.s), Math.round(q.d)]; })) }));
   }
 }
 if (!only.length) for (const c of Object.keys(TOWNS)) if (!seen.has(c)) bad.push(c + ' not reached');

@@ -8,9 +8,9 @@ import { officeAt } from './biharStations.js';
 //   RealLand     the shape and colour of the ground; streams sections, tiles, houses, works, roads, lakes
 //   RealGround   what the rest of the game asks for: ground.height(s, d)
 import { THREE, clamp, lerp, smooth, noise2, fbm, hash2, rng } from '../lib/util.js';
-import { YardRails } from './railDetail.js';
+import { yardOf, onLine, BLOCK } from './sidings.js';
 import { PondBed } from './pondBed.js';
-import { decodeLine, footprint, crossTrackRadius, mapped } from './corridor.js';
+import { decodeLine, footprint, crossTrackRadius, mapped, gridPoint } from './corridor.js';
 import { Ground } from './terrain.js';
 import { section, cutSlope, CREST } from './tunnel.js';
 import { Builder, buildHouse, KINDS } from './buildings.js';
@@ -33,7 +33,7 @@ const file = async (id, name) => { const r = await fetch('assets/real/' + id + '
 export class RealData {
   constructor(id) { this.id = id; this.sec = new Map(); }
   async open() {
-    const L = await file(this.id, 'line'), F = L.far; this.datum = L.datum; this.n = L.n; this.line = decodeLine(this.id, L.line);
+    const [L, Y] = await Promise.all([file(this.id, 'line'), file(this.id, 'yards')]), F = L.far; this.yards = Y; this.datum = L.datum; this.n = L.n; this.line = decodeLine(this.id, L.line);
     const [d, c, p] = await Promise.all([unzip(F.d), unzip(F.c), picture(F.sat)]); this.far = { ...F, v: heights(d, F.w, F.w * F.h), c, sat: p, d: null }; return this;
   }
   ahead(s) { const out = []; for (let k = 0; k < this.n; k++) if ((k + 1) * SEC > s - 7000 && k * SEC < s + 9500 || k === this.n - 1 && s > k * SEC) out.push(k); return out; }
@@ -54,7 +54,7 @@ export class RealLand {
     Object.assign(this, { data, route, path, layout, net }); this.group = new THREE.Group(); this.bore = section(!!route.double); this.tiles = new Map(); this.p = {}; this.q = { s: 0, d: 0 }; this.rgb = [0, 0, 0]; for (const st of layout.stations) { const w = path.world(st.s); st.lx = w.x; st.lz = w.z; }
     this.sq = new Map(); this.secs = new Map(); this.cells = new Map(); this.lanes = []; this.pool = []; this.inbox = []; this.n10 = Math.floor((path.length - 1) / 10); this.last = null; this.lastK = -1; this.lcs = layout.crossings.map((c) => ({ ...c, ...(route.lc[c.s] || {}) })); for (const c of layout.crossings) Object.assign(c, route.lc[c.s] || {});
     this.roads = new Roads(this); this.hilly = !!route.hilly; this.fields = []; this.spans = []; for (const b of route.bridges) { const p = this.spans.at(-1); if (p && p.more) { const a = p.s - p.len / 2, e = b.s + b.len / 2; p.s = (a + e) / 2; p.len = e - a; p.depth = Math.max(p.depth, b.depth); p.more = b.more; } else this.spans.push({ ...b }); } /* a long bridge comes in lengths: for the land it is one */ this.corridor = mapped(route);
-    this.sidings = new YardRails(route,path,layout,net);
+    this.yards = net.yards; this.sidings = { runs: new Map(), close: (x, z, r = 4) => net.yards.near(x, z, r) < r };
     this.ponds = this.corridor ? new PondBed() : null;
     this.mid = route.double ? 2.65 : 0;
     this.rough = this.corridor ? 0.08 : this.hilly ? 1.5 : 0.3; this.clock = 0;
@@ -73,7 +73,7 @@ export class RealLand {
     // room for the landmarks: nothing else grows or stands there
     for (const i of this.route.icons || []) { const R = i.r || 0; if (!S.sq.some((q) => i.x > q.x0 - R && i.x < q.x0 + Q + R && i.z > q.z0 - R && i.z < q.z0 + Q + R)) continue; S.icons.push(i); for (let u = -R; u <= R; u += 9) for (let v = -R; v <= R; v += 9) if (u * u + v * v < R * R) this.mark(i.x + u, i.z + v); if (i.l && !this.fields.includes(i)) { const c = Math.cos(i.a) * i.l / 2, s = -Math.sin(i.a) * i.l / 2; i.h0 = this.raw(i.x - c, i.z - s); i.h1 = this.raw(i.x + c, i.z + s); this.fields.push(i); } if (i.l) for (let u = -i.l / 2; u <= i.l / 2; u += 9) for (let v = -465; v <= 60; v += 9) if (v > -130 || u > i.l * 0.15 && u < i.l * 0.36) this.mark(i.x + u * Math.cos(i.a) + v * Math.sin(i.a), i.z - u * Math.sin(i.a) + v * Math.cos(i.a)); }
     if (this.ponds) yield* this.ponds.attach(S);
-    yield; S.water = yield* this.makeWater(D); this.group.add(S.water); yield* this.roads.build(D, S); yield* this.sortHouses(D, S);
+    yield; S.water = yield* this.makeWater(D); this.group.add(S.water); yield* this.roads.build(D, S); S.built = true; yield* this.layYards(); yield* this.sortHouses(D, S);
     for (const other of this.secs.values()) if (other!==S) for (const cell of other.cells) {
       if (!cell.list.length || !S.cells.some(c=>c.roads.length && Math.abs(c.x-cell.x)<=500 && Math.abs(c.z-cell.z)<=500)) continue;
       const safe=cell.list.filter(h=>this.roads.houseGap(h.x,h.z,h.l,h.w,h.a)>=1.15);
@@ -87,6 +87,25 @@ export class RealLand {
     for (const f of D.fac) this.cellAt(S, f[0] + ox, f[1] + oz).fac.push([f[0] + ox, f[1] + oz, f[2], f[3], f[4], f[7]]);
     for (const i of this.route.icons || []) if (S.sq.some((q) => i.x >= q.x0 && i.x < q.x0 + Q && i.z >= q.z0 && i.z < q.z0 + Q)) this.cellAt(S, i.x, i.z).icon = true;
     this.lanes.push(...S.lanes);
+  }
+  // The tracks beside the running lines, station by station, as soon as the land and the roads of all sections they reach into are there
+  *layYards() {
+    const N = this.layout.stations, P = this.path, id = this.route.real; for (const st of N) {
+      if (this.sidings.runs.has(st.id)) continue; const list = this.data.yards[st.id], i = st.index, a = Math.max(0, st.s0 - 2100, i ? (N[i - 1].s1 + st.s0) / 2 : 0), b = Math.min(P.length, st.s1 + 2100, i < N.length - 1 ? (N[i + 1].s0 + st.s1) / 2 : 1e9); let all = true;
+      for (let k = Math.floor(a / SEC); k <= Math.floor(b / SEC); k++) if (k < this.data.n && !(this.secs.get(k) || {}).built) all = false; if (!all) continue; if (!list) { this.sidings.runs.set(st.id, []); continue; } yield;
+      // from metres round the station into the frame of the line
+      const T = yield* onLine(P, list, gridPoint(id, st.lat, st.lon), a, b);
+      // what stands in the way: the platforms with their buildings, water, steep ground, roads that are not carried over the tracks
+      const seen = new Map(), land = st.side ? [-12.5, st.rightMax + 35] : [-41, st.rightMax + 4], bar = (s, d) => { const k = Math.round(s / 3) * 1024 + Math.round((d + 700) / 2.5); let v = seen.get(k); if (v === undefined) seen.set(k, v = this.barred(st, s, d)); return v; };
+      const runs = yield* yardOf({ net: this.net, route: this.route, path: P }, st, T, { s0: a, s1: b }, land, bar); yield* this.yards.add(st.index, runs, (s, d, x, z) => this.ground0(x, z)); this.sidings.runs.set(st.id, runs); this.stale = true;
+      // houses, pillars and squares of land made before the tracks were known
+      for (const c of this.cells.values()) { if (!c.list.length && !c.piers.length) continue; yield; const l = c.list.filter((h) => this.yards.near(h.x, h.z, Math.hypot(h.l, h.w) / 2 + 3) > Math.min(h.l, h.w) / 2 + 3), q = c.piers.filter((p) => this.yards.near(p.x, p.z, 5) > 4.2); if (l.length < c.list.length) { this.drop(c, 'near'); this.drop(c, 'far'); c.list = l; } if (q.length < c.piers.length) { this.drop(c, 'major'); this.drop(c, 'minor'); c.piers = q; } }
+      for (const [, t] of this.tiles) if (t.mesh && this.yards.near(t.x + t.size / 2, t.z + t.size / 2, t.size * 0.75) < 1e9) t.old = true;
+    }
+  }
+  barred(st, s, d) {
+    const p = this.path.at(s, {}), y = p.y, x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d; if (officeAt(st, s, d, 3) || this.ponds && Number.isFinite(this.ponds.at(x, z)) || this.wet(x, z) > 0.3) return BLOCK;
+    if (Math.abs(d) > 24 && Math.abs(this.ground0(x, z) + 0.64 - y) > 6.5) return BLOCK; if (this.roads.hit(x, z, false) < 2.6) return BLOCK; const r = this.roads.level(x, z, null, 2.4); return r !== null && r - y < 6.4 ? BLOCK : 0;
   }
   detach(k, keep = false) { const S = this.secs.get(k); if (!S) return; this.secs.delete(k); this.ponds?.detach(S); this.roads.leave(S); for (const q of S.sq) { if (this.sq.get(key(q.a, q.b)) === q) this.sq.delete(key(q.a, q.b)); if (q.layer >= 0) this.layers[q.layer] = null; } this.last = null; for (const c of S.cells) { for (const p of ['near', 'far', 'major', 'minor', 'works']) this.drop(c, p); this.cells.delete(c.key); } this.lanes = this.lanes.filter((l) => !S.lanes.includes(l)); if (S.water) { this.group.remove(S.water); S.water.traverse((o) => o.geometry && o.geometry.dispose()); } if (!keep) this.data.sec.delete(k); this.moved = true; }
   cellAt(S, x, z) { const cx = Math.floor(x / 500), cz = Math.floor(z / 500), k = S.D.k + ':' + cx + ',' + cz; let c = this.cells.get(k); if (!c) { this.cells.set(k, c = { key: k, x: cx * 500, z: cz * 500, list: [], roads: [], piers: [], pts: [], fac: [], top: 0 }); S.cells.push(c); } return c; }
@@ -116,9 +135,9 @@ export class RealLand {
     this.q.s = s; this.q.d = -(x - p.x) * Math.sin(p.h) + (z - p.z) * Math.cos(p.h); return this.q;
   }
   // the land without its roads, and with them. c: distance between the points of the mesh it is asked for
-  ground0(x, z) { const h = this.base(x, z), q = this.near(x, z); return !q || Math.abs(q.d) > 170 ? h : this.shape(h, x, z, q.s, q.d); }
-  surface(x, z, c = 12) { const h = this.base(x, z), q = this.near(x, z); return !q || Math.abs(q.d) > 170 ? this.roads.apply(h, x, z, c) : this.beside(h, x, z, q.s, q.d, c); }
-  beside(h, x, z, s, d, c) { h = this.shape(h, x, z, s, d); const a = Math.abs(d - (this.route.double ? 2.65 : 0)); if (a < 26) for (const b of this.spans) if (Math.abs(s - b.s) < b.len / 2 + 1.5) return Math.min(h, this.roads.apply(h, x, z, c)); /* a road passes below */ return a < 7 ? h : this.roads.apply(h, x, z, c, smooth(7, 13, a)); } // nothing changes on the railway's own ground
+  ground0(x, z) { const h = this.base(x, z), q = this.near(x, z); return this.yards.level(!q || Math.abs(q.d) > 170 ? h : this.shape(h, x, z, q.s, q.d), x, z); }
+  surface(x, z, c = 12) { const h = this.base(x, z), q = this.near(x, z); const r0 = 4.4 + Math.max(0, Math.min(c, 30) - 6) * 0.8; return !q || Math.abs(q.d) > 170 ? this.roads.apply(this.yards.level(h, x, z, r0, r0 + 10), x, z, c) : this.beside(h, x, z, q.s, q.d, c, r0); }
+  beside(h, x, z, s, d, c, r0 = 4.4) { h = this.yards.level(this.shape(h, x, z, s, d), x, z, r0, r0 + 10); const a = Math.abs(d - (this.route.double ? 2.65 : 0)); if (a < 26) for (const b of this.spans) if (Math.abs(s - b.s) < b.len / 2 + 1.5) return Math.min(h, this.roads.apply(h, x, z, c)); /* a road passes below */ return a < 7 ? h : this.roads.apply(h, x, z, c, smooth(7, 13, a)); } // nothing changes on the railway's own ground
   // what the railway did to the hillside: benches, cuttings, banks, bridges, tunnels
   shape(nat, x, z, s, d) {
     const p = this.path.at(s, SP), form = p.y - 0.64, T = this.route.tunnels, bore = this.bore; let e = Math.max(0, Math.abs(d) - 4.6, 0), port = null, out = 1e9;
@@ -141,7 +160,7 @@ export class RealLand {
   bare(s, d, small) {
     if (!small && Math.abs(d - this.mid) < 22 && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
-    if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x,z,5)) return true;
+    if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x, z, small ? 3.6 : 8)) return true;
     const g = this.square(x, z); if (!g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] || this.wet(x, z) > 0.12 || this.roads.hit(x, z) < (small ? 1.1 : 3)) return true;
     const c = this.cover(x, z); if (c === BUILT) return hash2(x * 3 | 0, z * 3 | 0) < (small ? 0.5 : 0.6); if (c === CROP) return small ? this.crop(x, z) !== 0 : hash2(x * 3 | 0, z * 3 | 0) < 0.93; return c === BARE && hash2(x | 0, z | 0) < 0.8;
   }
@@ -183,7 +202,7 @@ export class RealLand {
     const n = N_TILE, c = size / n, w = n + 3, H = this.H ||= new Float32Array(w * w), m = this.takeTile(), A = m.geometry.attributes, pos = A.position.array, uv = A.uv.array, col = A.aCol.array, land = A.aLand.array, nor = A.normal.array, bake = A.aHor.array, sky = A.aSky.array, hide = Math.max(34, STRIP - 1.45 * c); let lo = 1e9, hi = -1e9;
     for (let j = 0; j < w; j++) { if (j % (c < 30 ? 3 : 6) === 2) yield; for (let i = 0; i < w; i++) H[j * w + i] = this.surface(x0 + (i - 1) * c, z0 + (j - 1) * c, c); }
     for (let j = 0, o = 0; j <= n; j++) { if (j % 3 === 2) yield; for (let i = 0; i <= n; i++, o++) {
-      const x = x0 + i * c, z = z0 + j * c, k = (j + 1) * w + i + 1, gx = (H[k + 1] - H[k - 1]) / (2 * c), gz = (H[k + w] - H[k - w]) / (2 * c), l = 127 / Math.hypot(gx, 1, gz), q = this.near(x, z), d = q ? clamp(q.d, -600, 600) : 600; let y = H[k]; if (q && Math.abs(q.d) < hide) y -= 4; if (q && c < 30 && Math.abs(q.d - this.bore.c) < this.bore.R + 4 + 1.45 * c) for (const t of this.route.tunnels) if (q.s > t.s0 - 8 - 1.45 * c && q.s < t.s1 + 8 + 1.45 * c) { const r = this.path.at(q.s, SP).y; if (y < r + 11) y = Math.min(y, r - 7); } // the bore and its mouth stay free: the fine strip carries the hill there lo = Math.min(lo, y); hi = Math.max(hi, y);
+      const x = x0 + i * c, z = z0 + j * c, k = (j + 1) * w + i + 1, gx = (H[k + 1] - H[k - 1]) / (2 * c), gz = (H[k + w] - H[k - w]) / (2 * c), l = 127 / Math.hypot(gx, 1, gz), q = this.near(x, z), d = q ? clamp(q.d, -600, 600) : 600; let y = H[k]; if (q && Math.abs(q.d) < hide) y -= 4; if (q && c < 30 && Math.abs(q.d - this.bore.c) < this.bore.R + 4 + 1.45 * c) for (const t of this.route.tunnels) if (q.s > t.s0 - 8 - 1.45 * c && q.s < t.s1 + 8 + 1.45 * c) { const r = this.path.at(q.s, SP).y; if (y < r + 11) y = Math.min(y, r - 7); } /* the bore and its mouth stay free: the fine strip carries the hill there */ lo = Math.min(lo, y); hi = Math.max(hi, y);
       pos[o * 3] = x; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z; nor[o * 4] = -gx * l; nor[o * 4 + 1] = l; nor[o * 4 + 2] = -gz * l; uv[o * 2] = x / 1200; uv[o * 2 + 1] = 1 - (d + 620) / 1240; this.paint(x, z, Math.hypot(gx, gz), Math.max(8, c * 0.45), col, land, o);
       if (!this.hilly) { sky[o * 4] = 255; bake.fill(0, o * 4, o * 4 + 4); } else if (i % 2 && j % 2 === 0 || j % 2) { const p = j % 2 ? o - n - 1 : o - 1; for (let e = 0; e < 4; e++) bake[o * 4 + e] = bake[p * 4 + e]; sky[o * 4] = sky[p * 4]; } else this.skyAt(x, z, H[k], bake, sky, o); } }
     let o = (n + 1) * (n + 1); const deep = 3 + c * 0.5; for (const [f] of EDGE) for (let i = 0; i <= n; i++, o++) { const a = f(i, n, n + 1); for (const [B, k] of [[pos, 3], [uv, 2], [col, 4], [land, 4], [nor, 4], [bake, 4], [sky, 4]]) for (let e = 0; e < k; e++) B[o * k + e] = B[a * k + e]; pos[o * 3 + 1] -= deep; }

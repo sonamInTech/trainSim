@@ -53,7 +53,7 @@ export function planCities(route, stations, length) {
     for (const [from, to] of [[z.c1, z.s1], [z.c0, z.s0]]) { const dir = Math.sign(to - from) || 1, list = [[from, 0]]; let s = from; while (Math.abs(to - s) > 45) { let n = s + dir * (78 + r() * 52); const f = z.flyovers.find((q) => dir * (q - s) > 40 && dir * (q - n) < 48); if (f !== undefined) n = f; if (dir * (to - n) < 45) n = to; list.push([n, f !== undefined ? 1 : 0]); s = n; } z.cross.push(list.sort((p, q) => p[0] - q[0])); }
   });
   route._film = route._frames ? new Film(route, stations) : null; if (route._film && !route._film.parts.length) route._film = null;
-  for (const st of stations) if (hasTown(st)) route._maps.push((st.zone.map = new TownFrame(st, st.zone)));
+  for (const st of stations) if (hasTown(st)) route._maps.push((st.zone.map = new TownFrame(st, st.zone, route)));
   // whatever stood in the open country keeps out of the cities
   const zones = stations.map((st) => st.zone), at = (s, m = 0) => zones.find((z) => s > z.s0 - m && s < z.s1 + m);
   route.crossings = (O.crossings || []).filter((c) => !at(c, 60));

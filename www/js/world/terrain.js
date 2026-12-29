@@ -282,6 +282,7 @@ export class Ground {
     }
     let h = pin > 0 ? lerp(nat, form, clamp(pin, 0, 1)) : nat;
     if (town && s > town.zone.s0 && s < town.zone.s1) {
+      if (this.yards && pin < 1 && Math.abs(d) > 5) h = lerp(this.yards.level(h, x, z), h, clamp(pin, 0, 1)); // the sidings lie level
       if (town.wet && pin < 1) h = lerp(town.bed(h, form, s, d), h, clamp(pin, 0, 1));
       if (town.hills && town.ready) h = town.roads.apply(h, x, z, 24, smooth(9, 16, Math.abs(d)));
     }
@@ -431,7 +432,7 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
         if (ground.region === 'coalbelt') { const rel = y - p.y; const slag = smooth(5, 22, rel); cr = lerp(cr, 0.25, slag); cg = lerp(cg, 0.25, slag); cb = lerp(cb, 0.27, slag); }
         if (ground.region === 'assam') { const rel = y - p.y; const tea = smooth(1.5, 16, rel); cr = lerp(cr, 0.55, tea * 0.45); cg = lerp(cg, 0.96, tea * 0.45); cb = lerp(cb, 0.35, tea * 0.45); }
       }
-      if (town) { const f = townMapAt(ground.route, s); if (f) f.tone(s, d, y - p.y, tone); else tone[3] = 1; const k = 1 - tone[3], u = 0.42 * n; cr = lerp(cr, u, k); cg = lerp(cg, u, k); cb = lerp(cb, u, k); for (let q = 0; q < 4; q++) town[i * 4 + q] = tone[q]; }
+      if (town) { const f = townMapAt(ground.route, s); if (f) { f.tone(s, d, y - p.y, tone); const e = ground.yards ? ground.yards.near(wx, wz, 17) : 1e9; if (e < 17) { const w = (1 - smooth(4.6, 17, e)) * (0.86 + 0.14 * noise2(wx / 9, wz / 9)), m = 0.9 + 0.2 * noise2(wx / 6, wz / 6), a = (1 - tone[3]) * (1 - w), t = a + w; tone[0] = (tone[0] * a + 0.2 * m * w) / t; tone[1] = (tone[1] * a + 0.172 * m * w) / t; tone[2] = (tone[2] * a + 0.13 * m * w) / t; tone[3] = 1 - t; } /* earth and coal dust between the sidings, up to the running lines */ } else tone[3] = 1; const k = 1 - tone[3], u = 0.42 * n; cr = lerp(cr, u, k); cg = lerp(cg, u, k); cb = lerp(cb, u, k); for (let q = 0; q < 4; q++) town[i * 4 + q] = tone[q]; }
       // Golden sandy beach, wet tidal swash, and shallow turquoise seabed tint on coastal routes
       const dry=climate[0]*(1-smooth(22,75,y-p.y));
       cr*=1+dry*.25; cg*=1-dry*.12; cb*=1-dry*.23;

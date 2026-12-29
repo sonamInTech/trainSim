@@ -14,7 +14,7 @@ import { initTrackMaterials, trackChunk, netTrackGen } from './track.js';
 import { RailwayNetworkManager, LINE_D, offsetPath } from '../rail/network.js';
 import { LINE_DS } from './route.js';
 import { bakeStatic, bakeStaticGen } from '../lib/bake.js';
-const bakeIt = (grp, w, tag) => { const r = bakeStatic(grp); (w.bakeLog ||= []).push([tag, r.before, r.after]); return grp; };
+const bakeIt = (grp, w, tag) => { const r = bakeStatic(grp); (w.bakeLog ||= []).push([tag, r.before, r.after]); grp.name = tag; return grp; };
 import { initPrefabs, groundTexture, PREFAB, VC, shared } from './props.js';
 import { setTreeRenderer, NIGHT_U } from './nature.js';
 import { buildStationGen, stationMaterials, stationLand } from './station.js';
@@ -39,6 +39,7 @@ import { prepareFacades } from './facades.js';
 import { villageKind, routeScripts } from './cityStyles.js';
 import { cityDepth } from './cityPlan.js';
 import { TownLand } from './townLand.js';
+import { Yards } from './yardTracks.js';
 import { townMapAt } from './townMap.js';
 import { buildSuburb } from './suburb.js';
 import { flyoverPose, raisedPose, cityR0, flyoverFoot } from './flyover.js';
@@ -49,8 +50,8 @@ export const CH = 200;
 export class World {
   constructor(scene, renderer, routeId) {
     this.scene = scene; this.route = resolveRoute(routeId); this.path = new Path(this.route);
-    this.layout = buildLayout(this.route, this.path); this.net = new RailwayNetworkManager(this.route, this.path, this.layout); { const D = realData(this.route); this.land = this.route.land = D ? new RealLand(D, this.route, this.path, this.layout, this.net) : null; } this.ground = this.route.real ? new RealGround(this.route, this.path, this.layout, this.net, this.land) : new Ground(this.route, this.path, this.layout, this.net);
-    const lite = ['mobile', 'low'].includes((window.__gfx || {}).preset); this.lite = lite; this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.ground.lite=lite;
+    this.layout = buildLayout(this.route, this.path); this.net = new RailwayNetworkManager(this.route, this.path, this.layout); this.yards = this.net.yards = new Yards(this.path, this.net); /* sidings, see yardTracks.js */ { const D = realData(this.route); this.land = this.route.land = D ? new RealLand(D, this.route, this.path, this.layout, this.net) : null; } this.ground = this.route.real ? new RealGround(this.route, this.path, this.layout, this.net, this.land) : new Ground(this.route, this.path, this.layout, this.net);
+    const lite = ['mobile', 'low'].includes((window.__gfx || {}).preset); this.lite = lite; this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.ground.lite=lite; this.ground.yards = this.yards;
     initPrefabs(lite); initTrackMaterials(lite); setCreatureLite(lite); setVehicleLite(lite); stationMaterials();
     this.region = this.route.region; this.townLand = this.route._maps && this.route._maps.length ? new TownLand(this) : null; // stations as they are on the map
     this.month=new Date().getMonth()+1;
@@ -183,21 +184,22 @@ export class World {
     g.add(this.land ? yield* this.land.stripGen(s0, s1, this.groundMat) : yield* terrainChunkGen(this.ground, s0, s1, this.groundMat)); yield;
     { const net = this.net; net.noPortal ||= (s) => { if (!this.land) return this.onFlyover(s, 60); for (let d = -8; d < 60; d += 4) { const w = P.world(s, d, 0); if (this.land.roads.hit(w.x, w.z) < 2.5) return true; } return false; };
       const tc = trackChunk(P, s0, s1, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [], mastAt: (s) => net.mastSide(s, 0, net.section('L1', s)) }); g.add(tc); const c = P.world((s0 + s1) / 2, 0, 0); for (const o of tc.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); yield;
-      const nc = yield* netTrackGen(P, s0, s1, net, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [] }); g.add(nc); for (const o of nc.children) if (o.userData.nearOnly) this.nearOnly.set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); } yield;
-    { const veg = yield* vegetationGen(P, this.ground, this.region, s0, s1, i * 7919 + 13, (s, d) => this.avoid(s, d), this.gfx.veg); g.add(veg); (this.vegLod ||= new Map()).set(i, veg); } yield;
+      const nc = yield* netTrackGen(P, s0, s1, net, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [] }); g.add(nc); for (const o of nc.children) if (o.userData.nearOnly) this.nearOnly.set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]);
+      yield; const yc = yield* this.yards.chunkGen(s0, s1, this.lite); if (yc) { g.add(yc); for (const o of yc.children) if (o.userData.nearOnly) { const b = o.boundingSphere; this.nearOnly.set(o, [b.center, o.userData.nearOnly + b.radius * 0.6, i]); } } } yield;
+    { const veg = yield* vegetationGen(P, this.ground, this.region, s0, s1, i * 7919 + 13, (s, d) => this.avoid(s, d), this.gfx.veg); veg.name = 'plants'; g.add(veg); (this.vegLod ||= new Map()).set(i, veg); } yield;
     yield* farWoods(P, this.ground, this.region, s0, s1, i * 6421 + 5, (s, d) => this.avoid(s, d), this.gfx.veg, g); yield;
     for (const [a, b, d] of R.roads) if (b > s0 && a < s1) g.add(roadChunk(P, this.ground, Math.max(a, s0), Math.min(b, s1), d, a, b));
     for (const k of this.ground.decks) { const c = (k.s0 + k.s1) / 2; if (c >= s0 && c < s1) g.add(roadBridge(P, this.ground, k)); } // road bridges over canals and rivers
     g.add(bakeIt(tracksideChunk(P, this.ground, s0, s1, this.layout.stations, i * 313 + 1, (s) => this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 40) || (this.route.tunnels || []).some((t) => s > t.s0 - 40 && s < t.s1 + 40) || this.layout.stations.some((st) => s > st.s0 - 380 && s < st.s1 + 380) || this.layout.crossings.some((c) => Math.abs(s - c.s) < 30), this.net), this, 'trackside'));
-    { const ls = yield* linesideGen(this, s0, s1, i * 911 + 17); this.nearParts(ls, i); g.add(ls); } yield;
+    { const ls = yield* linesideGen(this, s0, s1, i * 911 + 17); ls.name = 'lineside'; this.nearParts(ls, i); g.add(ls); } yield;
     for (const reach of this.ground.rivers) if (reach.b>s0 && reach.a<s1)
       g.add(riverChunk(P,reach,Math.max(s0,reach.a),Math.min(s1,reach.b),featureMats().river));
     for (const c of this.canals) if (c.b > s0 && c.a < s1) g.add(canalChunk(P, this.ground, Math.max(c.a, s0), Math.min(c.b, s1), c));
     for (const [ws, side] of this.waterfalls) if (inside(ws)) { const wf = buildWaterfall(P, this.ground, ws, side); g.add(wf); const e = { pos: wf.userData.mist, rate: 9, spread: 5, rise: 0.8, s0: 2, s1: 9, life: 4, alpha: 0.22, shade: 0.95 }; this.smoke.emitters.add(e); dyn.push(['smoke', e]); }
-    for (const st of this.layout.stations) if (inside(st.s)) { yield; const api = yield* buildStationGen(P, st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS }); yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); g.add(api.group); if (this.land) { yield; const yg = yield* realYardGen(this, st); this.nearParts(yg, i); g.add(yg); } this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
+    for (const st of this.layout.stations) if (inside(st.s)) { yield; const api = yield* buildStationGen(P, st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS }); yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); api.group.name = 'station ' + st.id; g.add(api.group); if (this.land) { yield; const yg = yield* realYardGen(this, st); yg.name = 'forecourt'; this.nearParts(yg, i); g.add(yg); } this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
     for (const sg of this.net.signals) if (inside(sg.s)) { const api = buildSignal(P, sg, this.net.routes); g.add(api.group); this.signals.set(sg.id, api); dyn.push(['sig', sg.id]); }
-    for (const bd of this.layout.boards) if (inside(bd.s)) g.add(buildBoard(P, bd));
-    for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = this.land ? realCrossing(P, lc, this.net.double) : buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
+    for (const bd of this.layout.boards) if (inside(bd.s)) g.add(buildBoard(P, bd, this.yards));
+    for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = this.land ? realCrossing(P, lc, this.net.double) : buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); api.group.name = 'level crossing'; g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
     yield;
     for (const br of R.bridges) if (R.real && inside(br.s)) { const G = buildGreatBridge(P, this.ground, br); if (G) { g.add(G); continue; } g.add(buildBridge(P, this.ground, br)); if (this.net.double) g.add(buildBridge(offsetPath(P, LINE_D.L2), this.ground, br)); }
     for (const br of R.bridges) if (!R.real && inside(br.s)) { g.add(crossingWater(P,br,featureMats().river),buildBridge(P, this.ground, br)); if (this.net.double) g.add(buildBridge(offsetPath(P, LINE_D.L2), this.ground, br)); }
@@ -450,9 +452,9 @@ export class World {
     const wet = { clear: 0, cloudy: 0.05, snow: 0.15, fog: 0.3, rain: 0.75, monsoon: 1, storm: 0.95 }[weather] ?? 0; WET.value = wet; this.wet = wet;
     const T = TRACK_MAT; if (T.ballast) { T.ballast.roughness = 1 - wet * 0.45; T.ballast.color.copy(STONE).multiplyScalar(1 - wet * 0.35); T.sleeper.roughness = 0.95 - wet * 0.5; T.rail.roughness = 0.5 - wet * 0.3; T.railTop.roughness = 0.24 - wet * 0.14;
       T.chip.color.setScalar(1-wet*.35); T.chip.roughness=T.ballast.roughness;
-      for (const key of ['rail','railTop','sleeper','ballast']) if(T._off[key]) {
-        T._off[key].roughness=T[key].roughness;
-        T._off[key].color.copy(T[key].color);
+      for (const key of ['rail','railTop','sleeper','ballast']) for (const m of [T._off[key], T._off[key + 4]]) if (m) {
+        m.roughness=T[key].roughness;
+        m.color.copy(T[key].color);
       } }
     const road = this.roadMat && this.roadMat(); if (road) { road.roughness = 0.9 - wet * 0.62; road.color.set(0xffffff).multiplyScalar(1 - wet * 0.3); }
     cloudShade.value = ({ clear: 0.5, cloudy: 0.95, snow: 0.72, rain: 0.25, monsoon: 0.12, fog: 0.05, storm: 0.15 }[weather] ?? 0.4) * (1 - this.sky.night);
@@ -545,7 +547,7 @@ class Traffic {
     if (r() < dt * 3) for (const L of this.lanes(focusS)) {
       const n = this.cars.filter((c) => c.id === L.id).length; if (n >= L.max || this.cars.length >= this.cap) continue;
       const dir = r() < 0.5 ? 1 : -1, edge = focusS - dir * (500 + r() * 300);
-      if (L.kind === 'fo') { const side = dir, pos = side * (flyoverFoot(L.zone, side) + (L.zone.map ? 10 : 60)); if (!this.cars.some((c) => c.id === L.id && c.side === side && Math.abs(c.pos - pos) < 25)) { const c = this.spawnOn(L, 0, 1, L.mix); Object.assign(c, { side, pos, end: flyoverFoot(L.zone, -side) + (L.zone.map ? 10 : 80), two: c.two }); } continue; }
+      if (L.kind === 'fo') { const side = dir, pos = side * (flyoverFoot(L.zone, side, L.f) + (L.zone.map ? 10 : 60)); if (!this.cars.some((c) => c.id === L.id && c.side === side && Math.abs(c.pos - pos) < 25)) { const c = this.spawnOn(L, 0, 1, L.mix); Object.assign(c, { side, pos, end: flyoverFoot(L.zone, -side, L.f) + (L.zone.map ? 10 : 80), two: c.two }); } continue; }
       if (L.kind === 'real') { const s = clamp(L.x + (r() - 0.5) * 1100, 10, L.b - 10), way = L.one || dir; if (!this.cars.some((c) => c.id === L.id && c.dir === way && Math.abs(c.s - s) < 30)) this.spawnOn(L, s, way, L.mix); continue; }
       if (L.b - L.a < 80) continue;
       let s = clamp(edge, L.a + 25, L.b - 25); if (n < L.max * 0.4 && r() < 0.5) s = clamp(focusS + (r() - 0.3) * 600, L.a + 25, L.b - 25);
