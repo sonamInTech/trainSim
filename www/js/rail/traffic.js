@@ -894,7 +894,8 @@ export class TrainTrafficManager {
     for (let t = 0; t < sec; t += dt) {
       S.clock += dt; S.elapsed += dt;
       if (drive) { // test driver for the player: obeys signals and limits, no station stops
-        const pl = this.player, ns = pl.nextSignal(), auth = ns && ns.sig.aspect === 'R' ? ns.dist - 12 : 3000, lim = S.trainLimit() / 3.6;
+        const pl = this.player, ns = pl.nextSignal(), sg = ns && ns.sig, red = !sg ? null : sg.aspect === 'R' ? sg : sg.aspect === 'Y' ? (sg.route ? sg.route.next : sg.nextSig) : null; // at yellow the signal after it is red: brake from here, as a driver does
+        const auth = red ? ns.dist + Math.abs(red.s - sg.s) - 12 : 3000, lim = S.trainLimit() / 3.6;
         const vt = Math.min(lim, Math.sqrt(Math.max(0, 2 * 0.45 * auth))); this.pv = this.pv || 0; this.pv = this.pv < vt ? Math.min(vt, this.pv + 0.35 * dt) : Math.max(vt, this.pv - 0.9 * dt);
         S.prevS = S.s; S.s = Math.min(S.s + this.pv * dt, this.net.L - 5); S.phys.v = this.pv;
       }

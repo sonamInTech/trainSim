@@ -6,9 +6,11 @@ import { roadTrace, fitWidths, levelProfile } from './roadShape.js';
 import { featureMats } from './features.js';
 import { stationLand } from './station.js';
 import { DECK_ROAD } from './greatBridges.js';
+import { Kit, civil, CONC, PAINTS, mul } from './civil.js';
+import { OUT, roadSeg, roadPier, facing } from './roadDeck.js';
 
 export const HALF = [5.4, 4.2, 3.2, 2.2, 1.5]; // half width by class: trunk, main, local, lane, track
-const BEND = [70, 45, 28, 16, 9], CELL = 48, REACH = 34, RUN = 6, GONE = 1, DECK = 2, HIGH = 4, RAILS = 8, DEEP = 1.1, WALL = 0.28;
+const BEND = [70, 45, 28, 16, 9], CELL = 48, REACH = 34, RUN = 6, GONE = 1, DECK = 2, HIGH = 4, RAILS = 8, DEEP = 1.1, WALL = OUT;
 const key = (a, b) => (a + 8192) * 16384 + b + 8192;
 
 export class Roads {
@@ -245,9 +247,9 @@ export class Roads {
   }
 
   *mesh(cell, major) {
-    const g = new THREE.Group(), M = Roads.mats(), by = new Map(), of = (m) => by.get(m) || by.set(m, { pos: [], nor: [], uv: [], idx: [] }).get(m), L = this.land; let c = 0;
+    const g = new THREE.Group(), M = Roads.mats(), K = new Kit(), by = new Map(), of = (m) => by.get(m) || by.set(m, { pos: [], nor: [], uv: [], idx: [] }).get(m), L = this.land; let c = 0;
     const quad = (B, a, b, d, e, nx, ny, nz) => { const o = B.pos.length / 3; for (const p of [a, b, d, e]) { B.pos.push(p[0], p[1], p[2]); B.nor.push(nx, ny, nz); B.uv.push(0, 0); } B.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
-    for (const [R, i0, i1] of cell.roads) { if ((R.k < 3) !== major) continue; const B = of(M.top[R.k]), E = of(M.side), K = of(M.conc), dy = -R.k * 0.02, { X, Z, Y, W, F, NX, NZ, G, cum } = R; let prev = -1, pe = -1;
+    for (const [R, i0, i1] of cell.roads) { if ((R.k < 3) !== major) continue; const B = of(M.top[R.k]), E = of(M.side), dy = -R.k * 0.02, { X, Z, Y, W, F, NX, NZ, G, cum } = R; let prev = -1, pe = -1;
       const foot = (i, sd) => { const u = sd * (W[i] + WALL); return Math.min(G[i], L.ground0(X[i] + NX[i] * u, Z[i] + NZ[i] * u)) - 0.9; }, P = (i, u, y) => [X[i] + NX[i] * u, y, Z[i] + NZ[i] * u];
       for (let i = i0; i <= i1; i++) {
         if (++c % 12 === 0) yield; if (F[i] & GONE) { prev = pe = -1; continue; } const y = Y[i] + dy, o = B.pos.length / 3, w = W[i], v = cum[i] / 8; for (const u of [-w, w]) { B.pos.push(X[i] + NX[i] * u, y, Z[i] + NZ[i] * u); const a=Math.max(0,i-1),b=Math.min(R.n-1,i+1);
@@ -257,25 +259,24 @@ export class Roads {
         const high = F[i] & HIGH; if (prev >= 0) B.idx.push(prev, prev + 1, o, prev + 1, o + 1, o);
         if (!(F[i] & RAILS && !high)) { const e = E.pos.length / 3; for (const sd of [-1, 1]) { const u = sd * w, h = high ? 0.6 : clamp(y - L.surface(X[i] + NX[i] * (u + sd), Z[i] + NZ[i] * (u + sd)) + 0.35, 0.6, 7), out = [u + sd * (0.75 + (h - 0.6) * 0.9), -h], rim = [u, 0]; for (const [v, d] of sd < 0 ? [out, rim] : [rim, out]) { E.pos.push(X[i] + NX[i] * v, y + d, Z[i] + NZ[i] * v); E.nor.push(NX[i] * sd * 0.45, 0.9, NZ[i] * sd * 0.45); E.uv.push(d===-h ? .18+Math.min(.8,h/4) : .18, cum[i]/4); } } if (pe >= 0 && !(high && F[i - 1] & HIGH)) E.idx.push(pe, pe + 1, e, pe + 1, e + 1, e, pe + 2, pe + 3, e + 2, pe + 3, e + 3, e + 2); pe = e; } else pe = -1;
         if (prev >= 0 && (high || F[i - 1] & HIGH)) { // parapets, and under them the wall of the ramp or the side of the bridge
-          const j = i - 1, deck = F[i] & DECK && F[j] & DECK, yj = Y[j] + dy; for (const sd of [-1, 1]) { const nx = NX[i] * sd, nz = NZ[i] * sd, uo = sd * (w + WALL), uj = sd * (W[j] + WALL), a = deck ? yj - DEEP : foot(j, sd), b = deck ? y - DEEP : foot(i, sd);
-            quad(K, P(j, uj, a), P(i, uo, b), P(i, uo, y + 0.85), P(j, uj, yj + 0.85), nx, 0, nz); quad(K, P(j, sd * W[j], yj - 0.05), P(i, sd * w, y - 0.05), P(i, sd * w, y + 0.85), P(j, sd * W[j], yj + 0.85), -nx, 0, -nz); quad(K, P(j, sd * W[j], yj + 0.85), P(i, sd * w, y + 0.85), P(i, uo, y + 0.85), P(j, uj, yj + 0.85), 0, 1, 0); }
-          if (deck) quad(K, P(j, -W[j] - WALL, yj - DEEP), P(i, -w - WALL, y - DEEP), P(i, w + WALL, y - DEEP), P(j, W[j] + WALL, yj - DEEP), NX[i] * 0.9, -0.4, NZ[i] * 0.9);
+          const j = i - 1, deck = !!(F[i] & DECK && F[j] & DECK), end = (k) => ({ x: X[k], y: Y[k] + dy, z: Z[k], nx: NX[k], nz: NZ[k], w: W[k], s: cum[k], gl: foot(k, -1), gr: foot(k, 1) }), over = deck && this.rail((X[i] + X[j]) / 2, (Z[i] + Z[j]) / 2) < 7, stripe = deck && !over && (i > 1 && !(F[i - 2] & DECK) || i < R.n - 1 && !(F[i + 1] & DECK));
+          roadSeg(K, end(j), end(i), { deck, steel: over ? PAINTS[['oxide', 'silver', 'blue', 'green'][(R.id * 7 | 0) & 3]] || PAINTS.silver : null, stripe, depth: DEEP });
         }
         // the face of the abutment where the wall gives way to the bridge, and the ends of the parapets
-        if (high) for (const j of [i - 1, i + 1]) { if (j < 0 || j >= R.n) continue; const dir = j > i ? 1 : -1, tx = NZ[i] * dir, tz = -NX[i] * dir; if (F[i] & DECK && !(F[j] & DECK) && !(F[j] & GONE)) quad(K, P(i, -w - WALL, Math.min(foot(i, -1), foot(i, 1))), P(i, w + WALL, Math.min(foot(i, -1), foot(i, 1))), P(i, w + WALL, y - 0.06), P(i, -w - WALL, y - 0.06), -tx, 0, -tz); }
+        if (high) for (const j of [i - 1, i + 1]) { if (j < 0 || j >= R.n) continue; const dir = j > i ? 1 : -1, tx = NZ[i] * dir, tz = -NX[i] * dir; if (F[i] & DECK && !(F[j] & DECK) && !(F[j] & GONE)) facing(K, civil().conc, P(i, -w - WALL, Math.min(foot(i, -1), foot(i, 1))), P(i, w + WALL, Math.min(foot(i, -1), foot(i, 1))), P(i, w + WALL, y - 0.06), P(i, -w - WALL, y - 0.06), mul(CONC, 0.8), -tx, 0, -tz); }
         if (!high && (i === 0 || i === R.n - 1 || F[i - 1] & GONE || F[i + 1] & GONE) && !(F[i] & RAILS)) { // a round end closes the corner where roads meet
           const J = R.k < 3 ? of(M.joint) : B, q = J.pos.length / 3, yj = y - 0.04; J.pos.push(X[i], yj, Z[i]); J.nor.push(0, 1, 0); J.uv.push(0.27, v); for (let e = 0; e <= 12; e++) { const a = e / 12 * Math.PI * 2; J.pos.push(X[i] + Math.cos(a) * w, yj, Z[i] + Math.sin(a) * w); J.nor.push(0, 1, 0); J.uv.push(0.27 + 0.13 * Math.cos(a), v + Math.sin(a) * w / 8); if (e) J.idx.push(q, q + e + 1, q + e); } // it lies below the roads it joins, and shows plain asphalt
         }
         prev = o;
       }
     }
-    if (major && cell.piers.length) { const K = of(M.conc); for (const p of cell.piers) { yield; const tx = p.nz, tz = -p.nx, block = (u, wu, y0, y1, wt) => { const q = (a, b, y) => [p.x + p.nx * (u + a * wu) + tx * b * wt, y, p.z + p.nz * (u + a * wu) + tz * b * wt]; for (const [a, b, d, e, n] of [[-1, 1, 1, 1, 1], [1, -1, -1, -1, -1]]) quad(K, q(a, b, y0), q(d, e, y0), q(d, e, y1), q(a, b, y1), tx * n, 0, tz * n); for (const s of [-1, 1]) quad(K, q(s, -1, y0), q(s, 1, y0), q(s, 1, y1), q(s, -1, y1), p.nx * s, 0, p.nz * s); quad(K, q(-1, -1, y0), q(1, -1, y0), q(1, 1, y0), q(-1, 1, y0), 0, -1, 0); };
-      const wide = p.w > 2; for (const u of wide ? [-p.w * 0.72, p.w * 0.72] : [0]) block(u, 0.55, p.g, p.y - 0.75, 0.55); block(0, p.w + 0.55, p.y - 0.8, p.y + 0.02, 0.7); } }
-    for (const [m, b] of by) if (b.idx.length) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); q.setIndex(b.idx); const o = new THREE.Mesh(q, m); o.receiveShadow = true; o.castShadow = m === M.conc; g.add(o); }
+    if (major) for (const p of cell.piers) { yield; roadPier(K, p.x, p.z, p.y, p.g + 1.2, p.nx, p.nz, p.w / 0.62, { bands: this.rail(p.x, p.z) > 12 }); }
+    K.build(g);
+    for (const [m, b] of by) if (b.idx.length) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); q.setIndex(b.idx); const o = new THREE.Mesh(q, m); o.receiveShadow = true; g.add(o); }
     return g;
   }
   static mats() {
     if (Roads.M) return Roads.M; const {road:R,lane,gravel} = featureMats(), off = (m, k) => { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -k; return m; }, top = [0, 1, 2].map((k) => off(R.clone(), 9 - k * 2)); // the bigger road lies on top where they cross, near and far
-    return (Roads.M = { top: [...top, off(lane.clone(), 3.5), off(gravel.clone(), 2.5)], joint: off(lane.clone(), 2), side: off(gravel.clone(), 1.5), conc: new THREE.MeshStandardMaterial({ color: 0xa9a398, roughness: 0.9, side: THREE.DoubleSide }) });
+    return (Roads.M = { top: [...top, off(lane.clone(), 3.5), off(gravel.clone(), 2.5)], joint: off(lane.clone(), 2), side: off(gravel.clone(), 1.5) });
   }
 }

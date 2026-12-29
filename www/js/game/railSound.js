@@ -21,10 +21,11 @@ export function soundVehicles(train, id) {
   });
 }
 
+const heard = {truss:'truss',deck:'truss',plate:'girder',slab:'canal',box:'viaduct',arch:'archviaduct',gallery:'archviaduct',bow:'bowstring'};
 export function railBridges(bridges=[]) {
   return bridges.map(b => {
     const {a,z,spans} = bridgeLayout(b);
-    return [a,z,b.type,spans];
+    return [a,z,heard[b.kind] || b.type,spans];
   }).sort((a,b)=>a[0]-b[0]);
 }
 

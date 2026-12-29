@@ -1,11 +1,12 @@
 import { crossBend } from './roadShape.js';
 import { roadRows, sampleRoad, ribbonGeometry } from './roadRibbon.js';
 import { photo, weather } from './photo.js';
-import { bridgeLayout } from './bridgeLayout.js';
 import { waterStrip } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
 // Line-side features: colour-light signals, boards, level crossings, bridges, tunnels,
 // villages, roads, landmarks and instanced vegetation/animal scatter.
+import { Kit, civil, CONC, STONES, mul } from './civil.js';
+import { roadSeg, roadPier, facing } from './roadDeck.js';
 import { THREE, V3, PI, Batch, box, boxUV, cyl, canvasTex, rng, FONT, lerp, clamp, smooth, noise2, insulatorGeo, textDecal } from '../lib/util.js';
 import { frameAt, stationMaterials } from './station.js';
 import { sweep } from './track.js';
@@ -201,114 +202,12 @@ export function roadChunk(path,ground,s0,s1,d,ra=s0,rb=s1) {
 // The road ribbon itself is the deck surface; this adds footways, kerbs, parapets, the slab edge, piers in the water,
 // abutments and the earth embankment under the ramps.
 export function roadBridge(path, ground, k) {
-  const M = fm(), g = new THREE.Group(), p = {};
-  M.rbC ||= new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.85, side: THREE.DoubleSide });
-  M.rbE ||= new THREE.MeshStandardMaterial({ color: 0x8b7b5c, roughness: 1, side: THREE.DoubleSide });
-  const strip = (s0, s1, dIn, dOut, top, bot, mat) => { // a vertical skin between two height functions along the road edge
-    const pos = [], idx = [], n = Math.max(2, Math.ceil((s1 - s0) / 2));
-    for (let i = 0; i <= n; i++) { const s = s0 + (s1 - s0) * i / n; path.at(s, p); const rx = -Math.sin(p.h), rz = Math.cos(p.h); for (const [dd, y] of [[dIn, top(s)], [dOut, bot(s)]]) pos.push(p.x + rx * dd, y, p.z + rz * dd); }
-    for (let i = 0; i < n; i++) { const q = i * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; g.add(m);
-  };
-  const ry = (s) => ground.roadY(s, k.d) + 0.08, gy = (s, dd) => ground.height(s, k.d + dd) - 0.6;
-  for (const sd of [-1, 1]) {
-    const e = k.d + sd * 3.6, f = k.d + sd * 5.4;
-    // footway slab beside the carriageway over the whole crossing, then its kerb face, outer edge and parapet
-    strip(k.s0 - 2, k.s1 + 2, e, f, (s) => ry(s) + 0.18, (s) => ry(s) + 0.18, M.rbC);
-    strip(k.s0 - 2, k.s1 + 2, e, e, (s) => ry(s) + 0.18, ry, M.rbC);
-    strip(k.s0 - 2, k.s1 + 2, f, f, (s) => ry(s) + 1.1, (s) => ry(s) - 0.9, M.rbC);
-    strip(k.s0 - 2, k.s1 + 2, f - 0.25, f - 0.25, (s) => ry(s) + 1.1, (s) => ry(s) + 0.18, M.rbC);
-    // embankment sides under the ramps, down to the ground
-    strip(k.a, k.s0 - 2, e, k.d + sd * 6.5, ry, (s) => gy(s, sd * 6.5), M.rbE);
-    strip(k.s1 + 2, k.b, e, k.d + sd * 6.5, ry, (s) => gy(s, sd * 6.5), M.rbE);
-  }
-  // slab underside and piers / abutments
-  const b = new Batch(), wy = path.at(k.br.s, {}).y - k.br.depth;
-  { const pos = [], idx = [], n = Math.ceil((k.s1 - k.s0 + 4) / 2); for (let i = 0; i <= n; i++) { const s = k.s0 - 2 + (k.s1 - k.s0 + 4) * i / n; path.at(s, p); const rx = -Math.sin(p.h), rz = Math.cos(p.h), y = ry(s) - 0.9; for (const dd of [k.d - 5.4, k.d + 5.4]) pos.push(p.x + rx * dd, y, p.z + rz * dd); } for (let i = 0; i < n; i++) { const q = i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, M.rbC)); }
-  const span = k.s1 - k.s0, np = Math.max(1, Math.round(span / 12));
-  for (let i = 0; i <= np; i++) {
-    const s = k.s0 + span * i / np, f = frameAt(path, s, k.d, 0), top = ry(s) - 0.9 - path.at(s, {}).y, bot = Math.min(wy, ground.height(s, k.d)) - 1.5 - path.at(s, {}).y;
-    const end = i === 0 || i === np;
-    b.add(box(end ? 2.4 : 1.2, top - bot, end ? 12 : 9.5), M.stone, 0, (top + bot) / 2, 0);
-    b.add(box(end ? 2.6 : 1.6, 0.5, 11.4), M.concrete, 0, top - 0.25, 0);
-    b.build(f); g.add(f);
-  }
-  return g;
-}
-/* ---------- bridges ---------- */
-export function buildBridge(path, ground, br) {
-  const M = fm(), g = new THREE.Group(), { a, z, spans } = bridgeLayout(br);
-  const deckY = -0.35;
-  for (const side of [-1,1]) {
-    const d=side*2.48;
-    g.add(new THREE.Mesh(sweep(path,a-4,z+4,[[d-.085,.73],[d-.085,.86],[d+.085,.86],[d+.085,.73]],{step:4}),M.yellow));
-  }
-  // deck slab and parapets
-  g.add(new THREE.Mesh(sweep(path, a - 4, z + 4, [[-2.4, deckY - 0.9], [-2.4, deckY], [2.4, deckY], [2.4, deckY - 0.9]], { step: 4 }), M.concrete));
-  for (const side of [-1, 1]) g.add(new THREE.Mesh(sweep(path, a - 4, z + 4, side < 0 ? [[-2.5, deckY], [-2.5, 0.75]] : [[2.5, 0.75], [2.5, deckY]], { step: 4 }), br.type === 'canal' ? M.concrete : M.girder));
-  const b = new Batch();
-  for (let i = 0; i <= spans; i++) {
-    const s = a + br.len * i / spans, f = frameAt(path, s, 0, 0), py = path.at(s, {}).y;
-    const bot = ground.height(s, 0) - py - 2.5;
-    const h = Math.max(2, deckY - 0.9 - bot);
-    const pb = new Batch();
-    if (br.type === 'viaduct') { pb.add(cyl(1.6, h, 16, 2.2), M.concrete, 0, bot + h / 2, 0); pb.add(box(3.4, 1.0, 6.2), M.concrete, 0, deckY - 1.4, 0); }
-    else if (br.type === 'archviaduct') { pb.add(box(2.4, h, 5.4), M.stone, 0, bot + h / 2, 0); pb.add(box(2.8, 0.55, 5.8), M.stone, 0, deckY - 1.15, 0); }
-    else if (br.type === 'girder') { pb.add(cyl(1.1, h, 10, 1.5), M.concrete, 0, bot + h / 2, -1.7); pb.add(cyl(1.1, h, 10, 1.5), M.concrete, 0, bot + h / 2, 1.7); pb.add(box(2.8, 0.9, 6.2), M.concrete, 0, deckY - 1.35, 0); }
-    else { pb.add(box(2.2, h, 6.0), M.stone, 0, bot + h / 2, 0); pb.add(box(2.6, 0.5, 6.6), M.concrete, 0, deckY - 1.1, 0); }
-    pb.build(f); g.add(f);
-  }
-  if (br.type === 'girder') for (let i = 0; i < spans; i++) {
-    const s0 = a + br.len * i / spans, s1 = a + br.len * (i + 1) / spans;
-    for (const side of [-1, 1]) {
-      const d = side * 2.45;
-      b.rod(path.world(s0, d, -0.45, new V3()), path.world(s1, d, -0.45, new V3()), 0.55, M.girder, 4);
-      for (let k = 1; k < 5; k++) { const sk = lerp(s0, s1, k / 5); b.rod(path.world(sk, d, -1.0, new V3()), path.world(sk, d, 0.1, new V3()), 0.12, M.girder, 4); }
-    }
-  }
-  if (br.type === 'bowstring') for (let i = 0; i < spans; i++) {
-    const s0 = a + br.len * i / spans + 0.8, s1 = a + br.len * (i + 1) / spans - 0.8;
-    for (const side of [-1, 1]) {
-      const d = side * 2.6, segs = 12;
-      for (let k = 0; k < segs; k++) {
-        const t0 = k / segs, t1 = (k + 1) / segs, h0 = Math.sin(t0 * PI) * 8.2, h1 = Math.sin(t1 * PI) * 8.2;
-        b.rod(path.world(lerp(s0, s1, t0), d, h0, new V3()), path.world(lerp(s0, s1, t1), d, h1, new V3()), 0.24, M.girder, 6);
-        if (k > 0 && k < segs) b.rod(path.world(lerp(s0, s1, t0), d, 0, new V3()), path.world(lerp(s0, s1, t0), d, h0, new V3()), 0.06, M.steel, 4);
-      }
-      b.rod(path.world(s0, d, 0, new V3()), path.world(s1, d, 0, new V3()), 0.22, M.girder, 6);
-    }
-    for (const t of [0.35, 0.5, 0.65]) { const sc = lerp(s0, s1, t), hc = Math.sin(t * PI) * 8.2; b.rod(path.world(sc, -2.6, hc, new V3()), path.world(sc, 2.6, hc, new V3()), 0.10, M.girder, 4); }
-  }
-  if (br.type === 'archviaduct') {
-    for (let i = 0; i < spans; i++) {
-      const sm = a + br.len * (i + 0.5) / spans, spanLen = br.len / spans, archR = Math.max(4, spanLen * 0.42);
-      const f = frameAt(path, sm, 0, 0);
-      const ab = new Batch();
-      // stone spandrel wall + semicircular arch underside
-      const sp = new THREE.Shape();
-      sp.moveTo(-spanLen / 2, deckY - 0.9); sp.lineTo(spanLen / 2, deckY - 0.9);
-      sp.lineTo(spanLen / 2, deckY - 0.9 - archR); sp.absarc(0, deckY - 0.9 - archR, archR, 0, PI, false);
-      sp.lineTo(-spanLen / 2, deckY - 0.9 - archR); sp.closePath();
-      const sg = new THREE.ExtrudeGeometry(sp, { depth: 4.8, bevelEnabled: false, curveSegments: 14 });
-      sg.translate(0, 0, -2.4);
-      ab.add(sg, M.stone);
-      ab.build(f); g.add(f);
-    }
-  }
-  if (br.type === 'truss') for (let i = 0; i < spans; i++) {
-    const s0 = a + br.len * i / spans + 0.6, s1 = a + br.len * (i + 1) / spans - 0.6;
-    for (const side of [-1, 1]) {
-      const d = side * 2.6, P = (s, up) => path.world(s, d, up, new V3());
-      const n = 6;
-      b.rod(P(s0, 0), P(s0 + 3, 6.2), 0.16, M.girder, 6); b.rod(P(s1, 0), P(s1 - 3, 6.2), 0.16, M.girder, 6);
-      b.rod(P(s0 + 3, 6.2), P(s1 - 3, 6.2), 0.16, M.girder, 6); b.rod(P(s0, 0), P(s1, 0), 0.16, M.girder, 6);
-      for (let k = 0; k < n; k++) { const t0 = lerp(s0 + 3, s1 - 3, k / n), t1 = lerp(s0 + 3, s1 - 3, (k + 1) / n); b.rod(P(t0, 6.2), P((t0 + t1) / 2, 0), 0.08, M.girder, 5); b.rod(P((t0 + t1) / 2, 0), P(t1, 6.2), 0.08, M.girder, 5); }
-    }
-    for (let k = 0; k <= 4; k++) { const s = lerp(s0 + 3, s1 - 3, k / 4); b.rod(path.world(s, -2.6, 6.2, new V3()), path.world(s, 2.6, 6.2, new V3()), 0.07, M.girder, 5); }
-  }
-  if (!b.empty) b.build(g);
-  return g;
+  const K = new Kit(), g = new THREE.Group(), Q = civil(), ry = (s) => ground.roadY(s, k.d) + 0.08, H = 3.6, W = 5.3, at = (s) => { const p = path.at(s, {}), nx = -Math.sin(p.h), nz = Math.cos(p.h); return { x: p.x + nx * k.d, y: ry(s), z: p.z + nz * k.d, nx, nz, w: W, s, gl: 0, gr: 0 }; }, P = (o, u, h) => [o.x + o.nx * u, o.y + h, o.z + o.nz * u];
+  const a = k.s0 - 2, z = k.s1 + 2, n = Math.max(2, Math.ceil((z - a) / 6)); for (let i = 0; i < n; i++) { const p = at(lerp(a, z, i / n)), q = at(lerp(a, z, (i + 1) / n)); roadSeg(K, p, q, { deck: true, stripe: i === 0 || i === n - 1, depth: 1.25 }); for (const e of [-1, 1]) { facing(K, Q.conc, P(p, e * H, 0.18), P(q, e * H, 0.18), P(q, e * W, 0.18), P(p, e * W, 0.18), CONC, 0, 1, 0); facing(K, Q.conc, P(p, e * H, 0), P(q, e * H, 0), P(q, e * H, 0.18), P(p, e * H, 0.18), CONC, -e * p.nx, 0, -e * p.nz); } }
+  // the ramps stand on banks paved with stone
+  for (const [u, v] of [[k.a, a], [z, k.b]]) { const m = Math.max(1, Math.ceil((v - u) / 6)); for (let i = 0; i < m; i++) { const p = at(lerp(u, v, i / m)), q = at(lerp(u, v, (i + 1) / m)); for (const e of [-1, 1]) { const f = (o) => [o.x + o.nx * e * 6.6, ground.height(o.s, k.d + e * 6.6) - 0.6, o.z + o.nz * e * 6.6]; facing(K, Q.stone, f(p), f(q), P(q, e * H, 0), P(p, e * H, 0), mul(STONES.buff, 0.85), e * p.nx, 0.4, e * p.nz); } } }
+  const wy = path.at(k.br.s, {}).y - k.br.depth, span = k.s1 - k.s0, np = Math.max(1, Math.round(span / 13)); for (let i = 0; i <= np; i++) { const o = at(k.s0 + span * i / np), top = o.y - 1.25, end = i === 0 || i === np; if (!end) { roadPier(K, o.x, o.z, top, Math.min(wy, ground.height(o.s, k.d)), o.nx, o.nz, W, { t: 1.4 }); continue; } K.at(new THREE.Matrix4().makeRotationY(-Math.atan2(-o.nx, o.nz)).setPosition(o.x, top, o.z)); const low = Math.min(wy, ground.height(o.s, k.d) - 1) - top - 1; K.box(Q.stone, -1.2, 1.2, low, 0, -W - 0.4, W + 0.4, STONES.buff, 'y'); K.box(Q.conc, -1.3, 1.3, -0.4, 0.04, -W - 0.5, W + 0.5, CONC); K.at(null); }
+  K.build(g); return g;
 }
 /* ---------- villages, landmarks ---------- */
 const PAL = {

@@ -326,7 +326,7 @@ export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tun
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = {}, v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), q2 = new THREE.Quaternion(), e2 = new THREE.Euler(), tint = new THREE.Color();
   for (let i = 0; i < N; i++) {
     const s = (n0 + i) * sp; path.at(s, p); e.set(0, -p.h, 0); q.setFromEuler(e);
-    m4.compose(v.set(p.x, p.y - 0.272, p.z), q, one); sl.setMatrixAt(i, m4); sleeperTint(tint, Math.round(s/.6), light && light(s)); sl.setColorAt(i, tint);
+    m4.compose(v.set(p.x, p.y - 0.272, p.z), q, one); sl.setMatrixAt(i, m4); sleeperTint(tint, Math.round(s/.6), light && light(s)); if (onSteel(cuts, s)) tint.multiplyScalar(.5); sl.setColorAt(i, tint);
     let k = 0; const rx = -Math.sin(p.h), rz = Math.cos(p.h);
     for (const d of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { const qq = q2.setFromEuler(e2.set(0, -p.h + clipAngle(d), 0)); m4.compose(v.set(p.x + rx * d, p.y - 0.165, p.z + rz * d), qq, one); cl.setMatrixAt(i * 4 + k++, m4); }
   }
@@ -334,6 +334,8 @@ export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tun
   if (electrified) g.add(oheChunk(path, s0, s1, tunnels, { mastAt }));
   return g;
 }
+// on steel bridges lie steel or old wooden sleepers, much darker than the concrete ones
+const onSteel = (cuts, s) => cuts.some(([a, b]) => s > a && s < b);
 // tint in red; how far green and blue fall short of it carries the lamp glow and the darkness of a tunnel
 export function sleeperTint(c, i, L) { const t=.79+.31*hash2(i,71)+.06*Math.sin(i*.21); return L ? c.setRGB(t, t - L[1], t - L[0]) : c.setRGB(t, t, t); }
 function mk(geo, mat, cast = false) { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = cast; return m; }
@@ -430,7 +432,7 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = {}, v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), tint = new THREE.Color(), q2 = new THREE.Quaternion(), e2 = new THREE.Euler();
     for (let i = 0; i < slp.length; i++) { const [s, d, yaw, yb] = slp[i]; if (i % 220 === 219) yield;
       path.at(s, p); const h = p.h + yaw, rx = -Math.sin(p.h), rz = Math.cos(p.h), cx = p.x + rx * d, cz = p.z + rz * d;
-      q.setFromEuler(e.set(0, -h, 0)); m4.compose(v.set(cx, p.y - 0.272 + yb, cz), q, one); sl.setMatrixAt(i, m4); sleeperTint(tint, Math.round(s/.6), light && light(s)); sl.setColorAt(i, tint);
+      q.setFromEuler(e.set(0, -h, 0)); m4.compose(v.set(cx, p.y - 0.272 + yb, cz), q, one); sl.setMatrixAt(i, m4); sleeperTint(tint, Math.round(s/.6), light && light(s)); if (onSteel(cutsAll, s)) tint.multiplyScalar(.5); sl.setColorAt(i, tint);
       const ux = -Math.sin(h), uz = Math.cos(h); let k = 0;
       for (const dd of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { q2.setFromEuler(e2.set(0, -h + clipAngle(dd), 0)); m4.compose(v.set(cx + ux * dd, p.y - 0.165 + yb, cz + uz * dd), q2, one); cl.setMatrixAt(i * 4 + k++, m4); }
     }

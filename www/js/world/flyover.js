@@ -2,7 +2,9 @@
 // that runs beside the line in the big cities. Both are one swept deck on piers, with ramps between walls at the ends.
 // Traffic asks flyoverPose / raisedPose for the road surface, so cars drive exactly on what is drawn.
 import { THREE, Batch, box, smooth, clamp, lerp } from '../lib/util.js';
-import { L, C, mul } from './buildings.js';
+import { L, C } from './buildings.js';
+import { Kit, lin, mul, PAINTS } from './civil.js';
+import { roadSeg, roadPier } from './roadDeck.js';
 import { featureMats } from './features.js';
 import { ribbonGeometry } from './roadRibbon.js';
 import { stationMaterials } from './station.js';
@@ -23,33 +25,12 @@ export function raisedPose(world, z, s) {
   const [a, b] = z.elevated, e = Math.min(s - a, b - s), g = (d) => world.ground.height(s, d) + 0.3, d = lerp(-46, EL_D, smooth(0, EL_IN, e)); return [d, lerp(g(d), world.path.at(s, {}).y + EL_H, smooth(EL_IN * 0.75, EL_IN * 0.75 + EL_RAMP, e))];
 }
 
-// B: Builder. pts: { x, y, z, g ground level, lane? } about every 10 m. o: colours, over(i) = above the tracks
-function deck(B, g, pts, o) {
-  const n = pts.length, N = o.normals || pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; }), conc = C(o.col || '#b9b4a8'), hw = o.hw || HW;
-  const rows = pts.map((p, i) => ({
-    x: p.x, y: p.y, z: p.z, nx: N[i][0], nz: N[i][1], w: hw,
-    v: (p.s ?? p.d) / 8, deck: !p.slip,
-  }));
-  const surface = new THREE.Mesh(ribbonGeometry(rows), featureMats().road);
-  surface.receiveShadow = true;
-  g.add(surface);
-  for (let i = 0; i < n - 1; i++) {
-    if (pts[i].slip || pts[i + 1].slip) continue;
-    const p = pts[i], q = pts[i + 1], mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2; B.at(mx, mz, 0, 0);
-    const P = (k, off, dy) => { const w = k ? q : p, m = N[i + k]; return [w.x + m[0] * off - mx, w.y + dy, w.z + m[1] * off - mz]; };
-    const strip = (o0, o1, dy, col) => B.surf(P(0, o1, dy), P(1, o1, dy), P(1, o0, dy), P(0, o0, dy), L.plain, col); // seen from above
-    const over = o.over && o.over(i), low = Math.min(p.y - p.g, q.y - q.g) < 3.4, wallH = over ? 2 : 0.95, end = o.stripe && o.stripe(i), side = over ? C(o.steel || '#3f6b8c') : conc, kerb = end ? C(i % 2 ? '#e0b32a' : '#26282a') : mul(conc, 1.06);
-    for (const s of [-1, 1]) { const wall = (off, y0, y1, out, col, layer = L.plain, dg = false) => { const a = P(0, off, y0), b = P(1, off, y0), c = P(1, off, y1), d = P(0, off, y1); if (dg) { a[1] = p.g - 0.6; b[1] = q.g - 0.6; } if ((s > 0) === out) B.surf(a, b, c, d, layer, col, 0.2); else B.surf(b, a, d, c, layer, col, 0.2); };
-      wall(s * (hw + 0.22), -0.25, wallH, true, kerb); wall(s * hw, 0, wallH, false, kerb); const a = s > 0 ? [hw, hw + 0.22] : [-hw - 0.22, -hw]; strip(a[0], a[1], wallH, kerb);
-      wall(s * (hw + 0.14), -DEEP, -0.25, true, side); if (low) wall(s * (hw + 0.1), 0, -DEEP, true, mul(conc, 0.93), L.stone, true);
-    }
-    if (!low) B.surf(P(0, -hw - 0.14, -DEEP), P(1, -hw - 0.14, -DEEP), P(1, hw + 0.14, -DEEP), P(0, hw + 0.14, -DEEP), L.plain, mul(side, 0.72));
-  }
-}
-function pier(B, p, dir, hw, col, wide = 1.5) { // column with a hammerhead, safety bands at the foot
-  const h = p.y - DEEP - p.g; if (h < 2) return; B.at(p.x, p.z, p.g, Math.atan2(dir[0], dir[1])); const c = C(col);
-  B.box(0, -0.6, 0, wide, h - 0.75, wide * 0.8, c); B.box(0, h - 1.35, 0, hw * 1.25, 0.6, wide * 0.95, c, L.plain, 0.25, true); B.box(0, h - 0.76, 0, hw * 1.8, 0.77, wide * 1.05, c, L.plain, 0.25, true);
-  for (let k = 0; k < 4; k++) B.box(0, k * 0.36, 0, wide + 0.05, 0.36, wide * 0.8 + 0.05, k % 2 ? '#26282a' : '#d9ad28');
+// K: Kit. pts: { x, y, z, g ground level, lane? } about every 10 m. o: colours, over(i) = above the tracks
+function deck(K, g, pts, o) {
+  const n = pts.length, N = o.normals || pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; }), hw = o.hw || HW, col = lin(o.col || '#a9a499');
+  const rows = pts.map((p, i) => ({ x: p.x, y: p.y, z: p.z, nx: N[i][0], nz: N[i][1], w: hw, v: (p.s ?? p.d) / 8, deck: !p.slip, s: p.s ?? p.d, gl: p.g - 0.6, gr: p.g - 0.6 }));
+  const surface = new THREE.Mesh(ribbonGeometry(rows), featureMats().road); surface.receiveShadow = true; g.add(surface);
+  for (let i = 0; i < n - 1; i++) { const p = pts[i], q = pts[i + 1]; if (p.slip || q.slip) continue; const low = Math.min(p.y - p.g, q.y - q.g) < 3.4, over = o.over && o.over(i); roadSeg(K, rows[i], rows[i + 1], { deck: !low, steel: over ? o.steel : null, stripe: o.stripe && o.stripe(i), depth: DEEP, col }); }
 }
 function beam(B, a, b, w, col) { // square steel member between two world points
   const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; B.at(m[0], m[2], 0, 0); const t = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), u = Math.abs(t.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0), s = new THREE.Vector3().crossVectors(t, u).normalize(); u.crossVectors(s, t);
@@ -61,20 +42,20 @@ function lamps(B, g, list) { // [x, y, z, inward normal]
 
 // road bridge across the line at s = f
 export function* buildFlyover(B, g, world, z, f, look = 0) {
-  const P = world.path, p = P.at(f, {}), right = world.net.rightEdge(f), c = Math.cos(p.h), sn = Math.sin(p.h), X = (d) => [p.x - sn * d, p.z + c * d], pts = [], dl = -8.4, dr = Math.max(5.3, right) + 8.4;
+  const P = world.path, p = P.at(f, {}), right = world.net.rightEdge(f), c = Math.cos(p.h), sn = Math.sin(p.h), K = new Kit(), X = (d) => [p.x - sn * d, p.z + c * d], pts = [], dl = -8.4, dr = Math.max(5.3, right) + 8.4;
   const a = -flyoverFoot(z, -1, f), b = flyoverFoot(z, 1, f), ds = new Set([a, dl, dr, b]); for (let d = -8.4 - 11; d > a; d -= 11) ds.add(d); for (let d = dr + 11; d < b; d += 11) ds.add(d); for (let k = 1; k < 3; k++) ds.add(lerp(dl, dr, k / 3));
   const D = [...ds].sort((u, v) => u - v).filter((d, i, q) => !i || d - q[i - 1] > 2.5 || d === b); for (const d of D) { const [x, zz] = X(d); pts.push({ x, z: zz, d, y: flyoverPose(world, z, f, d), g: world.ground.height(f, d) }); }
-  const steel = ['#3f6b8c', '#8a3a30', '#4f7a5a', '#7d858b'][look % 4], over = (i) => D[i] >= dl - 0.1 && D[i + 1] <= dr + 0.1;
-  deck(B, g, pts, { over, steel, col: ['#b9b4a8', '#c4bda9', '#adb0ae'][look % 3], stripe: (i) => i < 4 || i > D.length - 6 }); yield;
+  const steel = [PAINTS.blue, PAINTS.oxide, PAINTS.green, PAINTS.silver][look % 4], over = (i) => D[i] >= dl - 0.1 && D[i + 1] <= dr + 0.1;
+  deck(K, g, pts, { over, steel, col: ['#a5a095', '#aea797', '#9b9d9a'][look % 3], stripe: (i) => i < 4 || i > D.length - 6 }); yield;
   // piers: one pair each side of the tracks, then every 22 m, never on a road or a line
   const R0 = cityR0(z.st), Y = world.yards; let last = null; for (let q of pts) { let d = q.d; const main = d === dl || d === dr; if (!main && (d > dl - 15 && d < dr + 15)) continue; if (!main && last !== null && Math.abs(d - last) < 21) continue;
     if (Y) { const o = [0, 1.5, -1.5, 3, -3, 4.5, -4.5].find((e) => Y.at(f, d + e, 3.1) > 3.1 && (!main || e * d >= 0)); if (o === undefined) continue; if (o) { d += o; const [x, zz] = X(d); q = { x, z: zz, d, y: flyoverPose(world, z, f, d), g: world.ground.height(f, d) }; } } // between two sidings, or none here
-    if (Math.abs(d + 46) < 6.5 && !z.map || Math.abs(d - R0) < 6.5 && !z.map || world.net.nearTrack(f, d) < 4.6) continue; if (q.y - q.g < 3.4) continue; pier(B, q, [-sn, c], HW, '#b3aea2', main ? 1.9 : 1.5); if (!main) last = d; }
+    if (Math.abs(d + 46) < 6.5 && !z.map || Math.abs(d - R0) < 6.5 && !z.map || world.net.nearTrack(f, d) < 4.6) continue; if (q.y - q.g < 3.4) continue; roadPier(K, q.x, q.z, q.y - DEEP, q.g, -c, -sn, HW, { bands: true, t: main ? 2 : 1.7 }); if (!main) last = d; }
   if (look % 2 === 0) { // tied steel arch over the tracks
-    const m = 10, rise = 5.4, col = C(steel); for (const s of [-1, 1]) { const at = (k) => { const d = lerp(dl, dr, k / m), [x, zz] = X(d), o = s * (HW + 0.35), t = 1 - (2 * k / m - 1) ** 2; return [x + c * o, p.y + RISE + 0.1 + rise * t, zz + sn * o]; }; for (let k = 0; k < m; k++) { beam(B, at(k), at(k + 1), 0.55, col); if (k) { const q = at(k); beam(B, q, [q[0], p.y + RISE, q[2]], 0.09, col); } } }
-    for (const k of [3, 5, 7]) { const d = lerp(dl, dr, k / m), [x, zz] = X(d), y = p.y + RISE + 0.1 + rise * (1 - (2 * k / m - 1) ** 2), o = HW + 0.35; beam(B, [x + c * o, y, zz + sn * o], [x - c * o, y, zz - sn * o], 0.3, col); }
+    const m = 14, rise = 6.2, col = steel, beam = (a, b, w) => K.bar(a, b, w, w, col, { up: [c, 0, sn], ends: w > 0.5 }); for (const s of [-1, 1]) { const at = (k) => { const d = lerp(dl, dr, k / m), [x, zz] = X(d), o = s * (HW + 0.35), t = 1 - (2 * k / m - 1) ** 2; return [x + c * o, p.y + RISE + 0.1 + rise * t, zz + sn * o]; }; for (let k = 0; k < m; k++) { beam(at(k), at(k + 1), 0.62); if (k) { const q = at(k); beam(q, [q[0], p.y + RISE, q[2]], 0.12); } } }
+    for (const k of [4, 6, 7, 8, 10]) { const d = lerp(dl, dr, k / m), [x, zz] = X(d), y = p.y + RISE + 0.1 + rise * (1 - (2 * k / m - 1) ** 2), o = HW + 0.35; K.bar([x + c * o, y, zz + sn * o], [x - c * o, y, zz - sn * o], 0.34, 0.34, col); }
   }
-  yield; const list = []; pts.forEach((q, i) => { if (i % 3 || over(i) || over(i - 1)) return; const s = i % 2 ? 1 : -1, o = s * (HW + 0.1); list.push([q.x + c * o, q.y, q.z + sn * o, -s * c, -s * sn]); }); lamps(B, g, list); yield;
+  yield; K.build(g); yield; const list = []; pts.forEach((q, i) => { if (i % 3 || over(i) || over(i - 1)) return; const s = i % 2 ? 1 : -1, o = s * (HW + 0.1); list.push([q.x + c * o, q.y, q.z + sn * o, -s * c, -s * sn]); }); lamps(B, g, list); yield;
 }
 // raised road beside the line, only the stretch [s0, s1) that belongs to one building piece
 export function* buildRaised(B, g, world, z, s0, s1) {
@@ -96,8 +77,8 @@ export function* buildRaised(B, g, world, z, s0, s1) {
     pts.push(point(s));
     if (i%12 === 11) yield;
   }
-  deck(B, g, pts, { normals, col: '#bdb8ab', hw: 4.1, stripe: (i) => Math.min(pts[i].s-a, b-pts[i].s) < EL_IN+35 });
+  const K = new Kit(); deck(K, g, pts, { normals, col: '#a7a296', hw: 4.1, stripe: (i) => Math.min(pts[i].s-a, b-pts[i].s) < EL_IN+35 });
   yield;
-  const k0 = Math.ceil(u0 / 28), k1 = Math.floor((u1 - 0.01) / 28); for (let k = k0; k <= k1; k++) { const s = k * 28, [d, y] = raisedPose(world, z, s), p = P.at(s, {}), q = { x: p.x - Math.sin(p.h) * d, z: p.z + Math.cos(p.h) * d, y, g: world.ground.height(s, d) }; if (y - q.g > 3.4) pier(B, q, [Math.cos(p.h), Math.sin(p.h)], 4.1, '#b9b4a6', 1.6); }
+  const k0 = Math.ceil(u0 / 28), k1 = Math.floor((u1 - 0.01) / 28); for (let k = k0; k <= k1; k++) { const s = k * 28, [d, y] = raisedPose(world, z, s), p = P.at(s, {}), q = { x: p.x - Math.sin(p.h) * d, z: p.z + Math.cos(p.h) * d, y, g: world.ground.height(s, d) }; if (y - q.g > 3.4) roadPier(K, q.x, q.z, q.y - DEEP, q.g, -Math.sin(p.h), Math.cos(p.h), 4.1, { bands: true }); } K.build(g);
   const list = []; pts.forEach((q, i) => { if (i % 7 !== 1 || q.slip) return; const nx = -Math.sin(q.h), nz = Math.cos(q.h), s = 1; list.push([q.x + nx * 4.2 * s, q.y, q.z + nz * 4.2 * s, -nx * s, -nz * s]); }); lamps(B, g, list); yield;
 }

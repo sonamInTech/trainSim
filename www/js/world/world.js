@@ -9,6 +9,8 @@ import { THREE, V3, PI, rng, canvasTex, lerp, clamp, smooth } from '../lib/util.
 import { ROUTES, Path, buildLayout, biomeWeightsAt, dominantRegionAt, resolveRoute } from './route.js';
 import { RealLand, RealGround, realData, realGround, realCrossing } from './real.js';
 import { buildGreatBridge } from './greatBridges.js';
+import { railBridgeGen } from './railBridge.js';
+import { dressBridges, openDeck } from './bridgeLayout.js';
 import { Ground, terrainChunkGen, REGION_CFG, coastalShoreDist } from './terrain.js';
 import { initTrackMaterials, trackChunk, netTrackGen } from './track.js';
 import { RailwayNetworkManager, LINE_D, offsetPath } from '../rail/network.js';
@@ -21,7 +23,7 @@ import { buildStationGen, stationMaterials, stationLand } from './station.js';
 import { realYardGen } from './realYard.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
-import { buildSignal, buildBoard, buildCrossing, buildBridge, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
+import { buildSignal, buildBoard, buildCrossing, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
 import { SkySystem } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
 import { blendedFogDensityFor } from './env/WeatherManager.js';
@@ -51,6 +53,7 @@ export class World {
   constructor(scene, renderer, routeId) {
     this.scene = scene; this.route = resolveRoute(routeId); this.path = new Path(this.route);
     this.layout = buildLayout(this.route, this.path); this.net = new RailwayNetworkManager(this.route, this.path, this.layout); this.yards = this.net.yards = new Yards(this.path, this.net); /* sidings, see yardTracks.js */ { const D = realData(this.route); this.land = this.route.land = D ? new RealLand(D, this.route, this.path, this.layout, this.net) : null; } this.ground = this.route.real ? new RealGround(this.route, this.path, this.layout, this.net, this.land) : new Ground(this.route, this.path, this.layout, this.net);
+    this.openDecks = dressBridges(this.route, (s) => (this.route.biomes?.length ? dominantRegionAt(this.route, s) : this.route.region)).filter(openDeck);
     const lite = ['mobile', 'low'].includes((window.__gfx || {}).preset); this.lite = lite; this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.ground.lite=lite; this.ground.yards = this.yards;
     initPrefabs(lite); initTrackMaterials(lite); setCreatureLite(lite); setVehicleLite(lite); stationMaterials();
     this.region = this.route.region; this.townLand = this.route._maps && this.route._maps.length ? new TownLand(this) : null; // stations as they are on the map
@@ -183,8 +186,8 @@ export class World {
     this.chunks.set(i, { group: g, dyn, building: true }); this.root.add(g); if (this.townLand) yield* this.townLand.ahead(s0, s1);
     g.add(this.land ? yield* this.land.stripGen(s0, s1, this.groundMat) : yield* terrainChunkGen(this.ground, s0, s1, this.groundMat)); yield;
     { const net = this.net; net.noPortal ||= (s) => { if (!this.land) return this.onFlyover(s, 60); for (let d = -8; d < 60; d += 4) { const w = P.world(s, d, 0); if (this.land.roads.hit(w.x, w.z) < 2.5) return true; } return false; };
-      const tc = trackChunk(P, s0, s1, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [], mastAt: (s) => net.mastSide(s, 0, net.section('L1', s)) }); g.add(tc); const c = P.world((s0 + s1) / 2, 0, 0); for (const o of tc.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); yield;
-      const nc = yield* netTrackGen(P, s0, s1, net, { bridges: R.bridges, electrified: R.electrified, tunnels: R.tunnels || [] }); g.add(nc); for (const o of nc.children) if (o.userData.nearOnly) this.nearOnly.set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]);
+      const tc = trackChunk(P, s0, s1, { bridges: this.openDecks, electrified: R.electrified, tunnels: R.tunnels || [], mastAt: (s) => net.mastSide(s, 0, net.section('L1', s)) }); g.add(tc); const c = P.world((s0 + s1) / 2, 0, 0); for (const o of tc.children) if (o.userData.nearOnly) (this.nearOnly ||= new Map()).set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); yield;
+      const nc = yield* netTrackGen(P, s0, s1, net, { bridges: this.openDecks, electrified: R.electrified, tunnels: R.tunnels || [] }); g.add(nc); for (const o of nc.children) if (o.userData.nearOnly) this.nearOnly.set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]);
       yield; const yc = yield* this.yards.chunkGen(s0, s1, this.lite); if (yc) { g.add(yc); for (const o of yc.children) if (o.userData.nearOnly) { const b = o.boundingSphere; this.nearOnly.set(o, [b.center, o.userData.nearOnly + b.radius * 0.6, i]); } } } yield;
     { const veg = yield* vegetationGen(P, this.ground, this.region, s0, s1, i * 7919 + 13, (s, d) => this.avoid(s, d), this.gfx.veg); veg.name = 'plants'; g.add(veg); (this.vegLod ||= new Map()).set(i, veg); } yield;
     yield* farWoods(P, this.ground, this.region, s0, s1, i * 6421 + 5, (s, d) => this.avoid(s, d), this.gfx.veg, g); yield;
@@ -201,8 +204,11 @@ export class World {
     for (const bd of this.layout.boards) if (inside(bd.s)) g.add(buildBoard(P, bd, this.yards));
     for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = this.land ? realCrossing(P, lc, this.net.double) : buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); api.group.name = 'level crossing'; g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
     yield;
-    for (const br of R.bridges) if (R.real && inside(br.s)) { const G = buildGreatBridge(P, this.ground, br); if (G) { g.add(G); continue; } g.add(buildBridge(P, this.ground, br)); if (this.net.double) g.add(buildBridge(offsetPath(P, LINE_D.L2), this.ground, br)); }
-    for (const br of R.bridges) if (!R.real && inside(br.s)) { g.add(crossingWater(P,br,featureMats().river),buildBridge(P, this.ground, br)); if (this.net.double) g.add(buildBridge(offsetPath(P, LINE_D.L2), this.ground, br)); }
+    for (const [k, br] of R.bridges.entries()) if (inside(br.s)) { // see railBridge.js; the greatest ones are in greatBridges.js
+      const G = R.real && buildGreatBridge(P, this.ground, br); if (G) { g.add(G); continue; } const own = !R.real, y = P.at(br.s, {}).y - br.depth; if (own) g.add(crossingWater(P, br, featureMats().river));
+      const wet = own && !/viaduct/.test(br.type) ? y + (br.type === 'canal' ? 1.3 : 2.1) : null, rd = this.land && this.land.roads, onRoad = rd && br.road ? (s, lo, hi) => { for (let d = lo - 3; d <= hi + 3; d += 1.5) { const w = P.world(s, d, 0); if (rd.hit(w.x, w.z) < 1.2) return true; } return false; } : null;
+      { const bg = yield* railBridgeGen(P, this.ground, br, { net: this.net, electrified: R.electrified !== false, water: wet, road: onRoad, number: k + 1, free: (s, d) => Math.min(this.net.nearTrack(s, d), this.yards ? this.yards.at(s, d, 6) : 99) }); this.nearParts(bg, i); g.add(bg); } yield;
+    }
     for (const [k, t] of (R.tunnels || []).entries()) if (t.s1 + 1.2 > s0 && t.s0 - 1.2 < s1) { g.add(yield* buildTunnelGen(P, t, k, s0, s1, { region: R.biomes?.length ? dominantRegionAt(R, t.s0) : R.region, double: !!R.double, electrified: R.electrified })); yield; }
     const towns = [];
     for (let k = 0; k < R.villages.length; k++) { const [s, d] = R.villages[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 31 + 5, { kind: villageKind(this.layout.stations, s, dominantRegionAt(this.route, s)), lite: this.lite }); this.nearParts(vg, i); g.add(vg); towns.push([vg, s, d, false]); } }

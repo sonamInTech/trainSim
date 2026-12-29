@@ -10,6 +10,7 @@
 //   InterlockingManager  switch locks, fouling zones, single-line tokens, conflicting-route checks
 //   SignalSystem  aspects (R / Y / G) and junction route indicators from occupancy + routes
 import { LINE_DS, LADDER } from '../world/route.js';
+import { HANG } from '../world/bridgeLayout.js';
 export const LINE_D = { L1: LINE_DS[0], L2: LINE_DS[1], L3: LINE_DS[2], L4: LINE_DS[3], L5: LINE_DS[4], L6: LINE_DS[5], L7: LINE_DS[6], L8: LINE_DS[7], L9: LINE_DS[8], L10: LINE_DS[9], G1: LINE_DS[5] };
 export const SIG_OFF = 2.9; // signal posts stand on the driver's (left) side of their track
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : (1 - Math.cos(Math.PI * t)) / 2);
@@ -203,7 +204,7 @@ export class RailwayNetworkManager {
     P.set(k, r); return r;
   }
   mastSide(s, d, sec = null) {
-    if (this.portalAt(Math.round(s / 45))) return 0;
+    if (this.portalAt(Math.round(s / 45)) || this.route.bridges.some((b) => HANG[b.kind] && Math.abs(s - b.s) < b.len / 2)) return 0; // in a truss the wires hang from the truss
     for (const side of [1, -1]) {
       const md = d + side * 3.4; let ok = !this.roofAt(s, md) && !(this.yards && this.yards.at(s, md, 2.3) < 2.3);
       if (ok) for (const t of this.graph.at(s)) if (t !== sec && s >= t.s0 && s <= t.s1 && Math.abs(md - t.d(s)) < 2.5) { ok = false; break; }

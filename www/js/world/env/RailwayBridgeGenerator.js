@@ -1,2 +1,3 @@
-// RailwayBridgeGenerator.js: Girder, arch, truss, road and canal railway bridges.
-export { buildBridge, roadBridge } from '../features.js';
+// RailwayBridgeGenerator.js: railway bridges (railBridge.js) and small road bridges.
+export { buildRailBridge, railBridgeGen } from '../railBridge.js';
+export { roadBridge } from '../features.js';
