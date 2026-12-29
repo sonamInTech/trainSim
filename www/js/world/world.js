@@ -193,7 +193,7 @@ export class World {
     for (const c of this.canals) if (c.b > s0 && c.a < s1) g.add(canalChunk(P, this.ground, Math.max(c.a, s0), Math.min(c.b, s1), c));
     for (const [ws, side] of this.waterfalls) if (inside(ws)) { const wf = buildWaterfall(P, this.ground, ws, side); g.add(wf); const e = { pos: wf.userData.mist, rate: 9, spread: 5, rise: 0.8, s0: 2, s1: 9, life: 4, alpha: 0.22, shade: 0.95 }; this.smoke.emitters.add(e); dyn.push(['smoke', e]); }
     for (const st of this.layout.stations) if (inside(st.s)) { yield; const api = yield* buildStationGen(P, st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS }); yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); g.add(api.group); if (this.land) { yield; const yg = yield* realYardGen(this, st); this.nearParts(yg, i); g.add(yg); } this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
-    for (const sg of this.net.signals) if (inside(sg.s)) { const api = buildSignal(P, sg); g.add(api.group); this.signals.set(sg.id, api); dyn.push(['sig', sg.id]); }
+    for (const sg of this.net.signals) if (inside(sg.s)) { const api = buildSignal(P, sg, this.net.routes); g.add(api.group); this.signals.set(sg.id, api); dyn.push(['sig', sg.id]); }
     for (const bd of this.layout.boards) if (inside(bd.s)) g.add(buildBoard(P, bd));
     for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = this.land ? realCrossing(P, lc, this.net.double) : buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
     yield;
@@ -431,7 +431,12 @@ export class World {
     NIGHT.set(this.sky.night); NIGHT_U.value = this.sky.night; setInteriorLights(Math.max(this.sky.night, this.sky.weather.dark * 0.6) * 1.2);
     // wet weather: darker, glossier ballast, sleepers, rails and roads; puddles in the ground shader
     const wet = { clear: 0, cloudy: 0.05, snow: 0.15, fog: 0.3, rain: 0.75, monsoon: 1, storm: 0.95 }[weather] ?? 0; WET.value = wet; this.wet = wet;
-    const T = TRACK_MAT; if (T.ballast) { T.ballast.roughness = 1 - wet * 0.45; T.ballast.color.copy(STONE).multiplyScalar(1 - wet * 0.35); T.sleeper.roughness = 0.95 - wet * 0.5; T.rail.roughness = 0.5 - wet * 0.3; T.railTop.roughness = 0.18 - wet * 0.12; }
+    const T = TRACK_MAT; if (T.ballast) { T.ballast.roughness = 1 - wet * 0.45; T.ballast.color.copy(STONE).multiplyScalar(1 - wet * 0.35); T.sleeper.roughness = 0.95 - wet * 0.5; T.rail.roughness = 0.5 - wet * 0.3; T.railTop.roughness = 0.24 - wet * 0.14;
+      T.chip.color.setScalar(1-wet*.35); T.chip.roughness=T.ballast.roughness;
+      for (const key of ['rail','railTop','sleeper','ballast']) if(T._off[key]) {
+        T._off[key].roughness=T[key].roughness;
+        T._off[key].color.copy(T[key].color);
+      } }
     const road = this.roadMat && this.roadMat(); if (road) { road.roughness = 0.9 - wet * 0.62; road.color.set(0xffffff).multiplyScalar(1 - wet * 0.3); }
     cloudShade.value = ({ clear: 0.5, cloudy: 0.95, snow: 0.72, rain: 0.25, monsoon: 0.12, fog: 0.05, storm: 0.15 }[weather] ?? 0.4) * (1 - this.sky.night);
     const S = stationMaterials(); S.lamp.emissiveIntensity = night ? 3 : 0.1; S.glass.emissiveIntensity = night ? 0.6 : 0;

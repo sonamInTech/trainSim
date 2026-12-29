@@ -649,6 +649,74 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   }
   console.log(`19. Verified ${Object.keys(REAL).length} real lines: stations, bridges and an hour of busy traffic without a conflict (${trains} trains besides the player's).`);
 }
+// Route indication, signal orientation and track assembly regression checks.
+{
+  const assert = (await import('node:assert/strict')).default;
+  const { buildSignal } = await import('../www/js/world/features.js');
+  const { initTrackMaterials,trackChunk } = await import('../www/js/world/track.js');
+  const path={at:(s,p)=>Object.assign(p,{x:s,y:0,z:0,h:0})};
+  for (const kind of ['home','starter','auto']) for(const dir of [1,-1]) {
+    const sig={kind,dir,s:15,vd:-2.9*dir,aspect:'R',number:'S101',route:{path:[{turnout:true,d0:5,d1:0}]}};
+    const signal=buildSignal(path,sig),group=signal.group;
+    assert.equal(signal.aspect,'R');
+    assert.equal(!!group.getObjectByName('Automatic marker'),kind==='auto');
+    const lens=group.getObjectByName('Active lens'), arm=group.getObjectByName('Route lights');
+    assert.ok(lens.getWorldDirection(new THREE.Vector3()).x*dir<-.999);
+    assert.ok(group.getObjectByName('Signal number').position.x<-.12);
+    const mats=new Set();
+    for (const [aspect,level] of [['Y',5.53],['G',5.97],['R',5.09]]) {
+      signal.set(aspect,true);
+      mats.add(lens.material);
+      assert.equal(lens.position.y,level);
+      assert.equal(signal.feather,kind!=='auto' && aspect!=='R');
+      if(arm) {
+        assert.equal(arm.visible,signal.feather);
+        if(arm.visible) assert.equal(arm.scale.z,-1);
+      }
+    }
+    assert.equal(mats.size,3);
+    signal.set('G',false);assert.equal(signal.feather,false);
+    signal.set(undefined,true);assert.equal(signal.aspect,'R');
+    assert.equal(signal.feather,false);
+  }
+  const straight={path:[]}, left={path:[{turnout:true,d0:5.3,d1:0}]};
+  const right={path:[{turnout:true,d0:0,d1:5.3}]};
+  const sg={kind:'home',s:54,dir:1,aspect:'Y',feather:true,number:'H106',route:left};
+  const junction=buildSignal(path,sg,{candidates:()=>[straight,left,right]});
+  const arms=junction.group.children.filter(m=>m.name==='Route lights');
+  assert.deepEqual(arms.map(m=>m.visible),[true,false]);
+  sg.route=right; junction.set('Y',true);
+  assert.deepEqual(arms.map(m=>m.visible),[false,true]);
+  junction.set('R',true);
+  assert.ok(arms.every(m=>!m.visible));
+  assert.ok(!buildSignal(path,sg,{candidates:()=>[straight]}).group.getObjectByName('Route lights'));
+  for (const lite of [false,true]) {
+    const M=initTrackMaterials(lite), opts={electrified:false};
+    const first=trackChunk(path,0,24,opts), second=trackChunk(path,24,48,opts);
+    const bed=g=>g.children.find(m=>m.material===M.ballast).geometry.attributes.position;
+    const a=bed(first),b=bed(second);
+    assert.deepEqual(a.array.slice(-36),b.array.slice(0,36));
+    assert.equal(first.children.some(o=>o.name==='Loose ballast'),!lite);
+    const rails=first.children.filter(m=>m.material===M.rail);
+    assert.equal(rails.length,2);
+    const head=rails.map(m=>{
+      const p=m.geometry.attributes.position;
+      return Array.from({length:p.count},(_,i)=>i).filter(i=>p.getY(i)>-.046).map(i=>p.getZ(i));
+    });
+    assert.ok(Math.abs(Math.min(...head[1])-Math.max(...head[0])-1.676)<.0001);
+    const ties=first.children.find(m=>m.material===M.sleeper);
+    assert.equal(ties.count,40);
+    const bridge=trackChunk(path,0,24,{...opts,bridges:[{s:12,len:28}]});
+    assert.ok(!bridge.children.some(m=>m.material===M.ballast || m.name==='Loose ballast'));
+    for (const m of first.children) {
+      assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));
+      if(m.isInstancedMesh) assert.ok(m.instanceMatrix.array.every(Number.isFinite));
+    }
+  }
+  initTrackMaterials(false);
+  console.log('Verified signal aspects and direction, route lights, 1676 mm gauge, bed seams and bridge clearance.');
+}
+
 // Regression checks for open platform ends and folded roads. Use the actual
 // station cross sections and classic highway cut points, including curves.
 {

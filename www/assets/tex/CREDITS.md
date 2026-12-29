@@ -1,5 +1,5 @@
 # Photo textures
-All scans are CC0 (public domain) from Poly Haven, repackaged for the game.
+All third-party scans are CC0 (public domain) from Poly Haven, repackaged for the game.
 - brick: "Large Red Bricks", Rob Tuytel, https://polyhaven.com/a/large_red_bricks (toned down)
 - masonry (tunnel linings and portals): "Medieval Blocks 03", Rob Tuytel, https://polyhaven.com/a/medieval_blocks_03
 - grain, paver: made from "White Plaster 02", Rob Tuytel, https://polyhaven.com/a/white_plaster_02
@@ -11,9 +11,9 @@ All scans are CC0 (public domain) from Poly Haven, repackaged for the game.
 - leaves (sprays laid from single scanned leaves, and bark): "Island Tree 01", "Jacaranda Tree", Rob Tuytel and Rico Cilliers
 - ground (made by scripts/ground/build.py; authors on each page): turf "Forest Ground 01" (forrest_ground_01), earth "Dry Mud Field 001", laterite "Red Laterite Soil
   Stones", sand "Sandy Gravel 02", stony "Rocky Trail", aerial "Aerial Ground Rock", litter "Forest Leaves 03". rock: "Rock 08", Rob Tuytel
-- ballast: crushed stones modelled for the game with the surface of "Rock 08", Rob Tuytel
+- ballast, ballast-n, ballast-x: procedural fractured granite, baked with scripts/ground/ballast.py
 - height, roughness and shading of the same surfaces: brick-x and masonry-x from the maps of "Large Red Bricks" and "Medieval
-  Blocks 03"; earth-d, laterite-d, sand-d, stony-d and turf-d from the maps of the same ground scans; ballast-x and paver-x worked out from the game's own maps
+  Blocks 03"; earth-d, laterite-d, sand-d, stony-d and turf-d from the maps of the same ground scans; paver-x worked out from the game's own maps
 Each asset is at https://polyhaven.com/a/<name in lower case with underscores>. The ground scans and rock are divided by their
 own average colour (mid-grey = unchanged), so the game's regional ground colours stay in charge.
 

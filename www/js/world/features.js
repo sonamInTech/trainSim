@@ -58,31 +58,7 @@ function fm() {
 }
 function boardTex(draw, w = 256, h = 256) { const t = canvasTex(w, h, draw); const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, side: THREE.DoubleSide }); m.userData.own = true; return m; }
 
-/* ---------- 3-aspect colour-light signal (driver's side, left of track) ---------- */
-export function buildSignal(path, sig) {
-  // network signals carry their own post offset (vd) and direction; UP-direction signals face the other way
-  const M = fm(), f = frameAt(path, sig.s, sig.vd ?? -2.9, 0); if (sig.dir < 0) f.rotateY(PI); const b = new Batch();
-  b.add(cyl(0.09, 6.2, 10), M.steel, 0, 2.6, 0); b.add(box(0.8, 0.4, 0.8), M.concrete, 0, -0.45, 0);
-  for (let k = 0; k < 10; k++) b.add(box(0.03, 0.03, 0.36), M.steel, 0.14, 0.8 + k * 0.4, 0);
-  for (const z of [-0.18, 0.18]) b.add(box(0.03, 4.2, 0.03), M.steel, 0.14, 2.8, z);
-  b.add(box(0.12, 1.4, 0.56), M.black, -0.05, 5.6, 0); b.add(box(0.03, 1.8, 0.95), M.black, 0.02, 5.6, 0);
-  for (const y of [5.15, 5.6, 6.05]) b.add(cyl(0.22, 0.34, 12, 0.22, true), M.black, -0.24, y + 0.05, 0, 0, 0, PI / 2, 1, 1, 0.5);
-  b.build(f);
-  const lamps = ['#ff2a1a', '#ffb81a', '#2aff6a'].map((c, i) => {
-    const m = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(c), emissiveIntensity: 0.05 }); m.userData.own = true;
-    const l = new THREE.Mesh(new THREE.CircleGeometry(0.15, 20), m); l.position.set(-0.12, 5.15 + i * 0.45, 0); l.rotation.y = -PI / 2; f.add(l); return m;
-  });
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.3), boardTex((g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = `700 ${h * 0.6}px ${FONT.bar}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sig.number, w / 2, h * 0.55); }, 256, 154));
-  plate.position.set(-0.06, 4.55, 0); plate.rotation.y = -PI / 2; f.add(plate);
-  if (sig.type === 'auto') { const a = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), boardTex((g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = `800 ${h * 0.7}px ${FONT.bar}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('A', w / 2, h * 0.55); })); a.position.set(-0.06, 4.1, 0); a.rotation.y = -PI / 2; f.add(a); }
-  // junction route indicator ('feather'): five white lamps lit when the route diverges to a loop or branch
-  const fm2 = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color('#fff6e0'), emissiveIntensity: 0.03 }); fm2.userData.own = true;
-  if (sig.kind === 'home' || sig.kind === 'starter') { const fb = new Batch(); fb.add(box(0.1, 0.12, 0.9), M.black, -0.05, 6.75, 0.35, PI / 5, 0, 0); fb.build(f); for (let k = 0; k < 5; k++) { const l = new THREE.Mesh(new THREE.CircleGeometry(0.055, 10), fm2); l.position.set(-0.11, 6.55 + k * 0.1, 0.12 + k * 0.12); l.rotation.y = -PI / 2; f.add(l); } }
-  const api = { group: f, sig, aspect: '', feather: null };
-  api.set = (asp, feather = false) => { if (feather !== api.feather) { api.feather = feather; fm2.emissiveIntensity = feather ? 3.5 : 0.03; fm2.color.set(feather ? 0xffffff : 0x111111); } if (asp === api.aspect) return; api.aspect = asp; const on = { R: 0, Y: 1, G: 2 }[asp]; lamps.forEach((m, i) => { m.emissiveIntensity = i === on ? 4 : 0.04; m.color.set(i === on ? 0xffffff : 0x111111); }); };
-  api.set('G');
-  return api;
-}
+export { buildSignal } from './railSignal.js';
 /* ---------- line-side boards ---------- */
 export function buildBoard(path, bd) {
   const M = fm(), f = frameAt(path, bd.s, -3.0, 0); const b = new Batch();

@@ -1,6 +1,6 @@
 // Continuous track geometry swept along the alignment: two 60 kg rails, PSC sleepers with
 // clips (instanced), ballast shoulders and 25 kV overhead equipment.
-import { THREE, PI, canvasTex, rng } from '../lib/util.js';
+import { THREE, PI, canvasTex, rng, hash2 } from '../lib/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MZ, EARTH, mastGeo, laceGeo, weightsGeo, portalGeo, platesMesh } from './ohe.js';
 import { photo, weather } from './photo.js';
@@ -8,8 +8,10 @@ import { relief } from './surface.js';
 import { tunnelLight, tunnelLit } from './tunnel.js';
 
 const RAIL = [[-0.075, -0.172], [0.075, -0.172], [0.075, -0.160], [0.012, -0.140], [0.008, -0.06], [0.036, -0.045], [0.036, -0.006], [0.03, 0], [-0.03, 0], [-0.036, -0.006], [-0.036, -0.045], [-0.008, -0.06], [-0.012, -0.140], [-0.075, -0.160]];
-const GAUGE_C = 0.874;
-export const TRACK_MAT = {}, STONE = new THREE.Color().setRGB(0.45, 0.455, 0.475); // the ballast: dark grey granite (rain darkens it in world.js)
+// Broad gauge is measured between running faces. Each head is 72 mm wide.
+const GAUGE_C = (1.676+.072)/2;
+const CROWN = [[-.026,.0004],[-.016,.0018],[.004,.0022],[.023,.0005]];
+export const TRACK_MAT = {}, STONE = new THREE.Color().setRGB(0.51, 0.53, 0.56); // the ballast: dark grey granite (rain darkens it in world.js)
 export function initTrackMaterials(lite = false) {
   TRACK_MAT._off = {}; // polygon-offset clones for network tracks are rebuilt with the materials
   TRACK_MAT.lite = lite; // phones / Low: plain box sleepers (12 triangles) and no rail clips (sub-pixel at those resolutions)
@@ -18,20 +20,31 @@ export function initTrackMaterials(lite = false) {
   // ballast: crushed granite (assets/tex, 2.4 x 2.55 m). Where sleepers come so close together on the screen that they would
   // shimmer, they sink out of the bed and the shader goes on with their bands (8 per 4.8 m along u, 2.7 m wide across v). The
   // band has the sleeper's own colour, laid on after the dirt of the stones, so the change cannot be seen
-  TRACK_MAT.ballast = new THREE.MeshStandardMaterial({ map: photo('ballast', { repeat: 2 }), normalMap: photo('ballast-n', { srgb: false, repeat: 2 }), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.96, vertexColors: true, color: STONE }); // dark grey granite
+  TRACK_MAT.ballast = new THREE.MeshStandardMaterial({ map: photo('ballast', { repeat: 2 }), normalMap: photo('ballast-n', { srgb: false, repeat: 2 }), normalScale: new THREE.Vector2(0.67, 0.67), roughness: 0.96, vertexColors: true, color: STONE }); // dark grey granite
   TRACK_MAT.ballast.onBeforeCompile = (sh) => {
     sh.fragmentShader = 'float slBand = 0.0;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   { vec2 bu = vMapUv * 0.5; float fw = fwidth(bu.x * 8.0), hw = mix(0.2, 0.27, smoothstep(0.1, 0.35, fw)), band = 1.0 - smoothstep(hw - fw, hw + fw, abs(fract(bu.x * 8.0 + 0.5) - 0.5)); band = mix(band, 0.6, smoothstep(0.35, 0.9, fw)); // low over the track the raised sleepers hide much of the stone between them
-    slBand = band * step(abs(bu.y - 0.5), 0.2647) * smoothstep(0.09, 0.17, fw); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.191, 0.18, 0.161), slBand); }`)
+    // Tie shadows and the rusty fines below the running faces. Use
+    // track metres here, independent of the stone tile and camera.
+    float lateral=abs((bu.y-.5)*5.1), rail=abs(lateral-.874);
+    float soil=smoothstep(2.12,2.98,lateral+.21*sin(bu.x*9.1)+.07*sin(bu.x*45.));
+    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.82,.71,.52)+vec3(.043,.034,.017),soil);
+    float tie=abs(fract(bu.x*8.0+.5)-.5);
+    float tieShade=(1.-smoothstep(.16,.315,tie))*(1.-smoothstep(1.33,1.48,lateral))*(1.-smoothstep(.06,.25,fw));
+    float rust=1.-smoothstep(.055,.39,rail);
+    float oil=(1.-smoothstep(.04,.52,lateral))*(.5+.5*sin(bu.x*1.2+sin(bu.x*.3)));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.59,.44),rust*.78)*(1.-.32*tieShade-.24*oil);
+    diffuseColor.rgb*=1.-.36*(1.-smoothstep(.063,.13,rail));
+    slBand = band * step(abs(bu.y - 0.5), 0.2647) * smoothstep(0.09, 0.17, fw); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.155, 0.145, 0.131), slBand); }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, slBand)); rX = mix(rX, vec3(1.0), slBand);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  { float dry = smoothstep(0.35, 0.7, roughnessFactor); reflectedLight.directSpecular *= 1.0 - 0.8 * dry; reflectedLight.indirectSpecular *= 1.0 - 0.8 * dry; } // dry stones have no sheen, wet ones do');
   };
-  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast3'; tunnelLit(TRACK_MAT.ballast); relief(TRACK_MAT.ballast, 'ballast', { repeat: 2, depth: 0.02, steps: 12, near: 7, far: 18, wet: 0.7 }); // stones stand about 5 cm proud
+  TRACK_MAT.ballast.customProgramCacheKey = () => 'ir-ballast4'; tunnelLit(TRACK_MAT.ballast); relief(TRACK_MAT.ballast, 'ballast', { repeat: 2, depth: 0.016, steps: 12, near: 8, far: 21, wet: 0.7 }); // stones stand about 5 cm proud
   // rails: bright worn running band, steel head, rusty web and foot (colours per profile vertex)
   TRACK_MAT.rail = weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.25, side: THREE.DoubleSide }), { scale: 1.3, bump: 0 }); tunnelLit(TRACK_MAT.rail);
-  TRACK_MAT.railTop = new THREE.MeshStandardMaterial({ color: 0x8f857d, roughness: 0.36, metalness: 0.9 }); tunnelLit(TRACK_MAT.railTop);
+  TRACK_MAT.railTop = new THREE.MeshStandardMaterial({ color: 0xbfc2c1, roughness: 0.28, metalness: 0.48 }); tunnelLit(TRACK_MAT.railTop);
   // PSC sleepers: weathered concrete with aggregate speckle, normal map & smooth distance sink to prevent Moire aliasing
-  TRACK_MAT.sleeper = new THREE.MeshStandardMaterial({ map: photo('grain'), normalMap: photo('grain-n', { srgb: false }), roughness: 0.93, vertexColors: true }); TRACK_MAT.sleeper.color.setRGB(0.9, 0.84, 0.76);
+  TRACK_MAT.sleeper = new THREE.MeshStandardMaterial({ map: photo('grain'), normalMap: photo('grain-n', { srgb: false }), roughness: 0.93, vertexColors: true }); TRACK_MAT.sleeper.color.setRGB(0.73, 0.705, 0.65);
   TRACK_MAT.sleeper.onBeforeCompile = (sh) => {
     sh.uniforms.uWirePx = TRACK_MAT.wirePx;
     sh.vertexShader = 'uniform float uWirePx;\n' + sh.vertexShader.replace(
@@ -63,7 +76,7 @@ export function initTrackMaterials(lite = false) {
     );
   };
   TRACK_MAT.sleeper.customProgramCacheKey = () => 'ir-sleeper-sink2'; tunnelLit(TRACK_MAT.sleeper, { instanced: true });
-  TRACK_MAT.clip = new THREE.MeshStandardMaterial({ color: 0x2b2e32, roughness: 0.55, metalness: 0.6 });
+  TRACK_MAT.clip = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.69, metalness:.28 });
   TRACK_MAT.wire = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.4, metalness: 0.85 }); tunnelLit(TRACK_MAT.wire);
   // wires are thinner than a pixel from a few metres on: hold them near one pixel, so they stay lines instead of flickering dashes
   { const w = TRACK_MAT.wire, prev = w.onBeforeCompile, key = w.customProgramCacheKey;
@@ -75,6 +88,28 @@ export function initTrackMaterials(lite = false) {
   const full = sleeperGeometry(), bb = new THREE.Box3().setFromBufferAttribute(full.attributes.position), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
   const plain = new THREE.BoxGeometry(sz.x * 0.86, sz.y, sz.z).translate(c.x, c.y, c.z); plain.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(plain.attributes.position.count * 3).fill(1), 3));
   full.userData.shared = plain.userData.shared = true; TRACK_MAT.sleepers = [full, plain]; TRACK_MAT.sleeperGeo = TRACK_MAT.sleepers[lite ? 1 : 0];
+  TRACK_MAT.chip = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.99,flatShading:true});
+  // Let close stones settle into their texture before the 36 m groups
+  // leave range. Small facets would otherwise flash on and off at speed.
+  TRACK_MAT.chip.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        float dist=length((modelViewMatrix*instanceMatrix[3]).xyz);
+        transformed*=1.-smoothstep(13.,27.,dist);
+      #endif`);
+  };
+  const stone=new THREE.IcosahedronGeometry(1,0), pts=stone.attributes.position;
+  // Shear the facets and flatten the underside, keeping common edges welded.
+  const rgb=[];
+  for (let i=0;i<pts.count;i++) {
+    const x=pts.getX(i), y=pts.getY(i), z=pts.getZ(i);
+    pts.setXYZ(i,x+.19*y,Math.max(-.42,y+.21*z-.08*x),z+.18*x*y);
+    const c=.82+.18*y;
+    rgb.push(c,c,c);
+  }
+  stone.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  stone.computeVertexNormals(); stone.userData.shared=true;
+  TRACK_MAT.stone=stone;
   TRACK_MAT.clipGeo = clipGeometry(); TRACK_MAT.clipGeo.userData.shared = true;
   return TRACK_MAT;
 }
@@ -85,7 +120,9 @@ function sleeperGeometry() {
   //          z      foot   top    height
   const K = [[1.375, 0.25, 0.185, 0.045], [1.3, 0.252, 0.178, 0.078], [1.06, 0.255, 0.172, 0.104], [0.70, 0.252, 0.168, 0.094], [0.42, 0.226, 0.142, 0.052], [0, 0.218, 0.132, 0.044]];
   const S = [...K.map(([z, ...r]) => [-z, ...r]), ...K.slice(0, -1).reverse()], pos = [], uv = [], col = [], idx = [], n = 6;
-  S.forEach(([z, f, t, h]) => { [[-f / 2, -0.1], [-t / 2 - 0.008, h - 0.02], [-t / 2 + 0.012, h], [t / 2 - 0.012, h], [t / 2 + 0.008, h - 0.02], [f / 2, -0.1]].forEach(([x, y], j) => { pos.push(x, y, z); uv.push(z / 2.75 * 2 + 0.5, j / 6); const c = j === 0 || j === 5 ? 0.72 : 1; col.push(c, c, c); }); });
+  S.forEach(([z, f, t, h]) => { [[-f / 2, -0.1], [-t / 2 - 0.008, h - 0.02], [-t / 2 + 0.012, h], [t / 2 - 0.012, h], [t / 2 + 0.008, h - 0.02], [f / 2, -0.1]].forEach(([x, y], j) => { pos.push(x, y, z); uv.push(z / 2.75 * 2 + 0.5, j / 6); const shade=j===0||j===5 ? .43 : j===1||j===4 ? .76 : 1;
+    const rust=Math.abs(Math.abs(z)-GAUGE_C)<.21;
+    col.push(shade,shade*(rust ? .81:1),shade*(rust ? .66:1)); }); });
   for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + 1; idx.push(a, a + n, b, b, a + n, b + n); }
   const e = (S.length - 1) * n; for (let j = 1; j < n - 1; j++) { idx.push(0, j, j + 1); idx.push(e, e + j + 1, e + j); }
   const pad = (z) => { const o = pos.length / 3; for (const [x, w] of [[-0.082, -0.09], [0.082, -0.09], [0.082, 0.09], [-0.082, 0.09]]) { pos.push(x, 0.1045 + (z > 0 ? w : -w) * 0.05, z + w); uv.push(0, 0); col.push(0.2, 0.2, 0.2); } idx.push(o, o + 2, o + 1, o, o + 3, o + 2); }; pad(-0.874); pad(0.874);
@@ -95,7 +132,7 @@ function sleeperGeometry() {
 // elastic rail clip (ERC): a bent steel bar that presses the rail foot, plus its cast-iron insert
 // Rail clips are a hand's width across: kept in 40 m lengths so only those near enough to see are drawn, instead of
 // every clip of a 200 m block.
-const CLIP_RUN = 4 * 66, CLIP_REACH = 125;
+const CLIP_RUN = 4 * 66, CLIP_REACH = 77;
 function addClips(g, all, M) {
   if (M.lite) { all.dispose(); return; }
   const src = all.instanceMatrix.array;
@@ -106,11 +143,26 @@ function addClips(g, all, M) {
   all.dispose();
 }
 function clipGeometry() {
-  const c = new THREE.CatmullRomCurve3([[-0.05, 0.0, 0.03], [0.02, 0.0, 0.035], [0.05, 0.02, 0.0], [0.02, 0.035, -0.03], [-0.04, 0.03, -0.02], [-0.06, 0.0, 0.02]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-  const bar = new THREE.TubeGeometry(c, 7, 0.01, 3, false), ins = new THREE.BoxGeometry(0.07, 0.03, 0.06); ins.translate(-0.01, -0.01, 0.05);
-  const parts = [bar, ins].map((g) => { for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); return g.index ? g.toNonIndexed() : g; });
+  // A sprung loop in the cast shoulder, curling back onto the insulated
+  // rail foot. Local +Z always points outwards from the nearest rail.
+  const path=new THREE.CatmullRomCurve3([
+    [-.059,.018,.022],[.048,.018,.022],[.066,.033,.047],
+    [.03,.052,.071],[-.04,.051,.062],[-.064,.041,.019],
+    [-.036,.031,-.038],[.018,.023,-.049],[.049,.019,-.041]
+  ].map(v=>new THREE.Vector3(...v)));
+  const bar=new THREE.TubeGeometry(path,10,.0105,4,false);
+  const insert=new THREE.BoxGeometry(.074,.052,.039).translate(0,.001,.021);
+  const toe=new THREE.BoxGeometry(.088,.011,.038).translate(.006,.01,-.044);
+  const parts=[bar,insert,toe].map((g,i)=>{
+    g.deleteAttribute('uv');
+    const colour=new THREE.Color([0x704734,0x51463f,0x312e29][i]), data=[];
+    for(let j=0;j<g.attributes.position.count;j++) data.push(colour.r,colour.g,colour.b);
+    g.setAttribute('color',new THREE.Float32BufferAttribute(data,3));
+    return g;
+  });
   return mergeGeometries(parts);
 }
+const clipAngle=d=>d-Math.sign(d)*GAUGE_C<0 ? PI : 0;
 // Sweep a 2D profile (in d,y) along the path between s0 and s1. Returns a BufferGeometry.
 export function sweep(path, s0, s1, profile, { step = 2, dOff = 0, yOff = 0, uScale = 1, vScale = 1, vOff = 0, flatV = false, closed = false, colors = null, dFn = null, light = null } = {}) {
   const pos = [], uv = [], idx = [], col = [], tun = [], p = {}, n = profile.length;
@@ -130,38 +182,107 @@ export function sweep(path, s0, s1, profile, { step = 2, dOff = 0, yOff = 0, uSc
   return g;
 }
 // a full bed: level with the sleepers, a broad crown, and between two tracks one flat field of stones
-const BALLAST = [[-3.2, -0.68], [-2.66, -0.335], [-2.1, -0.225], [-1.5, -0.2], [-0.95, -0.226], [-0.35, -0.236], [0.35, -0.236], [0.95, -0.226], [1.5, -0.2], [2.1, -0.225], [2.66, -0.335], [3.2, -0.68]];
+const BALLAST = [[-3.24,-.71],[-2.53,-.388],[-1.96,-.222],[-1.47,-.22],[-.95,-.257],[-.35,-.279],
+  [.35,-.279],[.95,-.257],[1.47,-.22],[1.96,-.222],[2.53,-.388],[3.24,-.71]];
 const BALLAST_OPTS = { step: 4, uScale: 1 / 4.8, vScale: 1 / 5.1, vOff: 0.5, flatV: true, colors: null };
 // toe of the shoulder fouled with soil, clean stone on the shoulders, rusty brake dust under the rails and in the four-foot
-const BALLAST_C = [[0.72, 0.66, 0.58], [0.88, 0.86, 0.83], [1, 1, 1], [1, 1, 1], [0.86, 0.8, 0.74], [0.8, 0.74, 0.68], [0.8, 0.74, 0.68], [0.86, 0.8, 0.74], [1, 1, 1], [1, 1, 1], [0.88, 0.86, 0.83], [0.72, 0.66, 0.58]];
+const BALLAST_C = [[0.72, 0.66, 0.58], [0.88, 0.86, 0.83], [1, 1, 1], [1, 1, 1], [.94,.89,.84], [.88,.84,.78], [.88,.84,.78], [.94,.89,.84], [1, 1, 1], [1, 1, 1], [0.88, 0.86, 0.83], [0.72, 0.66, 0.58]];
 BALLAST_OPTS.colors = BALLAST_C;
-const RAIL_C = RAIL.map(([x, y]) => (y > -0.004 ? [0.2, 0.135, 0.105] : y > -0.05 ? [0.135, 0.083, 0.063] : [0.115, 0.066, 0.049])); // rust all over; only the narrow band the wheels touch is bare
+const RAIL_C = RAIL.map(([,y])=>y>-.006 ? [.28,.23,.19] :
+  y>-.049 ? [.18,.102,.065] : y>-.145 ? [.225,.096,.043] : [.125,.064,.042]);
+
+// Smooth, irregular berms with metre-based noise. At cuts the two pieces
+// evaluate the same coordinates, even when a turnout changes sample spacing.
+function bed(g,path,a,b,opts) {
+  const geo=sweep(path,a,b,BALLAST,{...opts,step:Math.min(opts.step,1.2)}), pos=geo.attributes.position, col=geo.attributes.color;
+  const n=BALLAST.length, rows=pos.count/n, p={};
+  for(let i=0;i<rows;i++){
+    const s=a+(b-a)*i/(rows-1);
+    path.at(s,p);
+    const d=opts.dFn ? opts.dFn(s) : 0;
+    for(let j=0;j<n;j++){
+      const k=i*n+j, u=BALLAST[j][0], f=Math.min(1,Math.max(0,(Math.abs(u)-1.37)/1.04));
+      const phase=.89*s+u*4.71+d, scatter=.63*Math.sin(phase)+.37*Math.sin(phase*2.81);
+      const lateral=f*(.171*scatter+.112*Math.sin(s*.32+d+u));
+      pos.setXYZ(k,pos.getX(k)-Math.sin(p.h)*lateral,
+        pos.getY(k)+scatter*(.003+f*.036),pos.getZ(k)+Math.cos(p.h)*lateral);
+      const shade=.95+.085*Math.sin(.17*s+u+d)+.09*scatter;
+      col.setXYZ(k,col.getX(k)*shade,col.getY(k)*shade,col.getZ(k)*shade);
+    }
+  }
+  geo.computeVertexNormals();
+  if(!TRACK_MAT.lite) looseStone(g,geo,a,b,opts);
+  return geo;
+}
+
+// Low-poly fractured pieces break up the shoulder silhouette. Barycentric
+// interpolation on the actual bed keeps them seated even on steep banks.
+function looseStone(g,geo,a,b,opts){
+  const pos=geo.attributes.position,n=BALLAST.length,rows=pos.count/n;
+  const random=rng(Math.floor(a*529)+Math.round((opts.dFn?.(a)||0)*91));
+  const mat=new THREE.Matrix4(),rot=new THREE.Quaternion(),e=new THREE.Euler();
+  const at=new THREE.Vector3(),scale=new THREE.Vector3(),tint=new THREE.Color();
+  const M=TRACK_MAT;
+  for(let start=a;start<b;start+=36){
+    const len=Math.min(36,b-start),count=Math.ceil(len*23);
+    const stones=new THREE.InstancedMesh(M.stone,M.chip,count);
+    let used=0;
+    for(let i=0;i<count;i++){
+      const s=start+len*random(), t=(s-a)/(b-a)*(rows-1);
+      if(opts.light && opts.light(s)[0]>.1) continue;
+      const row=Math.min(rows-2,Math.floor(t)), f=t-row;
+      const j=random()<.72 ? Math.floor(random()*3)+(random()<.5 ? 0 : n-4) : 3+Math.floor(random()*5);
+      const u=random();
+      if(j>=3 && j<=7 && Math.abs(s/.6-Math.round(s/.6))<.26) continue;
+      const id=row*n+j, k=f+u<=1 ? id : id+n+1, v=id+1, w=id+n;
+      const m=Math.abs(1-f-u),l=f+u<=1?u:1-f,r=1-m-l;
+      for(let axis=0;axis<3;axis++) at.setComponent(axis,
+        pos.array[k*3+axis]*m+pos.array[v*3+axis]*l+pos.array[w*3+axis]*r);
+      const size=.018+random()*.025;
+      at.y-=size*.11;
+      scale.set(size*1.24,size*(.52+random()*.35),size*(.6+.33*random()));
+      rot.setFromEuler(e.set(random()*.56-.28,random()*PI*2,random()*.54-.27));
+      mat.compose(at,rot,scale);
+      const c=.056+.16*random(), rust=random()<.16;
+      stones.setMatrixAt(used,mat);
+      stones.setColorAt(used++,tint.setRGB(c*(rust?1.21:1),c*.96,c*(rust ? .72:1.02)));
+    }
+    stones.count=used;
+    if(!used){stones.dispose();continue;}
+    stones.name='Loose ballast';stones.receiveShadow=true;
+    const mid=Math.floor((start+len/2-a)/(b-a)*(rows-1))*n+5;
+    stones.userData.nearAt=new THREE.Vector3().fromBufferAttribute(pos,mid);
+    stones.userData.nearOnly=47;
+    g.add(stones);
+  }
+}
+
 export function trackChunk(path, s0, s1, { bridges = [], electrified = true, tunnels = [], mastAt = null } = {}) {
   const g = new THREE.Group(), M = TRACK_MAT, light = tunnelLight(tunnels, s0, s1), BO = { ...BALLAST_OPTS, light, step: light ? 3 : 4 };
   // ballast, skipped over bridge decks
   let a = s0;
   const cuts = bridges.map((b) => [b.s - b.len / 2, b.s + b.len / 2]).filter(([x, y]) => y > s0 && x < s1).sort((p, q) => p[0] - q[0]);
-  for (const [x, y] of cuts) { if (x > a) g.add(mk(sweep(path, a, x, BALLAST, BO), M.ballast)); a = Math.max(a, y); }
-  if (a < s1) g.add(mk(sweep(path, a, s1, BALLAST, BO), M.ballast));
+  for (const [x, y] of cuts) { if (x > a) g.add(mk(bed(g,path,a,x,BO), M.ballast)); a = Math.max(a, y); }
+  if (a < s1) g.add(mk(bed(g,path,a,s1,BO), M.ballast));
   for (const side of [-1, 1]) {
     g.add(mk(sweep(path, s0, s1, RAIL, { step: 2, dOff: side * GAUGE_C, closed: true, colors: RAIL_C, light }), M.rail, true));
-    g.add(mk(sweep(path, s0, s1, [[-0.017, 0.002], [0.017, 0.002]], { step: 2, dOff: side * GAUGE_C, light }), M.railTop));
+    g.add(mk(sweep(path, s0, s1, CROWN, { step: 2, dOff: side * GAUGE_C, light }), M.railTop));
   }
   const sp = 0.6, n0 = Math.ceil(s0 / sp), n1 = Math.floor((s1 - 0.001) / sp), N = Math.max(0, n1 - n0 + 1);
   const sl = new THREE.InstancedMesh(M.sleeperGeo, M.sleeper, N), cl = new THREE.InstancedMesh(M.clipGeo, M.clip, N * 4);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = {}, v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), q2 = new THREE.Quaternion(), e2 = new THREE.Euler(), tint = new THREE.Color();
   for (let i = 0; i < N; i++) {
     const s = (n0 + i) * sp; path.at(s, p); e.set(0, -p.h, 0); q.setFromEuler(e);
-    m4.compose(v.set(p.x, p.y - 0.272, p.z), q, one); sl.setMatrixAt(i, m4); sleeperTint(tint, i, light && light(s)); sl.setColorAt(i, tint);
+    m4.compose(v.set(p.x, p.y - 0.272, p.z), q, one); sl.setMatrixAt(i, m4); sleeperTint(tint, Math.round(s/.6), light && light(s)); sl.setColorAt(i, tint);
     let k = 0; const rx = -Math.sin(p.h), rz = Math.cos(p.h);
-    for (const d of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { const qq = q2.setFromEuler(e2.set(0, -p.h + (d > -GAUGE_C && d < GAUGE_C ? (d < 0 ? PI / 2 : -PI / 2) : (d < 0 ? -PI / 2 : PI / 2)), 0)); m4.compose(v.set(p.x + rx * d, p.y - 0.165, p.z + rz * d), qq, one); cl.setMatrixAt(i * 4 + k++, m4); }
+    for (const d of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { const qq = q2.setFromEuler(e2.set(0, -p.h + clipAngle(d), 0)); m4.compose(v.set(p.x + rx * d, p.y - 0.165, p.z + rz * d), qq, one); cl.setMatrixAt(i * 4 + k++, m4); }
   }
   sl.receiveShadow = true; sl.userData.nearOnly = 490; g.add(sl); addClips(g, cl, M);
   if (electrified) g.add(oheChunk(path, s0, s1, tunnels, { mastAt }));
   return g;
 }
 // tint in red; how far green and blue fall short of it carries the lamp glow and the darkness of a tunnel
-function sleeperTint(c, i, L) { const t = 0.88 + ((i * 7919) % 97) / 97 * 0.2; return L ? c.setRGB(t, t - L[1], t - L[0]) : c.setRGB(t, t, t); }
+function sleeperTint(c, i, L) { const t=.79+.31*hash2(i,71)+.06*Math.sin(i*.21); return L ? c.setRGB(t, t - L[1], t - L[0]) : c.setRGB(t, t, t); }
 function mk(geo, mat, cast = false) { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = cast; return m; }
 export const SPAN = 45, CW = 5.55, MW = 6.95;
 const stagger = (k) => (k & 1 ? 0.2 : -0.2);
@@ -233,11 +354,11 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
     let x0 = a;
     const st = sec.d0 === sec.d1 ? 2 : 1.5;
     const bOpts = { ...BALLAST_OPTS, step: sec.d0 === sec.d1 ? 4 : 1.5, dFn, yOff: yb, light };
-    for (const [x, y] of cutsAll) { if (y <= a || x >= b) continue; if (x > x0) G.ballast.push(sweep(path, x0, x, BALLAST, bOpts)); x0 = Math.max(x0, y); }
-    if (x0 < b) G.ballast.push(sweep(path, x0, b, BALLAST, bOpts));
+    for (const [x, y] of cutsAll) { if (y <= a || x >= b) continue; if (x > x0) G.ballast.push(bed(g,path,x0,x,bOpts)); x0 = Math.max(x0, y); }
+    if (x0 < b) G.ballast.push(bed(g,path,x0,b,bOpts));
     for (const side of [-1, 1]) {
       G.rail.push(sweep(path, a, b, RAIL, { step: st, dOff: side * GAUGE_C, closed: true, colors: RAIL_C, dFn, light }));
-      G.top.push(sweep(path, a, b, [[-0.017, 0.002], [0.017, 0.002]], { step: st, dOff: side * GAUGE_C, dFn, light }));
+      G.top.push(sweep(path, a, b, CROWN, { step: st, dOff: side * GAUGE_C, dFn, light }));
     }
     yield;
     for (let s = Math.ceil(a / 0.6) * 0.6; s < b; s += 0.6) {
@@ -256,9 +377,9 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = {}, v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), tint = new THREE.Color(), q2 = new THREE.Quaternion(), e2 = new THREE.Euler();
     for (let i = 0; i < slp.length; i++) { const [s, d, yaw, yb] = slp[i]; if (i % 220 === 219) yield;
       path.at(s, p); const h = p.h + yaw, rx = -Math.sin(p.h), rz = Math.cos(p.h), cx = p.x + rx * d, cz = p.z + rz * d;
-      q.setFromEuler(e.set(0, -h, 0)); m4.compose(v.set(cx, p.y - 0.272 + yb, cz), q, one); sl.setMatrixAt(i, m4); sleeperTint(tint, i, light && light(s)); sl.setColorAt(i, tint);
+      q.setFromEuler(e.set(0, -h, 0)); m4.compose(v.set(cx, p.y - 0.272 + yb, cz), q, one); sl.setMatrixAt(i, m4); sleeperTint(tint, Math.round(s/.6), light && light(s)); sl.setColorAt(i, tint);
       const ux = -Math.sin(h), uz = Math.cos(h); let k = 0;
-      for (const dd of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { q2.setFromEuler(e2.set(0, -h + (dd > -GAUGE_C && dd < GAUGE_C ? (dd < 0 ? PI / 2 : -PI / 2) : (dd < 0 ? -PI / 2 : PI / 2)), 0)); m4.compose(v.set(cx + ux * dd, p.y - 0.165 + yb, cz + uz * dd), q2, one); cl.setMatrixAt(i * 4 + k++, m4); }
+      for (const dd of [-GAUGE_C - 0.1, -GAUGE_C + 0.1, GAUGE_C - 0.1, GAUGE_C + 0.1]) { q2.setFromEuler(e2.set(0, -h + clipAngle(dd), 0)); m4.compose(v.set(cx + ux * dd, p.y - 0.165 + yb, cz + uz * dd), q2, one); cl.setMatrixAt(i * 4 + k++, m4); }
     }
     sl.receiveShadow = true; sl.userData.nearOnly = 490; g.add(sl); addClips(g, cl, M);
   }
