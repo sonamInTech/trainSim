@@ -14,9 +14,19 @@ From the repository root run `python3 -m http.server 3014 --bind 127.0.0.1` and 
 
 The Rao, Das and Sen groups use ten civilians from this roster. Adults take turns talking and listening. The people are fictional. Uniform details are artistic approximations.
 
+## Modelling references
+
+I used photographs on Wikimedia Commons to study proportions, hair, cloth and posture. All faces and patterns are original procedural designs. The pack contains no photographs or downloaded meshes.
+
+- [Portrait of a man from Bihar](https://commons.wikimedia.org/wiki/File:2019_Feb_04_-_Kumbh_Mela_-_Portrait_28_-_Man_from_Bihar.jpg) and [blue khadi kurta](https://commons.wikimedia.org/wiki/File:Blue_khadi_kurta.jpg) informed facial hair, folded fabric, checks and sleeve creasing.
+- [Women in Karnataka](https://commons.wikimedia.org/wiki/File:Women_in_Karnataka_wearing_Kodagu_style_sari.jpg), [Puducherry](https://commons.wikimedia.org/wiki/File:Women_of_Puducherry.jpg) and [Jaipur](https://commons.wikimedia.org/wiki/File:Jaipur-India_n001.jpg) informed border widths, gathered cloth and the way a dupatta hangs from the shoulders. The outfits mix references from several regions.
+- [Schoolchildren in Jodhpur](https://commons.wikimedia.org/wiki/File:Indian_School-Girls_at_Jodhpur.jpg) informed the children's face proportions, hairstyles and stance.
+
+The face uses a continuous head surface with separate moving eye and lip details. The brow, nose, cheeks, jaw and hairline vary by profile. The patterned material uses a Three.js WebGL shader hook. A renderer that skips the hook will show the underlying vertex colours without the textile prints.
+
 ## Use later
 
-For integration, copy the six runtime modules (`index`, `roster`, `portrait`, `tailor`, `surface`, `baggage`, all .mjs) together into a directory served by the game. Reuse the game's existing `three` import map. Use one instance per person, and keep the returned group under a parent that handles placement. Y is up, +Z is forward, and scene units are metres.
+For integration, copy the seven runtime modules (`index`, `roster`, `portrait`, `tailor`, `surface`, `fabric`, `baggage`, all .mjs) together into a directory served by the game. Reuse the game's existing `three` import map. Use one instance per person, and keep the returned group under a parent that handles placement. Y is up, +Z is forward, and scene units are metres.
 
 ```js
 import { createCharacter, createFamily, roster } from './character-pack/index.mjs';
@@ -49,4 +59,4 @@ function unload() {
 
 ## Checks
 
-Run `node character-pack/test.mjs` from the repository root with Node 24. The suite checks IDs, counts, indices, skin weights, finite deformation, standing heights, joint motion and family disposal. The viewer can also be used to inspect each outfit and pose before placement.
+Run `node character-pack/test.mjs` from the repository root with Node 24. The suite checks IDs, counts, indices, skin weights, facial rig bindings, textile regions, finite deformation, standing heights, joint motion and family disposal. The viewer can also be used to inspect each outfit and pose before placement.

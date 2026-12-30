@@ -8,11 +8,13 @@ export const blend = (a,b,t) => t<=0 ? a : t>=1 ? b : [a,b,t];
 // joints. Rings have shared seam vertices so normals stay smooth all around.
 export function sculpt(joints) {
   const pos=[], rgb=[], indices=[], weights=[], faces=[];
-  const colors=new Map();
+  const colors=new Map(), fabrics=[];
+  let currentFabric=0;
+  function fabric(kind){currentFabric=kind;}
   function vertex(x,y,z,shade,bone) {
-    let c=colors.get(shade);
+    let c=shade.isColor ? shade : colors.get(shade);
     if (!c) { c=new T.Color(shade); colors.set(shade,c); }
-    pos.push(x,y,z); rgb.push(c.r,c.g,c.b);
+    fabrics.push(currentFabric); pos.push(x,y,z); rgb.push(c.r,c.g,c.b);
     const [a,b,w]=typeof bone==='string' ? [bone,bone,0] : bone;
     indices.push(joints[a],joints[b],0,0); weights.push(1-w,w,0,0);
   }
@@ -78,13 +80,25 @@ export function sculpt(joints) {
     for(const [x,y,z,b=bone] of points) vertex(x,y,z,color,b);
     for(let i=2;i<points.length;i++) faces.push(base,base+i-1,base+i);
   }
+  // Open parametric sheet with shared normals, also used for draped cloth.
+  function sheet(nx,ny,point) {
+    const base=pos.length/3;
+    for(let row=0;row<=ny;row++) for(let col=0;col<=nx;col++){
+      vertex(...point(col/nx,row/ny));
+      if(row && col) {
+        const d=base+row*(nx+1)+col,a=d-nx-2;
+        faces.push(a,a+1,d,a,d,d-1);
+      }
+    }
+  }
   function finish() {
     const g=new T.BufferGeometry();
     for(const [key,arr,size] of [['position',pos,3],['color',rgb,3],['skinWeight',weights,4]])
       g.setAttribute(key,new T.Float32BufferAttribute(arr,size));
     g.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));
+    g.setAttribute('fabric',new T.Uint8BufferAttribute(fabrics,1));
     g.setIndex(faces); g.computeVertexNormals(); g.computeBoundingSphere();
     return g;
   }
-  return {loft,oval,box,cord,panel,finish};
+  return {loft,oval,box,cord,panel,sheet,fabric,finish};
 }

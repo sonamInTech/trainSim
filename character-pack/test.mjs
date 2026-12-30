@@ -14,7 +14,28 @@ for (const p of roster) {
  assert.ok(a.mesh.isSkinnedMesh&&a.mesh.skeleton.bones.length>=20);
  max=Math.max(max,g.index.count/3);
  for(const att of Object.values(g.attributes)) assert.ok(att.array.every(Number.isFinite),p.name);
- const {skinIndex,skinWeight}=g.attributes;
+ const {skinIndex,skinWeight,fabric,position}=g.attributes;
+ assert.equal(fabric.count,position.count);
+ assert.ok(fabric.array.some(k=>k>0)&&fabric.array.every(k=>k<=5));
+ const boneNames=a.mesh.skeleton.bones.map(b=>b.name);
+ for(const name of ['lid-1','lid1','jaw']) {
+   const index=boneNames.indexOf(name);
+   let attached=0;
+   for(let i=0;i<position.count;i++){
+     if((skinIndex.getX(i)===index&&skinWeight.getX(i)>.5)||
+        (skinIndex.getY(i)===index&&skinWeight.getY(i)>.5)) {
+       assert.equal(fabric.getX(i),0);
+       attached++;
+     }
+   }
+   assert.ok(attached>0,p.name+' missing geometry for '+name);
+ }
+ // Compare fully open and closed phases of the procedural blink.
+ const blink=(2*Math.PI*40-1.42)/1.66-p.index*2.399;
+ a.update(blink,'idle');
+ assert.ok(a.bones.lid1.scale.y<.1);
+ a.update(blink+.6,'idle');
+ assert.ok(a.bones.lid1.scale.y>.95);
  assert.ok(skinIndex.array.every(n=>n<a.mesh.skeleton.bones.length));
  for(let i=0;i<skinWeight.count;i++)assert.ok(Math.abs(skinWeight.getX(i)+skinWeight.getY(i)-1)<1e-5);
  assert.ok(g.index.array.every(n=>n<skinIndex.count));
