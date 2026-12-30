@@ -400,7 +400,7 @@ export function oheCollect(path, s0, s1, tunnels, dFn, mastAt, out, o = {}) {
 }
 // masts of one chunk with their lacing, tensioning weights and number plates
 function addMasts(g, col, M) {
-  for (const [list, geo] of [...col.masts.map((q, i) => [q, q.length && mastGeo(M.lite, i >> 1, !!(i & 1))]), [col.weights, weightsGeo(M.lite)], [col.guys, guyGeo()]]) if (list.length) { const inst = new THREE.InstancedMesh(geo, M.mast, list.length); list.forEach((m, i) => inst.setMatrixAt(i, m)); inst.castShadow = inst.receiveShadow = true; g.add(inst); }
+  for (const [list, geo] of [...col.masts.map((q, i) => [q, q.length && mastGeo(M.lite, i >> 1, !!(i & 1))]), [col.weights, weightsGeo(M.lite)], [col.guys, guyGeo()]]) if (list.length) { const inst = new THREE.InstancedMesh(geo, M.mast, list.length); list.forEach((m, i) => inst.setMatrixAt(i, m)); inst.castShadow = inst.receiveShadow = true; inst.userData.shadeTo = geo === guyGeo() ? 0 : 1; g.add(inst); }
   if (col.plates.length && !M.lite) { const p = platesMesh(col.plates); p.userData.nearAt = new THREE.Vector3().setFromMatrixPosition(col.plates[col.plates.length >> 1][0]); p.userData.nearOnly = 190; g.add(p); }
 }
 function oheChunk(path, s0, s1, tunnels, o = {}) {
@@ -443,7 +443,7 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
     if (electrified && sec.kind !== 'siding') oheCollect(path, a, b, tunnels, dFn, sec.turnout ? () => 0 : (s) => net.mastSide(s, dFn(s), sec), ohe, { floor: (s, d) => net.platAt(s, d) });
     if (sec.line === 'G1' && !sec.next.length && sec.s1 <= s1 && sec.s1 >= s0) buffers.push([sec.s1, sec.d1]);
   }
-  for (const [GG, o] of [[geo, false], [geoO, true]]) for (const [k, mk, cast] of [['ballast', 'ballast', false], ['rail', 'rail', true], ['top', 'railTop', false]]) if (GG[k].length) { yield; const m = new THREE.Mesh(mergeGeometries(GG[k]), o ? off(mk) : M[mk]); m.receiveShadow = true; m.castShadow = cast; g.add(m); GG[k].forEach((x) => x.dispose()); }
+  for (const [GG, o] of [[geo, false], [geoO, true]]) for (const [k, mk, cast] of [['ballast', 'ballast', false], ['rail', 'rail', true], ['top', 'railTop', false]]) if (GG[k].length) { yield; const m = new THREE.Mesh(mergeGeometries(GG[k]), o ? off(mk) : M[mk]); m.receiveShadow = true; m.castShadow = cast; m.userData.shadeTo = 0; g.add(m); GG[k].forEach((x) => x.dispose()); }
   for (const [list, o] of [[slp, false], [slpO, true]]) if (list.length) { yield; yield* sleepers(list, o); }
   function* sleepers(slp, o) {
     const sl = new THREE.InstancedMesh(M.lite ? M.sleeperGeo : M.sleepers[2], o ? off('sleeper') : M.sleeper, slp.length), cl = new THREE.InstancedMesh(M.clipGeo, o ? off('clip') : M.clip, slp.length * 4);
@@ -459,7 +459,7 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
   addMasts(g, ohe, M);
   if (electrified) for (let k = Math.ceil(s0 / SPAN); k * SPAN < s1 - 0.001; k++) { // portals over the yards
     const po = net.portalAt(k); if (!po) continue; yield; const at = path.at(k * SPAN, {}), [main, brace] = portalGeo(po.ds, po.a, po.z, M.lite, po.posts, stagger(k));
-    for (const [q, cast] of [[main, true], [brace, false]]) if (q) { q.rotateY(-at.h); q.translate(at.x, at.y, at.z); const o = new THREE.Mesh(q, M.mast); o.castShadow = cast; o.receiveShadow = true; if (q === brace) { o.userData.nearOnly = 230; o.userData.nearAt = new THREE.Vector3(at.x, at.y, at.z); } g.add(o); yield; }
+    for (const [q, cast] of [[main, true], [brace, false]]) if (q) { q.rotateY(-at.h); q.translate(at.x, at.y, at.z); const o = new THREE.Mesh(q, M.mast); o.castShadow = cast; o.userData.shadeTo = 1; o.receiveShadow = true; if (q === brace) { o.userData.nearOnly = 230; o.userData.nearAt = new THREE.Vector3(at.x, at.y, at.z); } g.add(o); yield; }
   }
   if (ohe.pos.length) g.add(new THREE.Mesh(wireGeo(ohe), M.wire));
   for (const [s, d] of buffers) { // buffer stop at the dead end of the goods siding

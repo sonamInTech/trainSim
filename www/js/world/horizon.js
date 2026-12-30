@@ -59,8 +59,8 @@ export function horizonMesh(reg, scene) {
   const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'attribute float aSide; varying vec2 vU; varying float vS; varying vec2 vDir; void main(){ vDir = position.xz; vU = vec2(uv.x * 2.0, uv.y); vS = aSide; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform sampler2D map; uniform vec3 uLight, uFog, uLow, uHigh; uniform float uOp, uClear; uniform vec4 hazeTo, hazeAway; varying vec2 vU, vDir; varying float vS;
-      void main(){ vec4 t = texture2D(map, vU); if (t.a < 0.004) discard; vec3 c = mix(uLow, uHigh, t.b) * (0.25 + 1.0 * t.r) * uLight; float hc = max(0.0, 0.5 + 0.5 * dot(normalize(vDir), vec2(hazeTo.w, hazeAway.w))); c = mix(uFog * mix(hazeAway.rgb, hazeTo.rgb, hc * hc * sqrt(hc)), c, (1.0 - t.g) * mix(uClear, sqrt(uClear), smoothstep(0.35, 0.7, vU.y)));
-        gl_FragColor = vec4(c, t.a * vS * uOp * smoothstep(0.0, 0.05, vU.y));
+      void main(){ vec4 t = texture2D(map, vU); if (t.a < 0.004) discard; float ck = (1.0 - t.g) * mix(uClear, sqrt(uClear), smoothstep(0.35, 0.7, vU.y)); vec3 c = mix(uLow, uHigh, t.b) * (0.25 + 1.0 * t.r) * uLight; float hc = max(0.0, 0.5 + 0.5 * dot(normalize(vDir), vec2(hazeTo.w, hazeAway.w))); c = mix(uFog * mix(hazeAway.rgb, hazeTo.rgb, hc * hc * sqrt(hc)), c, ck); /* what is lost in haze high over the horizon lets the sky behind it through, or a far ridge stands before a darker sky like a pale wall */ float thin = 1.0 - 0.75 * (1.0 - ck) * smoothstep(0.12, 0.5, vU.y);
+        gl_FragColor = vec4(c, t.a * vS * uOp * thin * smoothstep(0.0, 0.05, vU.y));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });

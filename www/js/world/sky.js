@@ -45,7 +45,7 @@ if (!THREE.ShaderChunk.__irFog) {
     float fogA = fd * fd * vFogDepth * vFogDepth;
     if (fogLand.y > 0.0) { float dn = fogLand.x - vFogWorld.y, off = abs((vFogWorld.x - fogLine.x) * fogLine.w - (vFogWorld.z - fogLine.y) * fogLine.z);
       fogA += fogA * fogA * fogA * 0.3 + fogLand.y * (3.4 * smoothstep(12.0, 120.0, dn) * smoothstep(110.0, 460.0, vFogDepth) + 5.0 * smoothstep(400.0, 600.0, off) * smoothstep(200.0, 420.0, vFogDepth) * smoothstep(-45.0, 15.0, dn) + 4.0 * smoothstep(612.0, 700.0, off) * smoothstep(200.0, 420.0, vFogDepth)); }
-    if (fogLand.z > 0.0) { float h0 = clamp((cameraPosition.y - fogLand.x) / fogLand.w, -1.0, 40.0), h1 = clamp((vFogWorld.y - fogLand.x) / fogLand.w, -1.0, 40.0), dh = h1 - h0; /* mist of the morning lies low: summed up along the line of sight */
+    if (fogLand.z > 0.0) { float h0 = clamp((cameraPosition.y - fogLand.x) / fogLand.w, -0.3, 40.0), h1 = clamp((vFogWorld.y - fogLand.x) / fogLand.w, -0.3, 40.0), dh = h1 - h0; /* mist of the morning lies low: summed up along the line of sight */
       fogA += fogLand.z * vFogDepth * smoothstep(20.0, 160.0, vFogDepth) * (abs(dh) < 0.02 ? exp(-h0) : (exp(-h0) - exp(-h1)) / dh); }
     float fogFactor = 1.0 - exp(-fogA);
   #else
@@ -130,14 +130,15 @@ void main(){
 }`;
 export const WEATHER = {
   // the look of the sky: scale of the heaps, deck = closed cloud layer (hi/lo: its light and dark parts against the overcast
-  // colour, blue: cold tint), rough = torn and turbulent, veil = fog over the sky, wind = how fast it drives, amb = daylight left
+  // colour, blue: cold tint), rough = torn and turbulent, veil = fog over the sky, wind = how fast it drives, amb = daylight left,
+  // light = sunlight that comes through, soft = share of it that the cloud spreads over the whole sky: it lights without throwing shadows
   clear: { name: 'Clear', cloud: 0.3, scale: 1.75, deck: 0, veil: 0, wind: 1, amb: 1, fog: 1.0, rain: 0, snow: 0, light: 1, adhesion: 1, dark: 0 },
-  cloudy: { name: 'Cloudy', cloud: 0.72, scale: 1.15, deck: 0.62, hi: 1.55, lo: 0.8, blue: 0.1, deckScale: 1.0, rough: 0.15, veil: 0.1, wind: 1.4, amb: 1, fog: 1.4, rain: 0, snow: 0, light: 0.65, adhesion: 1, dark: 0.35 },
-  rain: { name: 'Light rain', cloud: 0.9, scale: 1.1, deck: 1, hi: 1.25, lo: 0.5, blue: 0.25, deckScale: 0.85, rough: 0.35, veil: 0.12, shower: 0.45, wind: 2, amb: 0.92, fog: 2.2, rain: 0.45, snow: 0, light: 0.45, adhesion: 0.8, dark: 0.6 },
-  snow: { name: 'Light snowfall', cloud: 0.9, scale: 1.1, deck: 1, hi: 1.85, lo: 1.15, blue: 0.15, deckScale: 0.6, rough: 0, veil: 0.25, wind: 0.8, amb: 1.1, fog: 1.9, rain: 0, snow: 0.65, light: 0.62, adhesion: 0.78, dark: 0.38 },
-  monsoon: { name: 'Monsoon', cloud: 1, scale: 1, deck: 1, hi: 1.0, lo: 0.28, blue: 0.5, deckScale: 0.8, rough: 0.7, veil: 0.14, shower: 0.85, wind: 3.2, amb: 0.8, fog: 3.2, rain: 1, snow: 0, light: 0.35, adhesion: 0.7, dark: 0.8 },
-  fog: { name: 'Dense fog', cloud: 0.3, scale: 1.2, deck: 0, veil: 0.97, wind: 0.5, amb: 1, fog: 9, rain: 0, snow: 0, light: 0.5, adhesion: 0.9, dark: 0.4 },
-  storm: { name: 'Thunderstorm', cloud: 1, scale: 1, deck: 1, hi: 0.7, lo: 0.13, blue: 0.6, deckScale: 0.62, rough: 1, veil: 0.12, shower: 1, wind: 4.5, amb: 0.58, fog: 3.6, rain: 1, snow: 0, light: 0.25, adhesion: 0.68, dark: 0.95, lightning: true },
+  cloudy: { name: 'Cloudy', soft: 0.35, cloud: 0.72, scale: 1.15, deck: 0.62, hi: 1.55, lo: 0.8, blue: 0.1, deckScale: 1.0, rough: 0.15, veil: 0.1, wind: 1.4, amb: 1, fog: 1.4, rain: 0, snow: 0, light: 0.65, adhesion: 1, dark: 0.35 },
+  rain: { name: 'Light rain', soft: 0.75, cloud: 0.9, scale: 1.1, deck: 1, hi: 1.25, lo: 0.5, blue: 0.25, deckScale: 0.85, rough: 0.35, veil: 0.12, shower: 0.45, wind: 2, amb: 0.92, fog: 2.2, rain: 0.45, snow: 0, light: 0.45, adhesion: 0.8, dark: 0.6 },
+  snow: { name: 'Light snowfall', soft: 0.7, cloud: 0.9, scale: 1.1, deck: 1, hi: 1.85, lo: 1.15, blue: 0.15, deckScale: 0.6, rough: 0, veil: 0.25, wind: 0.8, amb: 1.1, fog: 1.9, rain: 0, snow: 0.65, light: 0.62, adhesion: 0.78, dark: 0.38 },
+  monsoon: { name: 'Monsoon', soft: 0.88, cloud: 1, scale: 1, deck: 1, hi: 1.0, lo: 0.28, blue: 0.5, deckScale: 0.8, rough: 0.7, veil: 0.14, shower: 0.85, wind: 3.2, amb: 0.8, fog: 3.2, rain: 1, snow: 0, light: 0.35, adhesion: 0.7, dark: 0.8 },
+  fog: { name: 'Dense fog', soft: 0.85, cloud: 0.3, scale: 1.2, deck: 0, veil: 0.97, wind: 0.5, amb: 1, fog: 9, rain: 0, snow: 0, light: 0.5, adhesion: 0.9, dark: 0.4 },
+  storm: { name: 'Thunderstorm', soft: 0.92, cloud: 1, scale: 1, deck: 1, hi: 0.7, lo: 0.13, blue: 0.6, deckScale: 0.62, rough: 1, veil: 0.12, shower: 1, wind: 4.5, amb: 0.58, fog: 3.6, rain: 1, snow: 0, light: 0.25, adhesion: 0.68, dark: 0.95, lightning: true },
 };
 // What the camera makes of the light, by the height of the sun in degrees. Outdoors the light falls ten thousand times from noon to the end of
 // dusk; eye and film follow it most of the way, and these rows say how much of the fall is left: sky = mean brightness of the dome, sun = the
@@ -264,8 +265,8 @@ export class SkySystem {
     const closed = clamp(dust * 0.5 + w.dark * 0.8, 0, 1); for (const c of [hor, to, away]) { c.lerp(over, closed); c.lerp(new THREE.Color(0.02, 0.03, 0.055), night * night); if (w.deck > 0.9) c.lerp(new THREE.Color().copy(U.deckHi.value).lerp(U.deckLo.value, 0.35), 0.6 * (1 - night)); } top.lerp(over, w.dark * 0.85);
     U.cHor.value.copy(hor); this.horizon = hor; this.zenith = top; const flat = clamp(w.veil || 0, 0, 1) * 0.7 + (w.deck > 0.9 ? 0.3 : 0); ['r', 'g', 'b'].forEach((q, i) => { HAZE[i] = lerp(Math.min(3.2, to[q] / Math.max(1e-4, hor[q])), 1, flat); HAZE[4 + i] = lerp(away[q] / Math.max(1e-4, hor[q]), 1, flat); });
     // the one light with shadows: the sun, and long after sunset the moon. Between the two it is out, and changes its place unseen
-    const sunI = bySun('sun', deg) * w.light, moonI = sunI > 0 ? 0 : 0.38 * smooth(0.42, 0.95, night) * (1 - w.dark * 0.6); this.moonlit = sunI <= 0; this.sun.intensity = sunI + moonI; if (this.moonlit) this.sun.color.setRGB(0.55, 0.68, 1.0); else this.sun.color.copy(sunCol);
-    this.hemi.intensity = fill * lerp(1, 1.12, w.dark) * lerp(w.amb || 1, 1, night);
+    const all = bySun('sun', deg) * w.light, sunI = all * (1 - (w.soft || 0)), moonI = sunI > 0 ? 0 : 0.38 * smooth(0.42, 0.95, night) * (1 - w.dark * 0.6); this.moonlit = sunI <= 0; this.sun.intensity = sunI + moonI; if (this.moonlit) this.sun.color.setRGB(0.55, 0.68, 1.0); else this.sun.color.copy(sunCol);
+    this.hemi.intensity = fill * lerp(1, 1.12, w.dark) * lerp(w.amb || 1, 1, night) + (all - sunI) * Math.max(0.12, sinS) * 0.95;
     const groundC = new THREE.Color(
       this.region === 'rajasthan' ? 0xa88d66
         : this.region === 'deccan' ? 0x8a6443
@@ -307,7 +308,7 @@ export class SkySystem {
   }
   dispose() { this.work = null; this.sun.shadow.dispose(); this.tex.dispose(); if (this.envRT) this.envRT.dispose(); this.pmrem.dispose(); if (this.scene.environment === (this.envRT && this.envRT.texture)) this.scene.environment = null; }
   // mist on the ground: a thin veil after sunrise, some at dusk and by night, more in wet air
-  lowMist(k) { const w = { rain: 0.0005, monsoon: 0.0007, storm: 0.0006, fog: 0.0016, cloudy: 0.0002, snow: 0.0004 }[this.weatherId] || 0; return k * (0.00125 * (this.morning || 0) + 0.0003 * (this.evening || 0) + 0.0004 * this.night) + w; }
+  lowMist(k) { const w = { rain: 0.0003, monsoon: 0.0004, storm: 0.0004, fog: 0.0012, cloudy: 0.0001, snow: 0.0002 }[this.weatherId] || 0; return k * (0.00045 * (this.morning || 0) + 0.00012 * (this.evening || 0) + 0.0002 * this.night) + w; }
   get visibility() { return 1 / (this.weather.fog * (1 + this.night)); }
   update(dt, focus, camera) {
     this.t += dt; this.uni.time.value += dt * (this.weather.wind || 1);

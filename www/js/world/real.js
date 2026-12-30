@@ -262,7 +262,7 @@ export class RealLand {
     }
     yield; const idx = [], holed = (s) => T.some((t) => s >= t.s0 && s <= t.s1), [dl, dr] = this.bore.top;
     for (let r = 0; r < rowS.length - 1; r++) for (let c = 0, gate = holed(rowS[r]) !== holed(rowS[r + 1]); c < cols - 1; c++) { if (gate && c > 0 && c < cols - 2 && D[c - 1] >= dl && D[c] <= dr) continue; const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
-    return this.mesh(pos, uv, col, land, bake, sky, idx, mat);
+    const m = this.mesh(pos, uv, col, land, bake, sky, idx, mat); let lo = 1e9, hi = -1e9; for (let i = 1; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]); } m.castShadow = hi - lo > 6; return m; // the walls of a cutting shade the track (far hills are in the baked light, skyAt)
   }
   // Squares of land all have the same number of points, so their meshes are used over and over (no new memory while driving)
   takeTile() {

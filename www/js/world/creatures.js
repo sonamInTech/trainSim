@@ -573,7 +573,7 @@ function makeIM(kind, list, lo, origin, shadows) {
     buf[3].set([ac.r, ac.g, ac.b, c.phase ?? i * 1.7], i * 4); buf[4].set([c.mode || 0, rest, 0, 0], i * 4);
   });
   buf.forEach((b, j) => g.setAttribute('i' + j, new THREE.InstancedBufferAttribute(b, 4)));
-  im.castShadow = shadows; im.receiveShadow = false; if (shadows) im.customDepthMaterial = creatureDepthMat(tex); im.computeBoundingSphere(); im.frustumCulled = true;
+  im.castShadow = shadows; im.userData.shadeTo = 1; im.receiveShadow = false; if (shadows) im.customDepthMaterial = creatureDepthMat(tex); im.computeBoundingSphere(); im.frustumCulled = true;
   return im;
 }
 // Static crowds get a LOD object: full detail near, a light build beyond `far` metres.
@@ -609,7 +609,7 @@ const CROWD_TO = [48, 120, 750];
 export class Crowd extends THREE.Group {
   constructor(kind, list, { shadows = true } = {}) {
     super(); if (LITE) shadows = false; const O = new V3(), n = this.n = list.length; this.name = 'people'; this.userData.dynamic = true; this.isCrowd = true; this.dirty = true; this.level = new Uint8Array(n);
-    this.sets = [LITE, true, 2].map((lo, L) => { const im = makeIM(kind, list, lo, O, shadows && L < 2); im.frustumCulled = false; im.userData.castOrig = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; this.add(im); return im; });
+    this.sets = [LITE, true, 2].map((lo, L) => { const im = makeIM(kind, list, lo, O, shadows && L < 2); im.boundingSphere = new THREE.Sphere(new V3(), 1e5); /* people are chosen one by one below; the shadow maps still ask shadeTo */ im.userData.castOrig = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; this.add(im); return im; });
     this.m = this.sets[0].instanceMatrix.array.slice(); this.a = [0, 1, 2, 3, 4].map((j) => this.sets[0].geometry.attributes['i' + j].array.slice()); this.sel = this.sets.map(() => new Int32Array(n).fill(-1)); this.k = [0, 0, 0];
   }
   setMatrixAt(i, m4) { m4.toArray(this.m, i * 16); }
