@@ -110,6 +110,8 @@ def route(line):
         if line=='mithila' and 57000<a<57500: t='girder'
         if line=='tirhut' and 122000<a<124000: t='viaduct'
         if line=='tirhut' and 117000<a<118500: t='doubledeck'
+        if t=='chenab': # an ordinary viaduct comes before the great bridge; arch = crown of the arch, set so that both feet stand on the rock (www/js/world/chenab.js)
+            w=28736;br+=[dict(s=a+(w-a)*(i+.5)/2,len=(w-a)/2,type='viaduct',depth=round(dep(a+(w-a)*i/2,a+(w-a)*(i+1)/2),1),more=1) for i in (0,1)];a=w;L=b-a;br.append(dict(s=round((a+b)/2),len=int(L),type=t,arch=29152,depth=round(d,1),name=nm));continue
         # a very long bridge is built in lengths, or it would not stand there until its middle comes near
         k=max(1,round(L/492)) if t in('doubledeck','viaduct') and L>800 else 1
         for i in range(k): br.append(dict(s=round(a+L*(i+.5)/k,2) if k>1 else round((a+b)/2),len=round(L/k,2) if k>1 else int(L),type=t,depth=round(dep(a+L*i/k,a+L*(i+1)/k) if k>1 else d,1),**({'more':1} if i<k-1 else {}),**({'name':nm} if nm and i==0 else {})))

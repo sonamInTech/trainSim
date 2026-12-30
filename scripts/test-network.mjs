@@ -1013,4 +1013,15 @@ if (mine(0)) {
   const r = spawnSync(process.execPath, ['--no-warnings', fileURLToPath(new URL('./audit-highways.mjs', import.meta.url)), ...Object.keys(ROUTES)], { encoding: 'utf8' }); if (r.status !== 0) throw new Error('a road is not on the land: ' + r.stdout + r.stderr);
   console.log('24. ' + r.stdout.trim().split('\n').at(-1) + '.');
 }
+// 25. No signal, no points and no station in a tunnel (Sona, 31 Dec 2026), on every line; a long bridge in lengths has no gap; the Chenab bridge stands on both slopes
+if (mine(1)) {
+  const { ROUTES } = await import('../www/js/world/route.js'), { REAL } = await import('../www/js/data/real/lines.js'), { chenabWorks } = await import('../www/js/world/chenab.js'); let holes = 0, checked = 0;
+  const made = [['NDLS', 'SINA'], ['CSMT', 'PUNE'], ['KLK', 'SML']].map(([a, b]) => { const c = planJourney(a, b); return synthesizeCorridorRoute({ fromCode: a, toCode: b, stopCodes: c?.stops?.map?.((q) => q.code || q) || [a, b] }); }).filter(Boolean);
+  for (const route of [...Object.values(REAL), ...Object.values(ROUTES).filter((r) => !r.real), ...made]) { if (!route.tunnels?.length) continue; const P = new Path(route), L = buildLayout(route, P), net = new RailwayNetworkManager(route, P, L); holes += route.tunnels.length;
+    for (const g of [...net.signals, ...L.signals]) { checked++; const t = route.tunnels.find((t) => g.s > t.s0 - 14 && g.s < t.s1 + 14); if (t) throw new Error(`${route.id}: signal at ${Math.round(g.s)} in the tunnel ${Math.round(t.s0)} to ${Math.round(t.s1)}`); }
+    for (const r of net.stations) for (const t of route.tunnels) if (t.s1 > r.st.s0 && t.s0 < r.st.s1) throw new Error(`${route.id}: ${r.st.name} lies in a tunnel`); }
+  for (const route of Object.values(REAL)) route.bridges.forEach((b, i) => { const n = route.bridges[i + 1]; if (b.more && Math.abs(b.s + b.len / 2 - n.s + n.len / 2) > 0.6) throw new Error(`${route.id}: gap in the bridge at ${b.s}`); });
+  const c = REAL.r_kashmir.bridges.find((b) => b.type === 'chenab'); if (!c || c.arch - 412 < c.s - c.len / 2 - 6 || c.arch + 412 > c.s + c.len / 2 || chenabWorks(REAL.r_kashmir.bridges).length !== 2) throw new Error('the Chenab bridge has lost its arch');
+  if (holes < 100 || checked < 300) throw new Error('too few tunnels looked at'); console.log(`25. ${holes} tunnels, ${checked} signals: none of them stands in a tunnel.`);
+}
 if (PART === undefined) console.log('ALL TESTS PASSED!');

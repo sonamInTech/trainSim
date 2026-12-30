@@ -69,7 +69,7 @@ function boxOf(o) {
 }
 // One look round from one place
 class Look {
-  constructor() { this.H = RINGS.map(() => new Float32Array(RAYS)); this.ex = this.ey = this.ez = 0; this.slack = 1; this.mid = 0; this.half = 1; this.step = 1; }
+  constructor() { this.bore = null; /* inside a tunnel: its two mouths, see through() */ this.H = RINGS.map(() => new Float32Array(RAYS)); this.ex = this.ey = this.ez = 0; this.slack = 1; this.mid = 0; this.half = 1; this.step = 1; }
   // may a round place be in the picture at all?
   toward(x, z, r) { x -= this.ex; z -= this.ez; const D = Math.hypot(x, z); return D < r * 1.05 || Math.abs(turn(Math.atan2(z, x) - this.mid)) < this.half + r / D * 1.6; }
   // a wall from ground to `top` between two points
@@ -85,14 +85,19 @@ class Look {
   fill(a, b, far, near, top) {
     let i = Math.ceil((a + this.half) / this.step), j = Math.floor((b + this.half) / this.step); if (i < 0) i = 0; if (j >= RAYS) j = RAYS - 1; if (i > j) return; let r = 0; while (r < RINGS.length && RINGS[r] < far) r++; if (r === RINGS.length) return; const h = top - 0.3 - this.ey, q = h > 0 ? h / (far + this.slack) : h / (near - this.slack), A = this.H[r]; for (; i <= j; i++) if (A[i] < q) A[i] = q;
   }
+  // From inside a tunnel the world outside is seen only through a mouth. mouths: [x, z, half its width]; the thing: its corners seen from the eye
+  through(P) {
+    const k = this.slack; for (const [mx, mz, w] of this.bore) { const x = mx - this.ex, z = mz - this.ez, D = Math.hypot(x, z) - k; if (D < 14) return true; const m = Math.atan2(z, x), h = Math.atan((w + k) / D); let lo = 9, hi = -9, far = 0; for (let i = 0; i < P.length; i += 2) { const t = turn(Math.atan2(P[i + 1], P[i]) - m), d = Math.hypot(P[i], P[i + 1]); if (t < lo) lo = t; if (t > hi) hi = t; if (d > far) far = d; } if (far > D - 8 && (hi - lo > Math.PI || lo < h && hi > -h)) return true; } return false;
+  }
   // is a box (see boxOf) out of sight? more: how much larger it may be than given
   hides(b, more = 0) {
+    if (this.bore) { const x = b.x - this.ex, z = b.z - this.ez, l = b.l, w = b.w; if (Math.abs(x * b.c + z * b.s) < l + 2 && Math.abs(z * b.c - x * b.s) < w + 2) return !this.through([1, 0, 0, 1, -1, 0, 0, -1].map((v) => v * (l + w))); const P = []; for (let i = 0; i < 4; i++) { const e = i & 1 ? l : -l, f = i & 2 ? w : -w; P.push(x + e * b.c - f * b.s, z + e * b.s + f * b.c); } return !this.through(P); }
     if (!this.toward(b.x, b.z, b.l + b.w + more)) return false; const x = b.x - this.ex, z = b.z - this.ez, l = b.l + more, w = b.w + more, u = x * b.c + z * b.s, v = z * b.c - x * b.s, du = Math.max(0, Math.abs(u) - l), dv = Math.max(0, Math.abs(v) - w), near = Math.hypot(du, dv) - this.slack; if (near < RINGS[0]) return false;
     const m = Math.atan2(z, x), t = turn(m - this.mid); let lo = 9, hi = -9, far = 0; for (let i = 0; i < 4; i++) { const e = i & 1 ? l : -l, f = i & 2 ? w : -w, X = x + e * b.c - f * b.s, Z = z + e * b.s + f * b.c, q = turn(Math.atan2(Z, X) - m), d = Math.hypot(X, Z); if (q < lo) lo = q; if (q > hi) hi = q; if (d > far) far = d; }
     return this.below(t + lo, t + hi, near, far, b.y1);
   }
   // the same for a round thing: a tree
-  ball(x, z, r, top) { x -= this.ex; z -= this.ez; const D = Math.hypot(x, z), near = D - r - this.slack; if (near < 90) return false; const t = turn(Math.atan2(z, x) - this.mid), h = r / D * 1.02; return this.below(t - h, t + h, near, D + r, top); }
+  ball(x, z, r, top) { x -= this.ex; z -= this.ez; const D = Math.hypot(x, z), near = D - r - this.slack; if (this.bore) { const k = r / (D || 1), u = z * k, v = x * k; return !this.through([x - u, z + v, x + u, z - v, x + v, z + u]); } if (near < 90) return false; const t = turn(Math.atan2(z, x) - this.mid), h = r / D * 1.02; return this.below(t - h, t + h, near, D + r, top); }
   below(a, b, near, far, top) {
     let i = Math.floor((a + this.half) / this.step), j = Math.ceil((b + this.half) / this.step); if (j < 0 || i >= RAYS) return false; if (i < 0) i = 0; if (j >= RAYS) j = RAYS - 1; let r = 0; while (r + 1 < RINGS.length && RINGS[r + 1] <= near) r++; const h = top - this.ey, q = h > 0 ? h / near : h / (far + this.slack), A = this.H[r]; for (; i <= j; i++) if (A[i] <= q) return false; return true;
   }
@@ -102,7 +107,7 @@ export class Panorama {
   constructor() { this.now = new Look(); this.next = new Look(); this.on = false; this.done = 0; this.hid = new Set(); this.cars = []; this.job = null; this.wait = null; this.rest = 0; this.took = 0.1; this.vel = new THREE.Vector3(); this.last = null; this.stats = { missed: 0, used: 0 }; }
   ball(x, z, r, top) { return this.now.ball(x, z, r, top); }
   show() { for (const o of this.hid) o.layers.mask = 1; this.hid.clear(); /* hidden things keep a layer that only the shadow maps look at */ for (const v of this.cars) v.occ = false; this.cars = []; if (this.on) { this.on = false; this.done++; } }
-  // once a picture. src: { walls(look): what stands in the way (houses as six numbers, land as a list of walls), root: what to test, trains(): cars that move by themselves, shade: how far shadows are thrown }
+  // once a picture. src: { bore(): the mouths of the tunnel the camera is in, or null, walls(look): what stands in the way (houses as six numbers, land as a list of walls), root: what to test, trains(): cars that move by themselves, shade: how far shadows are thrown }
   update(dt, view, camera, src, budget = 1.2) {
     const p = view.cam, L = this.last ||= p.clone(); if (dt > 0) { V.copy(p).sub(L).divideScalar(dt); if (V.length() > 90) this.vel.set(0, 0, 0); else this.vel.lerp(V, 0.35); } L.copy(p);
     if (this.on && !this.now.holds(p)) this.show();
@@ -119,12 +124,12 @@ export class Panorama {
   }
   *pass(view, camera, src) {
     const N = this.next, v = this.vel, T = this.took, go = Math.hypot(v.x, v.z); N.slack = Math.min(5, 0.6 + go * T * 0.6); N.ex = view.cam.x + v.x * T * 1.45; N.ey = view.cam.y + v.y * T * 1.45; N.ez = view.cam.z + v.z * T * 1.45;
-    const P = camera.projectionMatrix.elements, f = view.dir, tilt = Math.hypot(f.x, f.z); N.mid = Math.atan2(f.z, f.x); N.half = Math.min(3.1, Math.atan(1 / P[0]) / Math.max(0.35, tilt) + 0.3); N.step = 2 * N.half / (RAYS - 1); for (const A of N.H) A.fill(-1e9); yield; if (tilt < 0.35) { this.show(); this.rest = 0.3; return; }
-    let n = 0, hills = false; for (const q of src.walls(N)) { if (q.length === 6) N.house(...q); else for (let i = 0; i < q.length; i += 5) { N.wall(q[i], q[i + 1], q[i + 2], q[i + 3], q[i + 4]); if (i % 500 === 495) yield; hills = true; } if (++n % 64 === 0) yield; } yield;
+    const P = camera.projectionMatrix.elements, f = view.dir, tilt = Math.hypot(f.x, f.z); N.mid = Math.atan2(f.z, f.x); N.half = Math.min(3.1, Math.atan(1 / P[0]) / Math.max(0.35, tilt) + 0.3); N.step = 2 * N.half / (RAYS - 1); for (const A of N.H) A.fill(-1e9); yield; N.bore = src.bore(); if (tilt < 0.35 && !N.bore) { this.show(); this.rest = 0.3; return; }
+    let n = 0, hills = !!N.bore; if (!N.bore) for (const q of src.walls(N)) { if (q.length === 6) N.house(...q); else for (let i = 0; i < q.length; i += 5) { N.wall(q[i], q[i + 1], q[i + 2], q[i + 3], q[i + 4]); if (i % 500 === 495) yield; hills = true; } if (++n % 64 === 0) yield; } yield;
     for (let r = 1; r < RINGS.length; r++) { const A = N.H[r], B = N.H[r - 1]; for (let i = 0; i < RAYS; i++) if (A[i] < B[i]) A[i] = B[i]; if (r % 7 === 0) yield; } yield;
     const hide = [], cars = [], list = []; let k = 0; const walk = (o) => { if (!o.visible || o.isCrowd) return; if (o.isMesh && o.frustumCulled && !o.userData.lodSet) list.push(o); const C = o.children; for (let i = 0; i < C.length; i++) walk(C[i]); }; for (const c of src.root.children) { walk(c); if (list.length > k + 150) { k = list.length; yield; } } k = 0;
-    for (const o of list) { const u = o.userData; if (u.obb === undefined) { u.obb = boxOf(o); if (u.obb && u.obb.n > 4000) yield; } if (u.obb && N.hides(u.obb) && (!(u.castOrig ?? o.castShadow) || Math.hypot(u.obb.x - N.ex, u.obb.z - N.ez) - u.obb.l > src.shade)) hide.push(o); if (++k % 60 === 0) yield; }
-    for (const [veh, b] of src.trains()) { if (Math.hypot(b.x - N.ex, b.z - N.ez) > src.shade + 15 && N.hides(b, 1)) cars.push(veh); if (++k % 40 === 0) yield; }
+    for (const o of list) { const u = o.userData; if (u.bore) continue; /* lies inside a tunnel: the hill that holds it does not hide it */ if (u.obb === undefined) { u.obb = boxOf(o); if (u.obb && u.obb.n > 4000) yield; } if (u.obb && N.hides(u.obb) && (N.bore || !(u.castOrig ?? o.castShadow) || Math.hypot(u.obb.x - N.ex, u.obb.z - N.ez) - u.obb.l > src.shade)) hide.push(o); if (++k % 60 === 0) yield; }
+    if (!N.bore) for (const [veh, b] of src.trains()) { if (Math.hypot(b.x - N.ex, b.z - N.ez) > src.shade + 15 && N.hides(b, 1)) cars.push(veh); if (++k % 40 === 0) yield; }
     Object.assign(this.stats, { walls: n, of: list.length, hid: hide.length, cars: cars.length, slack: N.slack, took: T }); if (hide.length + cars.length * 8 < 40 && !hills) { this.show(); this.rest = 1.5; return; } this.wait = [hide, cars];
   }
 }

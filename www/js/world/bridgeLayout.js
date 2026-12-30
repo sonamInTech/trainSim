@@ -26,5 +26,5 @@ export function dressBridge(br, region = 'gangetic', real = false) {
   br.stone = { rajasthan: 'red', ghats: 'basalt', konkan: 'laterite', kerala: 'laterite', himalaya: 'grey', foothill: 'grey', deccan: 'grey', coalbelt: 'grey', coastal_tn: 'grey', coastal_ap: 'grey', assam: 'grey' }[region] || 'buff'; return br;
 }
 // all bridges of a line; regionAt(s): the region the line runs through there
-export function dressBridges(route, regionAt) { for (const b of route.bridges || []) dressBridge(b, regionAt(b.s), !!route.real); return route.bridges || []; }
+export function dressBridges(route, regionAt) { (route.bridges || []).forEach((b, i, L) => { dressBridge(b, regionAt(b.s), !!route.real); if (b.more && L[i + 1]) { L[i + 1].from = 1; b.join = L[i + 1].type !== 'chenab'; } }); /* from, join: a long bridge in lengths has piers there, no end walls */ return route.bridges || []; }
 export const openDeck = (b) => !b.kind || !!OPEN[b.kind]; // no ballast on it

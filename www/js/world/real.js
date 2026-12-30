@@ -15,7 +15,8 @@ import { WAYS } from '../data/real/ways.js';
 import { PondBed } from './pondBed.js';
 import { decodeLine, footprint, crossTrackRadius, mapped, gridPoint } from './corridor.js';
 import { Ground } from './terrain.js';
-import { section, cutSlope, CREST, ROOF } from './tunnel.js';
+import { chenabWorks } from './chenab.js';
+import { section, roomOf, cutSlope, CREST, ROOF } from './tunnel.js';
 import { Builder, buildHouse, KINDS } from './buildings.js';
 import { cityLook, rollHouse, shrineOf } from './cityStyles.js';
 import { villageLook, villageHouse, SHRINES, CIVIC, ICONS } from './landmarks.js';
@@ -232,6 +233,8 @@ export class RealLand {
   bare(s, d, small) {
     if (small && this.gate(s, d, 0.3)) return true;
     if (this.inYard(s, d, small ? 1 : 5)) return true;
+    if (Math.abs(d) < 17 && this.route.tunnels.some((t) => s > t.s0 - 27 && s < t.s0 + 4 || s > t.s1 - 4 && s < t.s1 + 27)) return true; // walls and drains in front of a tunnel
+    if (Math.abs(d) < 31) for (const [a, b] of this.concrete ||= chenabWorks(this.route.bridges)) if (s > a && s < b) return true;
     if (!small && (d < this.mid ? this.mid - d < 21 : d - this.mid < 15.5) && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and on the left the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
     if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x, z, small ? 3.6 : 8)) return true;
@@ -280,7 +283,20 @@ export class RealLand {
       pos[o * 3] = x; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z; nor[o * 4] = -gx * l; nor[o * 4 + 1] = l; nor[o * 4 + 2] = -gz * l; uv[o * 2] = x / 1200; uv[o * 2 + 1] = 1 - (d + 620) / 1240; this.paint(x, z, Math.hypot(gx, gz), Math.max(8, c * 0.45), col, land, o);
       if (!this.hilly) { sky[o * 4] = 255; bake.fill(0, o * 4, o * 4 + 4); } else if (i % 2 && j % 2 === 0 || j % 2) { const p = j % 2 ? o - n - 1 : o - 1; for (let e = 0; e < 4; e++) bake[o * 4 + e] = bake[p * 4 + e]; sky[o * 4] = sky[p * 4]; } else this.skyAt(x, z, H[k], bake, sky, o); } }
     let o = (n + 1) * (n + 1); const deep = 3 + c * 0.5; for (const [f] of EDGE) for (let i = 0; i <= n; i++, o++) { const a = f(i, n, n + 1); for (const [B, k] of [[pos, 3], [uv, 2], [col, 4], [land, 4], [nor, 4], [bake, 4], [sky, 4]]) for (let e = 0; e < k; e++) B[o * k + e] = B[a * k + e]; pos[o * 3 + 1] -= deep; }
-    for (const k in A) A[k].needsUpdate = true; m.geometry.boundingSphere.center.set(x0 + size / 2, (lo + hi) / 2, z0 + size / 2); m.geometry.boundingSphere.radius = Math.hypot(size * 0.71, (hi - lo) / 2 + deep); m.userData.obb = undefined; m.userData.walls = this.hilly && hi - lo > 12 ? groundWalls(pos, n + 1, n + 1, size > 1000 ? 2 : 4, size > 1000 ? 2 : 4) : null; return m;
+    this.openBores(m, pos, x0, z0, size); for (const k in A) A[k].needsUpdate = true; m.geometry.boundingSphere.center.set(x0 + size / 2, (lo + hi) / 2, z0 + size / 2); m.geometry.boundingSphere.radius = Math.hypot(size * 0.71, (hi - lo) / 2 + deep); m.userData.obb = undefined; m.userData.walls = this.hilly && hi - lo > 12 ? groundWalls(pos, n + 1, n + 1, size > 1000 ? 2 : 4, size > 1000 ? 2 : 4) : null; return m;
+  }
+  // A triangle of a square of land that would lie across the bore of a tunnel, or across the cutting in front of its mouth, is left out: the
+  // fine strip beside the rails carries the land there. Without this a sheet of earth stood 20 m behind every mouth.
+  openBores(m, pos, x0, z0, size) {
+    const g = m.geometry, n = N_TILE, c = size / n, G = n + 1, S = this.bore, [dl, dr] = roomOf(!!this.route.double), P = this.path, p = {}, h = Math.max(0.8, c / 24), deep = 3 + c * 0.5, SK = n * n * 6; if (g.index !== this.tileIdx) g.setIndex(this.tileIdx); if (c > 50) return; // coarser ones only stand beyond the strip
+    let ix = null; const drop = (o) => { if (!ix) { ix = m.userData.cut ||= new THREE.BufferAttribute(new Uint16Array(this.tileIdx.count), 1); ix.array.set(this.tileIdx.array); } ix.array[o + 1] = ix.array[o + 2] = ix.array[o]; };
+    for (const t of this.route.tunnels) for (let a = t.s0 - 70; a < t.s1 + 70; a += size / 4) { P.at(a, p); if (p.x < x0 - size * 0.4 || p.x > x0 + size * 1.4 || p.z < z0 - size * 0.4 || p.z > z0 + size * 1.4) continue;
+      const b = Math.min(a + size / 4, t.s1 + 70), rows = 9, was = new Int8Array(rows), tri = new Int32Array(rows).fill(-1); for (let s = a; s < b + h; s += h) { P.at(s, p); const top = (s > t.s0 && s < t.s1 ? S.cy + S.rise + 0.4 : 9) + c * 0.04;
+        for (let r = 0; r < rows; r++) { const d = dl + (dr - dl) * r / (rows - 1), x = (p.x - Math.sin(p.h) * d - x0) / c, z = (p.z + Math.cos(p.h) * d - z0) / c; if (x < 0 || z < 0 || x >= n || z >= n) { tri[r] = -1; continue; }
+          const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, k = j * G + i, Y = (q) => pos[q * 3 + 1], lower = u + v < 1, y = (lower ? Y(k) + (Y(k + 1) - Y(k)) * u + (Y(k + G) - Y(k)) * v : Y(k + G + 1) + (Y(k + G) - Y(k + G + 1)) * (1 - u) + (Y(k + 1) - Y(k + G + 1)) * (1 - v)) - p.y, o = (j * n + i) * 6 + (lower ? 0 : 3), st = y < -0.45 ? -1 : y > top ? 1 : 0;
+          if (!st || tri[r] >= 0 && was[r] * st < 0) { drop(o); if (tri[r] >= 0) drop(tri[r]); } was[r] = st; tri[r] = o;
+          if (y > -0.45 && y - deep < top) for (const [e, w, q] of [[0, z, i], [1, n - z, i], [2, x, j], [3, n - x, j]]) if (w * c < h * 2 + 1) { drop(SK + (e * n + q) * 6); drop(SK + (e * n + q) * 6 + 3); } } } } // the skirt of the square
+    if (ix) { ix.needsUpdate = true; g.setIndex(ix); }
   }
   // which squares are wanted from here: fine ones round the viewer, coarse ones further off; an old one stays until the new is ready
   layTiles(x, z) {
@@ -413,14 +429,14 @@ export class RealLand {
   *makeWater(D) {
     const g = new THREE.Group(), pos = [], idx = [], [ox, oz] = D.o; let n = 0;
     for (const [, , rings] of D.water) { if (++n % 4 === 0) yield; const V = rings.map((r) => { const o = []; for (let i = 0; i < r.length; i += 3) o.push(new THREE.Vector2(r[i] + ox, r[i + 1] + oz)); return o; }), o = pos.length / 3; for (const r of rings) for (let i = 0; i < r.length; i += 3) pos.push(r[i] + ox, r[i + 2] / 10, r[i + 1] + oz); const A = V.flat(); for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(V[0], V.slice(1))) { if (!A[a] || !A[b] || !A[c]) continue; if ((A[b].x - A[a].x) * (A[c].y - A[a].y) - (A[b].y - A[a].y) * (A[c].x - A[a].x) > 0) idx.push(o + a, o + c, o + b); else idx.push(o + a, o + b, o + c); } }
-    if (idx.length) { const G = new THREE.BufferGeometry(), m = pos.length / 3, nor = new Int8Array(m * 4), uv = new Float32Array(m * 2); for (let i = 0; i < m; i++) { nor[i * 4 + 1] = 127; uv[i * 2] = pos[i * 3] / 20; uv[i * 2 + 1] = pos[i * 3 + 2] / 20; } G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setIndex(idx); const w = new THREE.Mesh(G, this.route.works ? (FARM.pond ||= waterMaterial(0x3b5a3a, { opacity: 1, scale: 0.12, flow: [0.03, 0.012] })) : featureMats().river); /* ponds and rivers of Bihar are green and silty */ w.receiveShadow = true; g.add(w); } return g;
+    if (idx.length) { const G = new THREE.BufferGeometry(), m = pos.length / 3, nor = new Int8Array(m * 4), uv = new Float32Array(m * 2); for (let i = 0; i < m; i++) { nor[i * 4 + 1] = 127; uv[i * 2] = pos[i * 3] / 20; uv[i * 2 + 1] = pos[i * 3 + 2] / 20; } G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setIndex(idx); const w = new THREE.Mesh(G, this.route.works ? (FARM.pond ||= waterMaterial(0x3b5a3a, { opacity: 1, scale: 0.12, flow: [0.03, 0.012] })) : this.route.region === 'himalaya' ? (FARM.snow ||= waterMaterial(0x6d7156, { opacity: 1, scale: 0.09, flow: [0.05, 0.02] })) : featureMats().river); /* ponds and rivers of Bihar are green and silty, the Chenab carries the grey-green rock flour of the glaciers */ w.receiveShadow = true; g.add(w); } return g;
   }
   /* ---------- what cannot be seen is not drawn ---------- */
   // Occlusion: a square of houses or a stretch of forest behind a hill. Its top is hidden when the land stands higher than the line of
   // sight to it anywhere on the way.
   hidden(cam, x, z, top) { const dx = x - cam.x, dz = z - cam.z, dy = top - cam.y, L = Math.hypot(dx, dz); if (L < 260) return false; const n = Math.min(14, 4 + L / 140 | 0); for (let i = 1; i < n; i++) { const t = i / n; if (t * L < 60 || (1 - t) * L < 90) continue; if (this.raw(cam.x + dx * t, cam.z + dz * t) > cam.y + dy * t + 4) return true; } return false; }
   cull(cam, groups) {
-    const T = this.route.tunnels, q = this.near(cam.x, cam.z), under = q && T.some((t) => q.s > t.s0 + 45 && q.s < t.s1 - 45) && Math.abs(q.d - this.mid) < 9 && cam.y < this.path.at(q.s, SP).y + 9; this.under = !!under; this.group.visible = !under; let hid = 0;
+    const T = this.route.tunnels, q = this.near(cam.x, cam.z), under = q && T.some((t) => q.s > t.s0 + 900 && q.s < t.s1 - 900) && Math.abs(q.d - this.mid) < 9 && cam.y < this.path.at(q.s, SP).y + 9; this.under = !!under; this.group.visible = !under; let hid = 0;
     if (!under && this.hilly) for (const c of this.cells.values()) { if (c.dist > 2800) continue; if (!c.top) c.top = this.raw(c.x + 250, c.z + 250) + 18; let h = c.dist > 200; for (const [a, b] of [[250, 250], [0, 0], [500, 500], [0, 500], [500, 0]]) { if (!h) break; h = this.hidden(cam, c.x + a, c.z + b, Math.max(c.top, this.raw(c.x + a, c.z + b) + 16)); } if (h) hid++; if (c.occ !== h) { c.occ = h; this.showCell(c); } }
     for (const [g, x, z, top] of groups) { const h = under || (this.hilly && this.hidden(cam, x, z, top)); if (h) hid++; g.visible = !h; } this.hid = hid;
   }

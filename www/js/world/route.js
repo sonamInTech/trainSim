@@ -207,6 +207,15 @@ function clearBridges(route, stations, length) {
   }
 }
 
+// A tunnel begins behind the last signal of a station and ends before its first one: the bore has room for the running line alone, so
+// neither points nor signals may stand in it (Sona, 31 Dec 2026).
+export const TUNNEL_ROOM = 18; // metres that a signal keeps from the mouth of a tunnel
+function clearTunnels(route, stations) {
+  const T = route.tunnels; if (!T) return;
+  for (const st of stations) { const lo = Math.round(st.homeS - TUNNEL_ROOM - 3), hi = Math.round(st.s1 + 60 + st.ladder + 45 + TUNNEL_ROOM + 3); for (const t of T) { if (t.s0 < st.s && t.s1 > lo) t.s1 = lo; if (t.s1 > st.s && t.s0 < hi) t.s0 = hi; } }
+  for (let i = T.length - 1; i >= 0; i--) if (T[i].s1 - T[i].s0 < 40) T.splice(i, 1);
+}
+
 // Operational layout derived from the route: platforms, stop markers, signals, speed limits, boards.
 export function buildLayout(route, path) {
   const plat = { halt: 400, small: 520, medium: 560, suburban: 560, major: 600, junction: 620, terminal: 640 }; // 24-coach platforms at mainline hubs
@@ -221,6 +230,7 @@ export function buildLayout(route, path) {
     return { ...st, site: stationProfile(route, st, path, plats) || (route.real ? null : townProfile(st, plats)), index: i, dead, head: dead ? headed(st) : 0, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, main, fan, lines: stationLines(n, main, from), plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
   });
   if (!route.real) clearBridges(route, stations, path.length);
+  clearTunnels(route, stations);
   planCities(route, stations, path.length); // extent of every city; crossings inside them turn into flyovers
   const signals = [];
   for (const st of stations) {
@@ -229,10 +239,10 @@ export function buildLayout(route, path) {
   }
   for (let i = 0; i < stations.length - 1; i++) {
     const a = stations[i].s1 + 40, b = stations[i + 1].homeS, n = Math.floor((b - a) / 1600);
-    // a signal that would stand in or just inside a tunnel moves out to its approach side
-    const clear = (s) => { for (const t of route.tunnels || []) if (s > t.s0 - 30 && s < t.s1 + 12) return s - t.s0 < (t.s1 - t.s0) / 2 ? t.s0 - 34 : t.s1 + 16; return s; };
+    // no signal in a tunnel: one that would stand there moves to the nearest place in the open, where there is one between this station and the next
+    const T = route.tunnels || [], dark = (s) => T.some((t) => s > t.s0 - TUNNEL_ROOM - 4 && s < t.s1 + TUNNEL_ROOM), clear = (s) => { if (!dark(s)) return s; let best = null; for (const t of T) for (const q of [t.s0 - 34, t.s1 + TUNNEL_ROOM + 4]) if (q > a && q < b && !dark(q) && (best === null || Math.abs(q - s) < Math.abs(best - s))) best = q; return best; };
     // one that ends up right before or behind another is left out: yellow and red must stand a braking distance apart
-    let last = a; for (let k = 1; k <= n; k++) { const s = clear(a + (b - a) * k / (n + 1)); if (s - last < 700 || b - s < 700) continue; signals.push({ s, type: 'auto', name: 'A' }); last = s; }
+    let last = a; for (let k = 1; k <= n; k++) { const s = clear(a + (b - a) * k / (n + 1)); if (s === null || s - last < 700 || b - s < 700) continue; signals.push({ s, type: 'auto', name: 'A' }); last = s; }
   }
   for (const sg of signals) { const m = ((sg.s % 45) + 45) % 45; if (m < 3) sg.s += 3 - m; else if (m > 42) sg.s += 48 - m; for (const c of route.crossings) if (Math.abs(sg.s - c) < 9) for (let u = 10; u < 18; u++) { const q = (((c - u) % 45) + 45) % 45; if (q >= 3 && q <= 42) { sg.s = c - u; break; } } } // clear of the OHE masts and of the road of a level crossing
   signals.sort((p, q) => p.s - q.s);
