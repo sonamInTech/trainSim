@@ -10,7 +10,7 @@ function mats() {
     slab: weather(new THREE.MeshStandardMaterial({ vertexColors: true, map: photo('grain'), roughness: 0.95, color: new THREE.Color().setRGB(2.1, 2.05, 1.95) }), { k: 0.9 }),
   });
 }
-export function* linesideGen(W, s0, s1, seed) {
+export function* linesideGen(W, s0, s1, seed) { s0 = Math.max(s0, W.net.lo); s1 = Math.min(s1, W.net.hi); if (s1 <= s0) return new THREE.Group(); /* nothing behind the buffers */
   const P = W.path, G = W.ground, net = W.net, land = W.land, R = W.route, st = W.layout.stations, g = new THREE.Group(), r = rng(seed), M = mats(), b = new Batch(), at = {}, tun = R.tunnels || [];
   const put = (geo, s, d, y, c, ry = 0) => { P.at(s, at); const h = at.h; b.add(geo, M.plain, at.x - Math.sin(h) * d, y, at.z + Math.cos(h) * d, 0, -h + ry, 0, 1, 1, 1, C(c)); };
   const clear = (s, m) => s > net.lo && s < net.hi && !tun.some((t) => s > t.s0 - m && s < t.s1 + m) && !R.bridges.some((q) => Math.abs(s - q.s) < q.len / 2 + m) && !W.layout.crossings.some((c) => Math.abs(c.s - s) < m);

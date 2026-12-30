@@ -39,6 +39,10 @@ const STOP_MAX = 60;
 // The player never waits longer than this (s) stopped at a red signal: the controller sorts the route out by then.
 const RED_MAX = 50;
 // dispatch order: a train that has stood at a platform for 35 s or more goes first, so its starter clears in time
+// does the player's train call at station i? Everywhere else it runs through (a session without the list calls everywhere)
+const calls = (S, i) => !S.required || S.required.includes(i) && !(S.skipped && S.skipped.has(i));
+// A train this near (m) can be seen: it is never taken off the line, the player waits for it
+const SEEN = 1700;
 const effPri = (t, now) => (t.pri || 0) + (t.platformSince != null && now - t.platformSince > 35 ? 20 : 0);
 const visKey = (c) => `${c.formation}|${c.loco || ''}|${c.livery || ''}|${c.maxCars || ''}`;
 // vehicle lengths of each rake (measured from the builders), so trains run, occupy track and draw as proxies
@@ -352,7 +356,7 @@ export class StationManager {
     for (const [, id] of rec.promises) if (id === train.id) return true;
     const pref = train.dir > 0 ? rec.dnLines : rec.upLines, need = (train.toBranch || train.fromBranch) && rec.junction ? [rec.outer] : pref;
     const used = rec.lines.filter((l) => !this.lineFree(j, l, train)).length, freeLn = need.find((l) => this.lineFree(j, l, train)); if (!freeLn) return false;
-    if (rec.lines.length - used <= 1 && !this.onward(train, j, depth) && !this.originFull(train)) return false;
+    if (rec.lines.length - used <= 1 && !train.isPlayer && !this.onward(train, j, depth) && !this.originFull(train)) return false; // the player may take the last line: whoever comes against him cannot enter the section without one
     rec.promises.set(freeLn, train.id); return true;
   }
   // a train standing at a station whose lines are all taken may have the last line ahead: moving it frees room
@@ -433,7 +437,7 @@ export class RailwayDispatcher {
     if (sg.kind === 'home') {
       // own-direction platform lines, nearest the main line first (single line: up trains prefer the loop)
       let lines = !rec ? [] : t.dir > 0 ? [...rec.dnLines] : [...rec.upLines]; if (!dbl && t.dir < 0 && lines.includes('L2')) lines = ['L2', ...lines.filter((l) => l !== 'L2')];
-      const stopping = t.isPlayer ? (this.tm.session.scheduledMode ? this.tm.session.mustStop(sg.station) : true) : t.stopsAt && t.stopsAt(sg.station);
+      const stopping = t.isPlayer ? calls(this.tm.session, sg.station) : t.stopsAt && t.stopsAt(sg.station);
       if (!dbl && !stopping && t.dir < 0 && rec) lines = [...rec.lines];
       const needL3 = (t.toBranch || t.fromBranch) && rec && rec.junction; if (needL3) lines = [rec.outer];
       const loop = !needL3 && this.shouldLoop(t, rec, stopping);
@@ -483,7 +487,7 @@ export class RailwayDispatcher {
     // the train comes to rest at its own stopping point.
     const target = t.isPlayer ? (S.stations?.[h.station]?.stop ?? rec.st.stop) : t.stopPoint(rec);
     const standing = t.isPlayer
-      ? Math.abs(S.phys.v) < .001 && Math.abs(t.head - target) <= (S.stopConfig?.acceptable ?? 3)
+      ? Math.abs(S.phys.v) < .001 && (Math.abs(t.head - target) <= (S.stopConfig?.acceptable ?? 3) || t.platformSince != null)
       : t.state === 'dwell' && t.dwellAt === h.station;
     const gone = !this.tm.has(f) || (f.tail - far) * t.dir > 0 || fStalledBehind ||
       (h.until != null && (S.elapsed >= h.until || atPlat));
@@ -706,7 +710,7 @@ export class TrainTrafficManager {
   }
   // mission "signal hold": a slow goods train out ahead gives the restrictive aspects a real cause
   slowAhead() {
-    const svc = { no: 'N-4471', title: 'BOXN coal goods', cat: 'goods', dir: 1, stops: new Set(), entry: 'start', exit: 'end' };
+    const svc = { no: 'N-4471', title: 'BOXN coal goods', cat: 'goods', dir: 1, stops: new Set(), entry: 'start', exit: 'end', keep: true };
     this.spawner.placeOnLine(svc, this.player.head + 2600);
   }
   update(dt) {
@@ -715,7 +719,7 @@ export class TrainTrafficManager {
     // the player's own time standing at a platform (dispatch priority after 35 s, see effPri)
     { const pl = this.player, v = dt > 0 ? Math.abs(S.s - (this._lastS ?? S.s)) / dt : 0; this._lastS = S.s;
       const atPlat = v < 0.3 && this.net.stations.some((r) => S.s > r.st.s0 && S.s < r.st.s1 + 30);
-      pl.platformSince = atPlat ? (pl.platformSince ?? S.elapsed) : null; }
+      pl.platformSince = atPlat ? (pl.platformSince ?? S.elapsed) : null; pl.v = v < 90 ? v : 0; }
     if (this.enabled) {
       for (const t of [...this.ai]) {
         t.update(dt);
@@ -786,6 +790,7 @@ export class TrainTrafficManager {
       // boundary entries from the timetable
       for (const svc of this.timetable.list) if (!svc.spawned && svc.tEntry <= S.clock && this.ai.filter((x) => x.state !== 'stabled' && x.state !== 'ended').length < this.cap) { if (this.spawner.tryEntry(svc)) svc.spawned = true; else if (S.clock - svc.tEntry > 1800) svc.spawned = svc.done = true; }
       if ((this.dispT = (this.dispT || 0) + dt) > 0.25) { this.dispT = 0; this.dispatcher.tick(); }
+      if ((this.openT = (this.openT || 0) + dt) > 1) { this.openT = 0; this.openRoad(this.player.v); }
     } else if ((this.dispT = (this.dispT || 0) + dt) > 0.25) { this.dispT = 0; this.dispatcher.tick(); }
     net.update();
     if ((this.cgsT = (this.cgsT || 0) + dt) > 0.5) { this.cgsT = 0; this.updateCoachBoards(); }
@@ -807,6 +812,20 @@ export class TrainTrafficManager {
     for (const tok of net.tokens) { for (const h of [...tok.holders]) if (!alive(h)) tok.holders.delete(h); if (!tok.holders.size) tok.dir = 0; }
     for (const rec of net.stations) for (const [ln, id] of [...rec.promises]) if (!alive(id)) rec.promises.delete(ln);
     for (const sw of net.graph.switches) if (sw.lock != null && !alive(sw.lock)) sw.lock = null;
+  }
+  // Is the road through station i set for the player's train, starter included? What is announced and shown as passing really passes.
+  through(i) { const pl = this.player, st = this.net.stations[i].st; return pl.path.length > 0 && (pl.dir > 0 ? pl.pathEndS() > st.s1 + 45 : pl.pathEndS() < st.s0 - 25); }
+  // A train that does not call runs through. What would still bar its way when it gets there leaves the line in good time, as long as
+  // nobody can see it. A train near by is waited for, and the stop is announced as one (Session.update).
+  openRoad(v) {
+    const S = this.session, pl = this.player, sg = pl.pendingSignal(), net = this.net; if (S.attract || !sg || sg.station == null || !pl.readyFor(sg)) return;
+    if (sg.kind === 'starter' && (sg.station === S.fromIdx || calls(S, sg.station))) return; const d = (sg.s - pl.head) * pl.dir; if (d < 0 || d > Math.max(1300, v * v / 0.7 + 700)) return;
+    const all = net.routes.candidates(sg), c = this.dispatcher.rank(pl, sg, all)[0] || all[0]; if (!c) return; const ids = new Set();
+    for (const sec of c.path) { for (const x of [sec, ...sec.foul]) { for (const o of x.occ) ids.add(o); if (x.res != null) ids.add(x.res); } if (sec.token && sec.token.dir !== 0 && sec.token.dir !== pl.dir) for (const h of sec.token.holders) ids.add(h); }
+    if (!net.double && sg.kind === 'starter') { const nx = net.stations[sg.station + pl.dir]; if (nx && !(pl.dir > 0 ? nx.dnLines : nx.upLines).some((l) => this.stations.lineFree(nx.index, l, pl))) { // no line at the next station: whoever is still on the way there gives his up, else one that stands there
+      const P = [...nx.promises.values()].map((id) => this.byId(id)).filter((t) => t && !t.isPlayer).sort((a, b) => Math.abs(b.head - pl.head) - Math.abs(a.head - pl.head)); const t = P[0] || Object.values(this.stations.occupants(nx.index)).map((id) => this.byId(id)).find((x) => x && !x.isPlayer && x.state !== 'stabled'); if (t) ids.add(t.id); } }
+    ids.delete(pl.id); let n = 0; for (const id of ids) { const t = this.byId(id); if (!t || t.isPlayer || !this.has(t) || t.svc && t.svc.keep || Math.min(Math.abs(t.head - pl.head), Math.abs(t.tail - pl.head)) < SEEN) continue; this.removeAI(t); (this.withdrawn ||= []).push(`${t.no} (road opened)`); n++; }
+    if (n) { this.dispatcher.tick(); net.update(); }
   }
   // withdraw every AI train that holds anything the player's route past this signal needs; returns their numbers
   clearRouteFor(sg) {

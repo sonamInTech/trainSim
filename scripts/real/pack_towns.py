@@ -1,4 +1,4 @@
-"""Packs what town_map.py, town_land.py and yards.py made:  pack_towns.py <work folder>  → www/assets/real/towns/p<k>.json, www/js/data/real/towns.js"""
+"""Packs what town_map.py, town_land.py, yards.py and access.py made:  pack_towns.py <work folder>  → www/assets/real/towns/p<k>.json, www/js/data/real/towns.js"""
 import sys,os,json,glob,gzip,base64,numpy as np
 W=sys.argv[1];R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../www/');C=json.load(open(R+'js/data/corridors.json'))['corridors'];ALL=[s['code'] for s in json.load(open(R+'js/data/stations.json'))['stations']]
 order=[];[order.append(c) for q in C for c in q['stations'] if c not in order];order+=[c for c in ALL if c not in order];b64=lambda b:base64.b64encode(gzip.compress(b,9,mtime=0)).decode()
@@ -17,6 +17,7 @@ for c in order:
     f=f'{W}/{c}.json'
     if not os.path.exists(f) or not os.path.exists(f[:-5]+'_land.json'): miss.append(c);continue
     D=json.load(open(f));L=json.load(open(f[:-5]+'_land.json'));e=dict(h=b64(np.array(D['h'],np.int16).reshape(-1,5).astype('<i2').tobytes()),c=L['c'],nc=L['nc'],s=L['s'],rel=L['rel'],roads=D['roads'],over=D['over'],water=[[t,n if n else 0,*r] for t,n,*r in D['water']],r=rails(c),p=places(c))
+    if os.path.exists(f'{W}/{c}_way.json'): e['w']=json.load(open(f'{W}/{c}_way.json')) # the road to the station's door (access.py)
     rows[c]=[k,D['n'],D['len'],D['side'],round(D['head'],2),round(D['lat'],4),round(D['lon'],4),D['U'],D['o'],D['at'],D.get('num',int(D['side']))];P[c]=e;size+=len(json.dumps(e,separators=(',',':')))
     if size>420000: flush()
 flush()

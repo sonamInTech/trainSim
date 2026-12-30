@@ -948,4 +948,16 @@ if (mine(2)) {
   }
   console.log('Verified',count,'Bihar station builds, yard clearance and both directions at Samastipur.');
 }
+// What is announced as passing passes: where the train is not booked to call, the voice says "will pass" only when the road through the
+// station is promised, and then no signal may stop the train there any more (Session.watchSignalStop, TrainTrafficManager.through).
+if (mine(1)) {
+  const { readFileSync } = await import('node:fs'), { REAL } = await import(pathToFileURL(path.join(wwwDir, 'js/data/real/lines.js')).href), { decodeLine } = await import('../www/js/world/corridor.js'), { Session } = await import('../www/js/game/session.js');
+  let said = 0, called = 0; for (const [id, traffic] of [['r_mithila', 'normal'], ['r_mithila', 'busy'], ['r_tirhut', 'busy']]) {
+    const route = REAL[id]; route.line = decodeLine(route.real, JSON.parse(readFileSync(path.join(wwwDir, 'assets/real', route.real, 'line.json'), 'utf8')).line); const P = new Path(route), L = buildLayout(route, P), net = new RailwayNetworkManager(route, P, L), S = L.stations, to = S.length - 1;
+    const ses = Object.assign(Object.create(Session.prototype), { skipped: new Set(), o: { traffic }, service: null, scheduledMode: false, required: [to], fromIdx: 0, toIdx: to, s: Math.max(485, S[0].stop), prevS: S[0].stop, clock: 36000, elapsed: 0, departAt: 6, stations: S, attract: false, stopState: new Map(), mustStop: () => false, phys: { v: 0 }, consist: { formation: { id: 'lhbmail', name: 'Test' } }, tr: { vmax: 130 }, train: { length: 480 }, flash() {}, app: { camera: { position: new THREE.Vector3() }, scene: new THREE.Scene(), save: { settings: {} }, audio: { announce() {} } }, world: { route, path: P, layout: L, net, lite: false } });
+    let tm; Object.defineProperty(ses, 'traffic', { get: () => tm }); ses.trainLimit = () => Math.min(route.lineSpeed, 130, tm ? tm.player.secLimitAt(ses.s) : 130, ...L.limits.filter((l) => l.s1 > ses.s - 480 && l.s0 < ses.s).map((l) => l.v)); tm = new TrainTrafficManager(ses, { traffic });
+    const word = new Map(); for (let t = 0; t < 1500; t += 0.5) { tm.fastForward(0.5, 0.25, true); const i = S.findIndex((q, j) => j > 0 && j < to && ses.s > q.s0 - 900 && ses.s < q.s1 + 60); if (i < 0) continue; ses.watchSignalStop(); if (!word.has(i) && (ses.signalStop === i || tm.through(i))) { word.set(i, ses.signalStop === i ? 'stop' : 'pass'); word.get(i) === 'pass' ? said++ : called++; } if (tm.pv < 0.3 && word.get(i) === 'pass') throw new Error(`${id} (${traffic}): announced as passing ${S[i].name}, but the train stands there (${tm.player.reason || 'no reason'})`); }
+  }
+  if (said < 12) throw new Error('only ' + said + ' stations were announced as passed, the check says nothing'); console.log(`20. ${said} stations announced as passed were passed without a stop, ${called} signal stops were announced as such.`);
+}
 if (PART === undefined) console.log('ALL TESTS PASSED!');

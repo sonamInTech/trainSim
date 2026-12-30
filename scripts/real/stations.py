@@ -8,6 +8,7 @@ DS=[0,5.3,17.3,22.6,34.6,39.9,51.9,57.2,69.2,74.5] # LINE_DS of the game
 # platforms as published (Wikipedia, railyatri.in), as far as the game's yards hold them; every line of a station in the game has one platform,
 # further tracks come from the map as sidings. at: footbridges known from the same sources and not in the map
 HAND={'ASR':8,'JRC':5,'BEAS':3,'JP':8,'FL':5,'PUNE':6,'LNL':4,'KJT':4,'PRYJ':8,'MZP':3,'CAR':5,'DDU':8,'RN':3,'SWV':3,'SVDK':3};BRIDGES={'PMP':[-62,60],'AKRD':[-20]}
+LEFT={'DDU'} # the main building with its car park stands left of the line, seen on the satellite picture; the map has only the smaller one on the right
 import ast # sizes and lines as set by hand in finish.py, so that a second run gives the same result
 N={}
 for q in ast.parse(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'finish.py'),encoding='utf8').read()).body:
@@ -30,7 +31,7 @@ if sys.argv[1]=='write':
             q=out[k]['st'][st['id']]
             for a in('s','nLines','platLen'): st[a]=q[a]
             st.pop('side',None);st.pop('fobs',None)
-            if q['side']: st['side']=1
+            if q['side'] and st['id'] not in LEFT: st['side']=1
         near=lambda c:any(q['s']-q['platLen']/2-430<c<q['s']+q['platLen']/2+150 for q in o['stations'])
         gone=[c for c in o['crossings'] if near(c)];o['crossings']=[c for c in o['crossings'] if not near(c)];o['lc']={a:w for a,w in o['lc'].items() if int(a) in o['crossings']}
         if gone: print(k,'gates now inside a station, left out:',gone)

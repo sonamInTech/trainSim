@@ -9,6 +9,7 @@ import { clamp, lerp, rng } from '../lib/util.js';
 import { stationHalf, stationDepth, stationBridges, turnShift } from './station.js';
 import { housePlace } from './stationHouse.js';
 import { headEdge } from './terminus.js';
+import { findWay } from './way.js';
 
 const COL = 3; export const HALF = [5.4, 4.2, 3.2, 2.2, 1.5];
 export const rankOf = (st) => (st.size === 'halt' || st.category === 'rural_halt' ? 0 : st.size === 'major' || st.category === 'major_terminal' || st.category === 'major_junction' ? 3 : st.size === 'medium' || st.category === 'suburban' ? 2 : 1);
@@ -54,18 +55,18 @@ export class Lot {
 // G: what is known about the ground before anything is built: { path, level(x, z), wet(x, z), rail(x, z): metres to the nearest track or siding, hut(x, z): a house of the map }
 // places: [kind, name, more, [x, z, ...]] in world metres; lanes: [{ k, P: [x, z, ...] }]. rear: the second entrance on the far side { ds, half, D }
 export class Precinct {
-  constructor({ st, region, ground, places = [], lanes = [], code = '', rear = null, own = false, main = null }) { // main: { st, path } when st is only the head of a terminus (terminus.js)
+  constructor({ st, region, ground, places = [], lanes = [], code = '', rear = null, own = null, main = null }) { // own: a building drawn after pictures { half, D, line, ds, front: { half, e0, e1, y } = the ground its builder paves itself }. main: { st, path } when st is only the head of a terminus (terminus.js)
     this.main = main;
     Object.assign(this, { st, region, G: ground, lanes, rear, own, code: String(code || st.code || st.id || '').toUpperCase() }); const r = this.r = rng(st.index * 911 + 77 + [...this.code].reduce((a, c) => a * 7 + c.charCodeAt(0), rear ? 91 : 3) % 9973);
-    this.rank = rear ? Math.min(2, rankOf(st)) : rankOf(st); const path = ground.path, side = st.side ? 1 : -1, k = st.side ? turnShift(st) : 0; this.side = rear ? -side : side; this.half = rear ? rear.half : stationHalf(st, region); this.D = rear ? rear.D : stationDepth(st, region);
-    const s = this.s = st.s + (rear ? rear.ds : st.bx || 0), line = this.line = !rear ? (own ? (side > 0 ? k + 12 : st.plats[0].a - 2.5) : housePlace(path, st, region).line) : side > 0 ? st.plats[0].a - 3.6 : Math.max(st.plats.at(-1).b, st.rightMax || 0) + 3.6, p = path.at(s, {}), w = path.world(s, line, 0);
+    this.rank = rear ? Math.min(2, rankOf(st)) : rankOf(st); const path = ground.path, side = st.side ? 1 : -1, k = st.side ? turnShift(st) : 0; this.side = rear ? -side : side; this.half = (rear || own)?.half ?? stationHalf(st, region); this.D = (rear || own)?.D ?? stationDepth(st, region);
+    const s = this.s = st.s + (rear ? rear.ds : own ? own.ds : st.bx || 0), line = this.line = !rear ? (own ? own.line : housePlace(path, st, region).line) : side > 0 ? st.plats[0].a - 3.6 : Math.max(st.plats.at(-1).b, st.rightMax || 0) + 3.6, p = path.at(s, {}), w = path.world(s, line, 0);
     this.rail = p.y; this.n = [-Math.sin(p.h) * this.side, Math.cos(p.h) * this.side]; this.t = [this.n[1], -this.n[0]]; this.o = [w.x, w.z]; this.ang = Math.atan2(this.n[0], this.n[1]); this.e0 = this.D + 6.4; this.annex = []; this.lots = []; this.marks = []; this.front = null;
     this.places = places.map(([kind, name, more, q]) => { const F = []; for (let i = 0; i < q.length; i += 2) F.push(this.inv(q[i], q[i + 1])); let X = 0, e = 0; for (const [a, b] of F) { X += a / F.length; e += b / F.length; } return { kind, name: name || '', more, q, F, X, e, area: area(F) }; });
     // a street right behind the building: the steps end where it begins
     for (const l of this.rank ? lanes : []) for (let i = 0; i + 3 < l.P.length; i += 2) { const u = this.inv(l.P[i], l.P[i + 1]), v = this.inv(l.P[i + 2], l.P[i + 3]); if (Math.max(u[0], v[0]) < -this.half || Math.min(u[0], v[0]) > this.half || Math.abs(v[0] - u[0]) < Math.abs(v[1] - u[1])) continue; const e = Math.min(u[1], v[1]) - (HALF[l.k] ?? 2.2) - 1.3; if (e > this.D + 1.6 && e < this.e0) this.e0 = e; }
     // the street steps of the footbridges come down beside the building: 20 m along the platform, always towards the start of the line (footbridge.js)
-    this.stairs = this.rank && !own ? stationBridges(st, region).map((q) => [this.side * (q - 1.5 - s), this.side * (q - 21.5 - s)].sort((a, b) => a - b)) : [];
-    if (this.rank && !own) { if (!rear) this.offices(); this.plan(); } if (!rear) this.around();
+    this.stairs = this.rank ? stationBridges(st, region).map((q) => [this.side * (q - 1.5 - s), this.side * (q - 21.5 - s)].sort((a, b) => a - b)) : [];
+    if (this.rank) { if (!rear) this.offices(); if (own?.front) this.given(own.front); else this.plan(); } if (!rear) this.around();
   }
   at(X, e) { return [this.o[0] + this.t[0] * X + this.n[0] * e, this.o[1] + this.t[1] * X + this.n[1] * e]; }
   inv(x, z) { const a = x - this.o[0], b = z - this.o[1]; return [a * this.t[0] + b * this.t[1], a * this.n[0] + b * this.n[1]]; }
@@ -94,6 +95,8 @@ export class Precinct {
     this.type = this.rear ? pickW(r, { trees: 2, paved: 1, cars: 1 }) : has('P', 150) ? 'cars' : has('G', 150) ? 'garden' : has('Z', 150) ? 'paved' : K === 1 ? pickW(r, { trees: 5, garden: 1.3, open: 2 }) : pickW(r, K === 3 ? { cars: 3, garden: 2, paved: 1.6, trees: 1.4 } : { cars: 1.6, garden: 1.8, trees: 3, paved: 1 });
     this.paving = K === 1 ? pickW(r, { earth: 5, tar: 2.2, slab: 1, block: 1.4 }) : this.type === 'paved' ? 'block' : pickW(r, { tar: 5, slab: 1.6, block: 2.6 });
   }
+  // the ground in front of a building that was drawn after pictures: its own builder paves it (biharForecourt.js), here it is only kept free
+  given({ half, e0, e1, y }) { this.e0 = e0; const n = Math.round(2 * half / COL); this.front = new Lot('front', this.o, this.t, -half, 2 * half / n, Array(n + 1).fill(e0), Array(n + 1).fill(e1)); this.front.claims.push([0, (e0 + e1) / 2, 4 * half, 4 * e1]); this.drawn = true; this.type = this.paving = 'block'; this.plane = [y, 0, 0]; }
   // what else the map knows round the station
   around() {
     const { G } = this, small = { P: [30, 15], M: [13, 6.4], C: [10, 5], B: [24, 14], E: [15, 6], K: [28, 8] }; for (const p of this.places) {
@@ -123,6 +126,7 @@ export class Precinct {
   }
   // The yard is levelled: one even, slightly sloping plane laid through the land it takes, running out into the land round it
   flatten() {
+    if (this.drawn) return;
     const S = [0, 0, 0, 0, 0, 0, 0, 0, 0]; const F = this.front, a = F ? Math.min(F.a, -this.half) : -this.half, b = F ? Math.max(F.b, this.half) : this.half; for (let i = 0; i <= 14; i++) for (let j = 0; j <= 8; j++) { const X = a + (b - a) * i / 14, e = 3 + (F && F.top(clamp(X, F.a, F.b)) > this.e0 ? F.top(clamp(X, F.a, F.b)) - 3 : this.e0 - 3) * j / 8, y = this.level(X, e); if (this.beyond(X, e) > 0) continue; S[0]++; S[1] += X; S[2] += e; S[3] += X * X; S[4] += X * e; S[5] += e * e; S[6] += y; S[7] += X * y; S[8] += e * y; }
     const n = S[0]; if (n < 6) return; const mX = S[1] / n, me = S[2] / n, my = S[6] / n, xx = S[3] / n - mX * mX + 1, xe = S[4] / n - mX * me, ee = S[5] / n - me * me + 1, xy = S[7] / n - mX * my, ey = S[8] / n - me * my, D = xx * ee - xe * xe, p = clamp((xy * ee - ey * xe) / D, -0.02, 0.02), q = clamp((ey * xx - xy * xe) / D, -0.03, 0.03); this.plane = [my - p * mX - q * me, p, q];
   }
@@ -140,11 +144,28 @@ export class Precinct {
   meet(x, z) { const F = this.front, [X, e] = this.inv(x, z), c = clamp(X, F.a + 2.5, F.b - 2.5), t = F.top(c); return this.at(c, clamp(e, F.foot(c) + 3, t - 1.4)); }
   // the ways in: where streets reach the yard. If none does, one is laid to the nearest street, square out of the yard and round into the road
   link(list, free) {
-    const F = this.front; if (!F) return null; const G = []; for (const l of list) { for (const i of [0, l.P.length - 2]) { const [X, e] = this.inv(l.P[i], l.P[i + 1]); if (X > F.a - 8 && X < F.b + 8 && e > F.foot(X) && e < F.top(X) + 9) G.push(clamp(X, F.a + 4, F.b - 4)); } for (let i = 0; i + 3 < l.P.length; i += 2) for (const t of [0, 0.5]) { const [X, e] = this.inv(lerp(l.P[i], l.P[i + 2], t), lerp(l.P[i + 1], l.P[i + 3], t)); if (X > F.a + 5 && X < F.b - 5 && Math.abs(e - F.top(X)) < HALF[l.k] + 4) G.push(X); } }
-    this.linked = true; G.sort((p, q) => p - q); if (G.length) { const lo = G[0], hi = G.at(-1); F.gates = hi - lo > 30 ? [lerp(lo, hi, 0.1), lerp(lo, hi, 0.9)] : [(lo + hi) / 2]; return null; }
-    const C = []; for (const u of [0.5, 0.3, 0.7, 0.12, 0.88]) { const X = lerp(F.a, F.b, u), e = F.top(X); if (e < F.foot(X) + 5) continue; const [x, z] = this.at(X, e); for (const l of list) if (l.k < 4) for (let i = 0; i + 1 < l.P.length; i += 2) { const d = Math.hypot(l.P[i] - x, l.P[i + 1] - z) * (1 + Math.abs(u - 0.5) * 0.3), [, f] = this.inv(l.P[i], l.P[i + 1]); if (d < 230 && f > e - 12) C.push([d, X, e, l.P[i], l.P[i + 1]]); } }
+    const F = this.front; if (!F) return null; const G = []; let by = null; /* the street that passes nearest: X, middle of it, bare metres between its edge and the yard */ for (const l of list) { for (const i of [0, l.P.length - 2]) { const [X, e] = this.inv(l.P[i], l.P[i + 1]); if (X > F.a - 8 && X < F.b + 8 && e > F.foot(X) && e < F.top(X) + 9) { G.push(clamp(X, F.a + 4, F.b - 4)); by = [0, 0, -9]; } } for (let i = 0; i + 3 < l.P.length; i += 2) for (const t of [0, 0.5]) { const [X, e] = this.inv(lerp(l.P[i], l.P[i + 2], t), lerp(l.P[i + 1], l.P[i + 3], t)); if (X > F.a + 5 && X < F.b - 5 && Math.abs(e - F.top(X)) < HALF[l.k] + 4) { G.push(X); const gap = e - F.top(X) - HALF[l.k]; if (!by || gap < by[2]) by = [X, e, gap, l]; } } }
+    this.linked = true; G.sort((p, q) => p - q); if (G.length) { const lo = G[0], hi = G.at(-1); F.gates = hi - lo > 30 ? [lerp(lo, hi, 0.1), lerp(lo, hi, 0.9)] : [(lo + hi) / 2]; if (by && by[2] > 0.6) { F.gates = [by[0]]; return { k: this.rank > 1 ? 2 : 3, P: [...this.at(by[0], F.top(by[0]) - 1.4), ...this.at(by[0], by[1])] }; } return null; }
+    const C = []; for (const u of this.drawn ? [0.5] : [0.5, 0.3, 0.7, 0.12, 0.88]) { const X = lerp(F.a, F.b, u), e = F.top(X); if (e < F.foot(X) + 5) continue; const [x, z] = this.at(X, e); for (const l of list) if (l.k < 4) for (let i = 0; i + 1 < l.P.length; i += 2) { const d = Math.hypot(l.P[i] - x, l.P[i + 1] - z) * (1 + Math.abs(u - 0.5) * 0.3), [, f] = this.inv(l.P[i], l.P[i + 1]); if (d < 230 && f > e - 12) C.push([d, X, e, l.P[i], l.P[i + 1]]); } }
     C.sort((p, q) => p[0] - q[0]); let last = null, n = 0; for (const [, X, e, x1, z1] of C) { if (last && Math.hypot(last[0] - x1, last[1] - z1) < 9 && last[2] === X) continue; last = [x1, z1, X]; if (++n > 60) break; const A = this.at(X, e - 1.4), B = this.at(X, e + 6), h = Math.min(60, Math.hypot(x1 - B[0], z1 - B[1]) * 0.45), T = [B[0] + this.n[0] * h, B[1] + this.n[1] * h], m = Math.max(3, Math.round(Math.hypot(x1 - B[0], z1 - B[1]) / 6)), O = [...A];
       for (let i = 0; i <= m; i++) { const t = i / m, a = (1 - t) ** 2, b = 2 * t * (1 - t), c = t * t; O.push(a * B[0] + b * T[0] + c * x1, a * B[1] + b * T[1] + c * z1); } let ok = true; for (let i = 2; ok && i < O.length - 2; i += 2) { const [q, f] = this.inv(O[i], O[i + 1]); if (free && !free(O[i], O[i + 1]) && !(Math.abs(q - X) < 4 && f < e + 8) || i > 3 && F.inside(q, f)) ok = false; } if (ok) { F.gates = [X]; return { k: this.rank > 1 ? 2 : 3, P: O }; } }
     F.gates = [lerp(F.a, F.b, 0.5)]; this.linked = false; return null;
+  }
+  // no street close by: the way to the nearest road, round everything that stands between (way.js). roads: RoadMap
+  *way(roads, cost, o = {}) {
+    const F = this.front || this.apron; if (!F) return null; const w = this.rank > 1 ? 3.2 : 2.2, from = []; for (const u of this.drawn ? [0.5] : this.front ? [0.5, 0.3, 0.7, 0.12, 0.88] : [0.5]) { const X = lerp(F.a, F.b, u), e = F.top(X); if (this.front && e < F.foot(X) + 5) continue; const [x, z] = this.at(X, e), r = roads.near(x, z); if (!this.front && r && r.e < 4) return null; /* the door opens on a street */ from.push([x, z, ...this.n, Math.abs(u - 0.5) * 30, X]); }
+    if (this.front && !this.drawn) for (const [X, q] of [[F.a, -1], [F.b, 1]]) { const e = F.top(X + -q * 3) - 5; if (e > F.foot(X) + 4) from.push([...this.at(X, e), this.t[0] * q, this.t[1] * q, 25, X - q * 4, e]); } // or out at the side
+    this.far = Infinity; const W = yield* findWay({ from, roads, cost, w, ...o }); if (!W) return null; this.far = W.len; const X = W.from[5], P = W.P; if (this.front) { const e = W.from[6]; F.gates = e ? [] : [X]; if (e) F.claims.push([X, e, 14, 8]); const [x, z] = this.at(X, e ?? F.top(X) - 1.4); P[0] = x; P[1] = z; } this.linked = true; this.found = P; return { k: this.rank > 1 ? 2 : 3, P };
+  }
+  // every place on the map where vehicles stand is joined to a road, or it is not there. Returns the new side roads
+  *join(roads, cost, o = {}) {
+    const out = [], keep = [], F = this.linked && this.front; for (const l of this.lots) {
+      if (!'PMCB'.includes(l.kind)) { keep.push(l); continue; } yield; let ok = false; const m = (l.a + l.b) / 2, E = [], far = l.b - l.a > 40 ? [0.5, 0.15, 0.85] : [0.5]; for (const u of far) { const X = lerp(l.a, l.b, u); E.push([...l.at(X, l.top(X)), l.n[0], l.n[1]], [...l.at(X, l.foot(X)), -l.n[0], -l.n[1]]); } for (const [X, q] of [[l.a, -1], [l.b, 1]]) E.push([...l.at(X, (l.foot(X) + l.top(X)) / 2), l.t[0] * q, l.t[1] * q]);
+      const edge = []; for (let X = l.a; X <= l.b + 0.1; X += 2.5) edge.push(l.at(X, l.top(X)), l.at(X, l.foot(X))); for (const X of [l.a, l.b]) for (let e = l.foot(X); e < l.top(X); e += 2.5) edge.push(l.at(X, e));
+      for (const [x, z] of edge) { const r = roads.near(x, z); if (r && r.e < 0.5) { ok = true; break; } if (F) { const [X, e] = F.inv(x, z); if (F.inside(X, e, -1.5) && e > this.e0) { ok = true; break; } } }
+      if (!ok) { const other = (x, z) => (this.lots.some((q) => { const [X, e] = q.inv(x, z); return X > q.a - 0.5 && X < q.b + 0.5 && e > q.foot(X) - 0.5 && e < q.top(X) + 0.5; }) ? 0 : cost(x, z)), W = yield* findWay({ from: E, roads, cost: other, reach: 150, ...o }); if (W) { ok = true; const [x, z, nx, nz] = W.from; W.P[0] = x - nx * 1.2; W.P[1] = z - nz * 1.2; const r = { k: 3, P: W.P }; roads.add(r); out.push(r); } }
+      if (ok) keep.push(l);
+    }
+    this.lost = this.lots.length - keep.length; this.lots = keep; return out;
   }
 }

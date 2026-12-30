@@ -215,6 +215,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 
 <section id="settings" class="scr"><div class="sheet panel" style="overflow:auto">
  <header><h2>Settings</h2><button data-back>Back</button></header>
+ <p class="help" id="setNote" hidden>Your drive is paused and waits for you. Sound, camera and most graphics change at once; the world, the traffic, plants and texture quality change with the next drive.</p>
  <div class="form">
   <label>Volume<input id="sVol" type="range" min="0" max="1" step="0.05"></label>
   <label>Train sounds<select id="sSnd"><option value="real">Recordings of real trains (Default)</option><option value="classic">Classic (made by the game)</option></select></label>
@@ -224,7 +225,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
  </div>
  <h3>Graphics</h3>
  <div class="form" id="gfxBox"></div>
- <h3>Real map data (OpenStreetMap)</h3>
+ <h3 id="osmHead">Real map data (OpenStreetMap)</h3>
  <div id="osmBox" class="help"></div>
  <h3>Controls</h3>
  <p class="help"><kbd>W</kbd>/<kbd>S</kbd> throttle up/down · <kbd>D</kbd>/<kbd>A</kbd> brake apply/release · <kbd>Space</kbd> emergency brake · hold <kbd>H</kbd> horn · <kbd>L</kbd> headlights · <kbd>R</kbd> reverser · <kbd>X</kbd> handbrake · <kbd>C</kbd> camera · <kbd>J</kbd> skip stations · <kbd>Esc</kbd> pause. On touch screens use the levers and buttons; drag to orbit the camera and pinch to zoom.</p>
@@ -274,7 +275,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
  <small id="skipPractice">Skipping turns this mission into practice. No career rewards.</small>
  <footer><div aria-live="polite"><b id="skipName"></b><small id="skipDetail"></small></div><button id="skipGo" class="pri">Skip ahead</button></footer>
 </dialog>
-<section id="pause" class="scr"><div class="modal panel"><h2>Paused</h2><p class="muted" id="pauseInfo"></p><div class="row"><button class="pri" id="resume">Resume</button><button id="pauseMap" aria-haspopup="dialog" hidden>Satellite map</button><button id="pauseSkip" aria-haspopup="dialog">Skip stations</button><button id="restart">Restart</button><button id="quit">Quit to menu</button></div><div class="form" style="margin-top:12px"><label>Weather<select id="pWeather"></select></label><label>Time of day<select id="pTime"></select></label><label>Livery<select id="pLivery"></select></label><label>Announcements<select id="pAnn"><option value="bilingual">English + Hindi</option><option value="en">English only</option><option value="hi">Hindi only</option></select></label></div></div></section>
+<section id="pause" class="scr"><div class="modal panel"><h2>Paused</h2><p class="muted" id="pauseInfo"></p><div class="row"><button class="pri" id="resume">Resume</button><button id="pauseMap" aria-haspopup="dialog" hidden>Satellite map</button><button id="pauseSkip" aria-haspopup="dialog">Skip stations</button><button id="pauseSet">Settings</button><button id="restart">Restart</button><button id="quit">Quit to menu</button></div><div class="form" style="margin-top:12px"><label>Weather<select id="pWeather"></select></label><label>Time of day<select id="pTime"></select></label><label>Livery<select id="pLivery"></select></label><label>Announcements<select id="pAnn"><option value="bilingual">English + Hindi</option><option value="en">English only</option><option value="hi">Hindi only</option></select></label></div></div></section>
 
 <section id="results" class="scr"><div class="modal panel" id="resBox"></div></section>
 

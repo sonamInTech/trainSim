@@ -357,7 +357,7 @@ body.incab #stopCars{display:none}
 #routeMap a{color:var(--acc);font-weight:700;padding:8px 0}
 #routeMap a:not([href]){visibility:hidden}
 #freeMap{border-color:var(--acc);color:var(--acc)}
-#pauseMap[hidden]{display:none}
+#pauseMap[hidden],#settings [hidden]{display:none}
 @media(max-height:600px){
   #routeMap{padding:10px;max-height:97dvh}
   #routeMap>.row{margin-bottom:5px}

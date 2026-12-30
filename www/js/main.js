@@ -241,7 +241,9 @@ $$('[data-go]').forEach((b) => b.addEventListener('click', () => {
   if (g === 'career') openCareer('all'); else if (g === 'timetable') openCareer('timetable'); else if (g === 'freight') openCareer('freight');
   else if (g === 'planner') openPlanner(); else if (g === 'free') openFree(); else if (g === 'collection') openCollection(); else if (g === 'settings') openSettings();
 }));
-$$('[data-back]').forEach((b) => b.addEventListener('click', goMenu));
+// "Back" leads to the main menu, or from the settings of a paused drive to its pause menu
+const goBack = () => { if (app.mode === 'pause') { app.audio.pa.clear(); pause(true); } else goMenu(); };
+$$('[data-back]').forEach((b) => b.addEventListener('click', goBack));
 
 /* ---------------- career ---------------- */
 let careerFilter = 'all';
@@ -743,13 +745,14 @@ function selectItem(it, livery) {
 
 /* ---------------- settings ---------------- */
 // Graphics menu: preset (Auto picks for this device) plus every individual option; editing one switches to Custom.
+const regrade = () => { applyQuality(); if (app.mode === 'pause') startAdaptive(); }; // during a drive the adaptive steps start anew for the new choice
 function renderGfxSettings() {
   const box = $('#gfxBox'), st = save.settings; if (!st.gfx) currentGfx();
   const g = resolve(st.gfx), auto = detectPreset(renderer);
   const sel = (id, opts, val) => `<select id="${id}">${opts.map(([v, t]) => `<option value="${String(v)}"${String(v) === String(val) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
   box.innerHTML = `<label>Preset${sel('gPreset', [['auto', 'Auto (' + auto + ')'], ['mobile', 'Mobile performance'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['custom', 'Custom']], st.gfx.auto ? 'auto' : g.preset)}</label>` +
     Object.keys(LABELS).map((k) => `<label>${LABELS[k]}${sel('g_' + k, OPTIONS[k], g[k])}</label>`).join('') +
-    `<div style="grid-column:1/-1;display:flex;gap:8px;align-items:center"><button class="btn" id="gBench" type="button">Run benchmark</button><span class="help">Six fixed scenes at your current settings (about 2 minutes). Shows FPS, frame times and memory for this device.</span></div>` +
+    `<div style="grid-column:1/-1;display:${app.mode === 'pause' ? 'none' : 'flex'};gap:8px;align-items:center"><button class="btn" id="gBench" type="button">Run benchmark</button><span class="help">Six fixed scenes at your current settings (about 2 minutes). Shows FPS, frame times and memory for this device.</span></div>` +
     `<label>Battery saver${sel('gBattery', [['auto', 'Auto (when unplugged)' + (app.onBattery ? ' · on battery now' : '')], ['on', 'Always on'], ['off', 'Off']], st.batterySaver || 'auto')}</label>` +
     `<label>FPS counter (F3)${sel('gFpsCounter', [['true', 'On'], ['false', 'Off']], String(st.fpsCounter === true))}</label>` +
     `<label>Frame-rate limit${sel('gFps', [['auto', 'Auto (60 on battery)'], ['0', 'Off'], ['30', '30 fps'], ['45', '45 fps'], ['60', '60 fps'], ['90', '90 fps']], String(st.fpsCap ?? 'auto'))}</label>` +
@@ -758,14 +761,14 @@ function renderGfxSettings() {
     `<p class="help" style="grid-column:1/-1">Draw distance, shadows, resolution, anti-aliasing and post-processing apply immediately. Vegetation density and texture quality apply from the next run. Ultra is meant for strong desktop GPUs. Battery saver (while unplugged) caps these: pixel ratio 1x, shadows Medium refreshed every other frame, draw distance Medium, no post-processing or AO, nearer grass and tree detail, adaptive quality on.</p>`;
   $('#gWorld').onchange = (e) => { st.world = e.target.value; Save.save(); if (!freeList().some((r) => r.id === freeRoute) && freeRoute !== 'india') freeRoute = freeList()[0].id; };
   $('#gTraffic').onchange = (e) => { st.traffic = e.target.value; Save.save(); };
-  $('#gBattery').onchange = (e) => { st.batterySaver = e.target.value; Save.save(); applyQuality(); renderGfxSettings(); };
+  $('#gBattery').onchange = (e) => { st.batterySaver = e.target.value; Save.save(); regrade(); renderGfxSettings(); };
   $('#gFpsCounter').onchange = (e) => { st.fpsCounter = e.target.value === 'true'; Save.save(); fpsShow(); };
-  $('#gFps').onchange = (e) => { st.fpsCap = e.target.value === 'auto' ? 'auto' : +e.target.value; Save.save(); applyQuality(); };
+  $('#gFps').onchange = (e) => { st.fpsCap = e.target.value === 'auto' ? 'auto' : +e.target.value; Save.save(); regrade(); };
   $('#gBench').onclick = () => runBenchmark();
-  $('#gPreset').onchange = (e) => { const v = e.target.value; st.memSave = false; st.gfx = v === 'auto' ? { preset: auto, auto: true } : v === 'custom' ? { preset: 'custom', custom: { ...g } } : { preset: v }; Save.save(); applyQuality(); renderGfxSettings(); };
+  $('#gPreset').onchange = (e) => { const v = e.target.value; st.memSave = false; st.gfx = v === 'auto' ? { preset: auto, auto: true } : v === 'custom' ? { preset: 'custom', custom: { ...g } } : { preset: v }; Save.save(); regrade(); renderGfxSettings(); };
   for (const k of Object.keys(LABELS)) $('#g_' + k).onchange = (e) => {
     const raw = e.target.value, v = raw === 'true' ? true : raw === 'false' ? false : isNaN(+raw) ? raw : +raw;
-    st.memSave = false; st.gfx = { preset: 'custom', custom: { ...resolve(st.gfx), [k]: v } }; Save.save(); applyQuality(); renderGfxSettings();
+    st.memSave = false; st.gfx = { preset: 'custom', custom: { ...resolve(st.gfx), [k]: v } }; Save.save(); regrade(); renderGfxSettings();
   };
 }
 // Real map data: the page cannot reach map servers itself, so the player exports a small area from
@@ -792,15 +795,17 @@ async function renderOsm() {
   box.querySelectorAll('[data-osmdel]').forEach((b) => (b.onclick = async () => { await osmDelete(b.dataset.osmdel); renderOsm(); }));
 }
 function openSettings() {
-  renderOsm();
-  show('settings');
-  renderGfxSettings(); $('#sVol').value = save.settings.volume;
+  const driving = app.mode === 'pause'; // opened from the pause menu: the drive stays as it is, so what would end it is not offered
+  $('#setNote').hidden = !driving; $('#osmHead').hidden = $('#osmBox').hidden = driving; $('#settings [data-back]').textContent = driving ? 'Back to the drive' : 'Back';
+  if (!driving) renderOsm();
+  show('settings'); $('#settings .sheet').scrollTop = 0;
+  renderGfxSettings(); $('#sReset').hidden = driving; $('#sVol').value = save.settings.volume;
   $('#sCam').innerHTML = CAM_MODES.filter(([k]) => k !== 'arrival').map(([k, n]) => `<option value="${k}" ${k === save.settings.cam ? 'selected' : ''}>${n}</option>`).join('');
   if ($('#sAnn')) { $('#sAnn').value = save.settings.annMode || 'bilingual'; $('#sAnn').onchange = (e) => { save.settings.annMode = e.target.value; app.audio.setAnnouncementMode(e.target.value); Save.save(); }; }
 
   $('#sSnd').value = save.settings.sounds === 'classic' ? 'classic' : 'real'; $('#sSnd').onchange = (e) => { save.settings.sounds = e.target.value; app.audio.setRecorded(e.target.value !== 'classic'); Save.save(); };
   $('#sVol').oninput = (e) => { save.settings.volume = +e.target.value; app.audio.setVolume(+e.target.value); Save.save(); };
-  $('#sCam').onchange = (e) => { save.settings.cam = e.target.value; Save.save(); };
+  $('#sCam').onchange = (e) => { save.settings.cam = e.target.value; Save.save(); if (driving && app.session) { app.session.rig.setMode(e.target.value); camLabel(); } };
   $('#sources').innerHTML = `<p>${esc(RESEARCH_LIMITS)}</p>` + REFERENCE_MANIFEST.map((r) => `<p><b>${esc(r.train)}</b>: ${esc(r.notes)} ${r.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" style="color:var(--acc2)">${esc(s.title)}</a>`).join(' · ')}</p>`).join('');
   $('#saveNote').textContent = Save.persistent ? 'Progress is saved in this browser.' : 'This browser blocks storage; progress lasts until you close the page.';
   $('#sReset').onclick = () => { Save.reset(); Object.assign(save, Save.data); devUnlock(); renderProfile(); openSettings(); };
@@ -977,8 +982,7 @@ function setupHud() {
   showTasks(false);
   $('#hMission').textContent = m ? (s.jumpCount ? 'Practice · ' : '') + m.title : (s.service ? `${s.service.number} · ${s.service.name}` : `Free roam · ${rName}`);
   $('#thr').value = 0; $('#brk').value = s.controls.brake;
-  camIdx = Math.max(0, CAM_MODES.findIndex(([k]) => k === s.rig.mode));
-  $('#camBtn span').textContent = CAM_MODES[camIdx][1];
+  camLabel();
   hudEl.delete('#hProg i');
   $('#stopGuide').hidden = true;
   $('#guideBtn').setAttribute('aria-pressed', save.settings.stopGuide !== false);
@@ -995,6 +999,7 @@ $('#revBtn').onclick = () => { const c = ctl(); if (!c) return; if (Math.abs(app
 $('#hbBtn').onclick = () => { const c = ctl(); if (!c) return; c.handbrake = !c.handbrake; $('#hbBtn').setAttribute('aria-pressed', c.handbrake); };
 $('#eb').onclick = () => { const c = ctl(); if (!c) return; c.eb = !c.eb; if (c.eb) { c.throttle = 0; $('#thr').value = 0; } $('#eb').setAttribute('aria-pressed', c.eb); };
 app.press = (id) => $(id)?.click(); // buttons on the desk of the Vande Bharat cab
+function camLabel() { camIdx = Math.max(0, CAM_MODES.findIndex(([k]) => k === app.session.rig.mode)); $('#camBtn span').textContent = CAM_MODES[camIdx][1]; }
 const cycleCam = () => { const s = app.session; if (!s) return; camIdx = (camIdx + 1) % CAM_MODES.length; s.rig.setMode(CAM_MODES[camIdx][0]); $('#camBtn span').textContent = CAM_MODES[camIdx][1]; };
 $('#camBtn').onclick = cycleCam;
 const skipDialog = $('#skipDialog');
@@ -1010,7 +1015,7 @@ function openSkip() {
   keys.clear();
   s.controls.horn = false;
   if (fromDrive) { pause(true); show('hud'); }
-  const list = $('#skipList'), next = options.find(x => x.call) || options[0];
+  const list = $('#skipList'), next = (s.mission || s.scheduledMode) && options.find(x => x.call) || options[0];
   let selected;
   function choose(x) {
     selected = x;
@@ -1095,14 +1100,14 @@ $('#pauseMap').onclick = () => {
   const p = s.world.path.world(s.s, s.train.lat(s.s));
   openRouteMap(s.world.route, s.s, { s: s.s, x: p.x, z: p.z });
 };
-$('#pauseBtn').onclick = () => pause(true); $('#resume').onclick = () => pause(false);
+$('#pauseSet').onclick = openSettings; $('#pauseBtn').onclick = () => pause(true); $('#resume').onclick = () => pause(false);
 $('#restart').onclick = () => startSession(lastOpts); $('#quit').onclick = () => { disposeSession(); goMenu(); };
 const keys = new Set();
 addEventListener('keydown', (e) => {
   if (skipDialog.open) return;
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   if (e.key.toLowerCase() === 'j' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { openSkip(); return; }
-  if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && (app.mode === 'drive' || app.mode === 'pause')) { pause(app.mode === 'drive'); return; }
+  if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && (app.mode === 'drive' || app.mode === 'pause')) { if ($('#settings').classList.contains('on')) goBack(); else pause(app.mode === 'drive'); return; }
   const c = ctl(); if (!c) return;
   const k = e.key.toLowerCase(); keys.add(k);
   if (k === 'g' && !e.repeat) $('#guideBtn').click();
@@ -1196,7 +1201,7 @@ function updateHud(dt) {
   setT('#hClock', h.timeLeft == null ? h.clock.slice(0, 5) : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')} left`);
   const next = h.next;
   const distance = h.guidance?.remaining < -.005 && !h.guidance.starting ? Math.abs(h.guidance.remaining).toFixed(1)+' m past' : next ? (next.d > 1000 ? (next.d / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(next.d)) + ' m') : '';
-  const stop = next ? (next.stop ? 'Stop ' : 'Pass ') : '';
+  const stop = next ? (next.wait ? 'Signal stop ' : next.stop ? 'Stop ' : 'Pass ') : '';
   setT('#hNext', next?.name || '');
   setT('#hDist', stop + distance);
   setT('#nextDetail', [h.clock, next?.name, stop + distance].filter(Boolean).join(' · '));

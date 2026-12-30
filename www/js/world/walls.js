@@ -208,7 +208,7 @@ export class Walls {
   }
   // behind a platform: a lighter fence, the same all along it; nothing where the building stands
   behind(e, s) {
-    const st = this.stationAt(s, 0), o = st && this.outer(st, e); if (!o || s < o[1] || s > o[2]) return null; if (!st.pre) this.W.land?.yard?.(st); const Q = st.pre && st.pre[(st.side ? 1 : 0) === e ? 0 : 1]; if (Q ? Q.gap(s) : (st.side ? 1 : 0) === e && Math.abs(s - st.s - (st.bx || 0)) < stationHalf(st, this.regionAt(s)) + 1.5 || officeAt(st, s, this.line(e + 2, s), 1.5)) return null; const F = st.fence ||= [], reg = this.regionAt(s), i = hash2(st.index * 3 + this.seed, 5 + e), L = TOWN[reg] || TOWN.gangetic, small = st.size === 'halt' || st.category === 'rural_halt';
+    const st = this.stationAt(s, 0), o = st && this.outer(st, e); if (!o || s < o[1] || s > o[2]) return null; if (!st.pre) this.W.land?.yard?.(st); const Q = st.pre && st.pre[(st.side ? 1 : 0) === e ? 0 : 1]; if ((Q ? Q.gap(s) : (st.side ? 1 : 0) === e && Math.abs(s - st.s - (st.bx || 0)) < stationHalf(st, this.regionAt(s)) + 1.5) || officeAt(st, s, this.line(e + 2, s), 1.5)) return null; const F = st.fence ||= [], reg = this.regionAt(s), i = hash2(st.index * 3 + this.seed, 5 + e), L = TOWN[reg] || TOWN.gangetic, small = st.size === 'halt' || st.category === 'rural_halt';
     return (F[e] ||= Object.assign(wallStyle(small ? (i < 0.6 ? 'picket' : 'rails') : i < (st.size === 'major' ? 0.5 : 0.24) ? 'iron' : i < 0.62 ? 'picket' : L[Math.floor(hash2(st.index, 9 + e) * L.length)], reg, i, e ? -1 : 1), { onPlat: st, wire: 0, ads: 0 }));
   }
   look(e, k) {

@@ -1,10 +1,11 @@
 """Map data round every station of the all-India network, read in one pass from the Overture archive:
-python fetch_india.py <out folder> <segment|infrastructure|building|water>   (box of 1.7 km each way round each pin)"""
+python fetch_india.py <out folder> <segment|infrastructure|building|water> [places.json]   (box of 1.7 km each way round each pin)"""
 import sys,io,json,time,os,numpy as np,pyarrow as pa,pyarrow.parquet as pq,pyarrow.compute as pc
 from concurrent.futures import ThreadPoolExecutor as TP
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from ov import F,keys
 OUT,TYP=sys.argv[1:3];S=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../www/js/data/stations.json')));S=S if isinstance(S,list) else S['stations']
+if len(sys.argv)>3: S=json.load(open(sys.argv[3])) # or round the places of a list [{code, lat, lon}] (access.mjs)
 COL=dict(segment=('transportation',['id','geometry','subtype','class','subclass','road_flags','rail_flags','connectors','names','access_restrictions']),infrastructure=('base',['geometry','subtype','class','names']),building=('buildings',['geometry','subtype','class','height','num_floors']),water=('base',['geometry','subtype','class','names']))
 theme,cols=COL[TYP];PAD=1700/110650;p_=os.path.join(os.path.dirname(os.path.abspath(__file__)),'pins.json');p_=json.load(open(p_)) if os.path.exists(p_) else {}
 for s in S: s['lat'],s['lon']=p_.get(s['code'],[s['lat'],s['lon']])

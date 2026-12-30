@@ -10,6 +10,8 @@ import { officeAt } from './biharStations.js';
 //   RealGround   what the rest of the game asks for: ground.height(s, d)
 import { THREE, clamp, lerp, smooth, noise2, fbm, hash2, rng } from '../lib/util.js';
 import { yardOf, onLine, BLOCK } from './sidings.js';
+import { RoadMap, tidy } from './way.js';
+import { WAYS } from '../data/real/ways.js';
 import { PondBed } from './pondBed.js';
 import { decodeLine, footprint, crossTrackRadius, mapped, gridPoint } from './corridor.js';
 import { Ground } from './terrain.js';
@@ -18,7 +20,7 @@ import { Builder, buildHouse, KINDS } from './buildings.js';
 import { cityLook, rollHouse, shrineOf } from './cityStyles.js';
 import { villageLook, villageHouse, SHRINES, CIVIC, ICONS } from './landmarks.js';
 import { dominantRegionAt } from './route.js';
-import { stationLand } from './station.js';
+import { stationLand, stationHalf, turnShift } from './station.js';
 import { entranceBays } from './biharEntrance.js';
 import { Precinct } from './precinct.js';
 import { featureMats } from './features.js';
@@ -77,7 +79,7 @@ export class RealLand {
     // room for the landmarks: nothing else grows or stands there
     for (const i of this.route.icons || []) { const R = i.r || 0; if (!S.sq.some((q) => i.x > q.x0 - R && i.x < q.x0 + Q + R && i.z > q.z0 - R && i.z < q.z0 + Q + R)) continue; S.icons.push(i); for (let u = -R; u <= R; u += 9) for (let v = -R; v <= R; v += 9) if (u * u + v * v < R * R) this.mark(i.x + u, i.z + v); if (i.l && !this.fields.includes(i)) { const c = Math.cos(i.a) * i.l / 2, s = -Math.sin(i.a) * i.l / 2; i.h0 = this.raw(i.x - c, i.z - s); i.h1 = this.raw(i.x + c, i.z + s); this.fields.push(i); } if (i.l) for (let u = -i.l / 2; u <= i.l / 2; u += 9) for (let v = -465; v <= 60; v += 9) if (v > -130 || u > i.l * 0.15 && u < i.l * 0.36) this.mark(i.x + u * Math.cos(i.a) + v * Math.sin(i.a), i.z - u * Math.sin(i.a) + v * Math.cos(i.a)); }
     if (this.ponds) yield* this.ponds.attach(S);
-    yield; S.water = yield* this.makeWater(D); this.group.add(S.water); yield* this.roads.build(D, S); S.built = true; yield* this.layYards(); yield* this.sortHouses(D, S);
+    yield; S.water = yield* this.makeWater(D); this.group.add(S.water); yield* this.roads.build(D, S); S.built = true; yield* this.layYards(); yield* this.layDrives(); yield* this.sortHouses(D, S); yield* this.clearYards();
     for (const other of this.secs.values()) if (other!==S) for (const cell of other.cells) {
       if (!cell.list.length || !S.cells.some(c=>c.roads.length && Math.abs(c.x-cell.x)<=500 && Math.abs(c.z-cell.z)<=500)) continue;
       const safe=cell.list.filter(h=>this.roads.houseGap(h.x,h.z,h.l,h.w,h.a)>=1.15);
@@ -165,12 +167,49 @@ export class RealLand {
   woods(s, d) { const w = this.path.world(s, d, 0), c = this.cover(w.x + 11 * noise2(w.x / 17, w.z / 17), w.z + 11 * noise2(w.x / 17 + 9, w.z / 17)); if (c === BUILT && this.route.works) { const o = this.hue(w.x, w.z); return o && o[1] - o[0] > 0.004 ? 0.62 : 0.06; } return c === TREES ? 1 : c === SHRUB ? 0.5 : 0; } // trees between the houses where the picture shows green
   // may nothing grow at (s, d)? small: grass and flowers
   // the yard before a station's building, planned as on the classic lines (precinct.js) once the land, the roads and the sidings round it
-  // are there. A few stations of Bihar were drawn after the satellite picture and keep their own forecourt (realYard.js)
+  // are there. A few stations of Bihar were drawn after the satellite picture and keep their own building and forecourt (ownHouse)
   yard(st) {
-    if (st.pre) return st.pre[0]; if (!this.sidings.runs.has(st.id) || st.size === 'halt' || st.category === 'rural_halt' || st.site?.offices?.length || entranceBays(st)) return null; const P = this.path, net = this.net, c = P.world(st.s, 0, 0), lanes = [], seen = new Set();
-    for (const L of this.lanes) { const R = L.road; if (seen.has(R)) continue; seen.add(R); let a = -1, b = -1; for (let i = 0; i < R.n; i++) if (Math.abs(R.X[i] - c.x) + Math.abs(R.Z[i] - c.z) < 620) { if (a < 0) a = i; b = i; } if (b > a) { const Q = []; for (let i = a; i <= b; i++) Q.push(R.X[i], R.Z[i]); lanes.push({ k: Math.min(R.k, 4), P: Q }); } }
-    const own = (x, z) => this.near(x, z) || { s: st.s, d: 1e3 }, ground = { path: P, level: (x, z) => this.surface(x, z), wet: (x, z) => (this.ponds && Number.isFinite(this.ponds.at(x, z)) ? 1 : this.wet(x, z)), rail: (x, z) => { const q = own(x, z); return Math.min(net.nearTrack(q.s, q.d), Math.abs(q.d), this.yards.near(x, z, 14)); }, hut: (x, z) => { const g = this.square(x, z), q = own(x, z); return !g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0 || officeAt(st, q.s, q.d, 2); } };
-    const Q = new Precinct({ st, region: st.region || dominantRegionAt(this.route, st.s), ground, lanes, code: st.code || st.id }); Q.flatten(); st.pre = [Q, null]; return Q;
+    if (st.pre) return st.pre[0]; if (!this.sidings.runs.has(st.id) || st.size === 'halt' || st.category === 'rural_halt') return null; const P = this.path, net = this.net, lanes = this.lines(st, 620, 4);
+    const own = (x, z) => this.near(x, z) || { s: st.s, d: 1e3 }, ground = { path: P, level: (x, z) => this.surface(x, z), wet: (x, z) => (this.ponds && Number.isFinite(this.ponds.at(x, z)) ? 1 : this.wet(x, z)), rail: (x, z) => { const q = own(x, z); return officeAt(st, q.s, q.d, 2) ? 0 : Math.min(net.nearTrack(q.s, q.d), Math.abs(q.d), this.yards.near(x, z, 14)); }, hut: (x, z) => { const g = this.square(x, z), q = own(x, z); return !g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0 || officeAt(st, q.s, q.d, 2); } };
+    const Q = new Precinct({ st, region: st.region || dominantRegionAt(this.route, st.s), ground, lanes, code: st.code || st.id, own: this.ownHouse(st) }); Q.flatten(); st.pre = [Q, null]; return Q;
+  }
+  // the buildings of biharEntrance.js: how they stand, and the paved ground some of them bring along
+  ownHouse(st) {
+    if (entranceBays(st)) { const spj = st.id === 'SPJ', step = spj ? 21.4 : 16.5; return { half: stationHalf(st), D: step, ds: 0, line: st.side ? turnShift(st) + 12 : -12, front: { half: spj ? 54 : 44, e0: step + 2.5, e1: 33, y: this.path.at(st.s, {}).y - 0.62 } }; }
+    const L = st.side && st.site?.offices?.length ? [...st.site.lots].sort((a, b) => (b[1] - b[0]) * (b[3] - b[2]) - (a[1] - a[0]) * (a[3] - a[2]))[0] : null; return L ? { half: (L[1] - L[0]) / 2, D: L[3] - L[2], ds: (L[0] + L[1]) / 2, line: L[2] } : null;
+  }
+  // the roads round a station as lines, without the pieces that are not built. most: the smallest class of road
+  lines(st, r, most) {
+    const c = this.path.world(st.s, 0, 0), out = []; for (const S of this.secs.values()) for (const R of S.roads || []) { if (R.k > most || R.drive) continue; let P = [], i0 = 0; const end = () => { if (P.length > 3) out.push({ k: R.k, P, R, i0 }); P = []; }; for (let i = 0; i < R.n; i++) { if (Math.abs(R.X[i] - c.x) + Math.abs(R.Z[i] - c.z) > r * 1.4 || R.F[i] & 1) { end(); continue; } if (!P.length) i0 = i; P.push(R.X[i], R.Z[i]); } end(); } return out;
+  }
+  // The side road from the yard of a station to the nearest road: no yard and no car park lies in the open without one
+  *layDrives() {
+    const N = this.layout.stations, P = this.path, net = this.net; for (const st of N) {
+      const S = this.secs.get(Math.min(this.data.n - 1, Math.floor(st.s / SEC))); if (!S || !S.built || !this.sidings.runs.has(st.id) || S.roads.some((R) => R.drive === st.id)) continue; const Q = this.yard(st); if (!Q || !(Q.front || Q.apron)) continue;
+      if (st.way === undefined) { // planned once
+        const lines = this.lines(st, 1500, 3), o = { s: 0, d: 0 }, sd = (x, z) => { const q = this.near(x, z); if (q) { o.s = q.s; o.d = q.d; } else { o.s = st.s; o.d = 1e3; } return o; }, clear = (x, z, w) => { const q = sd(x, z); return !(Math.abs(q.d) < 170 && Math.min(net.nearTrack(q.s, q.d), Math.abs(q.d)) < w + 6 || officeAt(st, q.s, q.d, w + 2) || Q.core(q.s, q.d, 2) || N.some((e) => e !== st && q.s > e.s0 - 60 && q.s < e.s1 + 60 && Math.abs(q.d) < 90)) && !(this.yards.near(x, z, w + 5) < w + 5) && !(this.wet(x, z) > 0.12) && !(this.ponds && Number.isFinite(this.ponds.at(x, z))) && !(this.route.icons || []).some((i) => (i.l ? this.onField(i, x, z) : (i.x - x) ** 2 + (i.z - z) ** 2 < ((i.r || 0) + 4) ** 2)); };
+        const cost = (x, z) => (!clear(x, z, 0) ? 0 : this.isTaken(x, z) ? 5 : 1), good = (x, z, l, i) => { const R = l.R, j = l.i0 + (i >> 1), c = R.cum[j]; for (let e = Math.max(0, j - 3); e <= Math.min(R.n - 1, j + 3); e++) if (R.F[e]) return false; return !R.gates.some((g) => Math.abs(g.at - c) < 45) && R.cum[R.n - 1] > 60; };
+        const long = (P) => { let l = 0; for (let i = 2; i < P.length; i += 2) l += Math.hypot(P[i] - P[i - 2], P[i + 1] - P[i - 1]); return l; }, h = (x, z) => this.ground0(x, z);
+        let L = Q.front ? Q.link(lines, (x, z) => clear(x, z, 3)) : null; yield; const own = WAYS[this.route.real]?.[st.id]; if (L ? long(L.P) > 70 : !Q.linked) { // further off: the real road of the map, else the easiest way over the land
+          let W = null; if (own && own.length > 5 && long(own) > 30) { const F = Q.front, bad = (x, z) => !clear(x, z, 0); let i = 0; while (i + 6 < own.length && bad(own[i], own[i + 1])) i += 2; const O = own.slice(i); let ok = O.length > 3; for (let j = 0; j + 3 < O.length; j += 2) for (let t = 0, n = Math.ceil(Math.hypot(O[j + 2] - O[j], O[j + 3] - O[j + 1]) / 8); t < n; t++) if (bad(lerp(O[j], O[j + 2], t / n), lerp(O[j + 1], O[j + 3], t / n))) ok = false;
+            if (ok) { W = yield* Q.way(new RoadMap([{ k: 3, P: O }]), cost, { h, reach: 420 }); if (W) { const e = W.P.splice(-2), r = new RoadMap([{ k: 3, P: O }]).near(...e); W.P.push(...e); let j = r.i + 2; while (j < O.length - 2 && Math.hypot(O[j] - e[0], O[j + 1] - e[1]) < 6) j += 2; W.P.push(...O.slice(j)); } } }
+          L = W || L || (yield* Q.way(new RoadMap(lines), cost, { h, good, reach: 1500, step: 8 })); }
+        if (L) tidy(L.P, (x, z) => clear(x, z, 1)); st.way = L || null;
+        if (!L && !Q.linked && Q.front && !Q.drawn) Q.front.bare = true; // no road can reach it: nothing stands parked there
+      }
+      if (!st.way) continue; const R = this.roads.make(st.way.P, st.way.k, 'd' + st.id); if (!R) continue; R.drive = st.id; R.y0 = Q.level(...Q.inv(R.X[0], R.Z[0])) + 0.15; S.roads.push(R); this.roads.enter(R, S); yield* this.roads.profile(R, [], true); R.ready = true; const had = new Set(S.cells); this.roads.share(R, S); this.roads.mouths(R); yield;
+      for (const c of S.cells) if (had.has(c) && c.roads.some((e) => e[0] === R)) { this.drop(c, 'major'); this.drop(c, 'minor'); } const x0 = Math.min(...R.X) - 40, x1 = Math.max(...R.X) + 40, z0 = Math.min(...R.Z) - 40, z1 = Math.max(...R.Z) + 40;
+      for (const c of this.cells.values()) { if (!c.list.length || c.x > x1 || c.x + 500 < x0 || c.z > z1 || c.z + 500 < z0) continue; yield; const l = c.list.filter((h) => this.roads.houseGap(h.x, h.z, h.l, h.w, h.a) >= 1.15); if (l.length < c.list.length) { this.drop(c, 'near'); this.drop(c, 'far'); c.list = l; } }
+      for (const [, t] of this.tiles) if (t.mesh && t.x < x1 && t.x + t.size > x0 && t.z < z1 && t.z + t.size > z0) t.old = true; this.stale = true;
+    }
+  }
+  // no house of the map stands in the yard of a station or in its offices
+  *clearYards() {
+    for (const st of this.layout.stations) { const Q = st.size !== 'halt' && this.secs.has(Math.min(this.data.n - 1, Math.floor(st.s / SEC))) ? this.yard(st) : null; if (!Q || !(Q.front || Q.apron)) continue;
+      for (const c of this.cells.values()) { if (!c.list.length || c.swept?.has(st) || Math.hypot(c.x + 250 - Q.o[0], c.z + 250 - Q.o[1]) > 560) continue; (c.swept ||= new Set()).add(st); yield;
+        let moved = false; const free = (h, x, z) => { const p = Math.cos(h.a), q = Math.sin(h.a), n = Math.max(2, Math.ceil(h.l / 4)), m = Math.max(2, Math.ceil(h.w / 4)); for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const u = h.l * (i / n - 0.5), v = h.w * (j / m - 0.5); if (Q.claimed(x + u * p - v * q, z + u * q + v * p, 0.6)) return false; } return true; }, l = c.list.flatMap((h) => { if (Math.hypot(h.x - Q.o[0], h.z - Q.o[1]) > 190 || free(h, h.x, h.z)) return [h]; if (!h.k) return []; /* a temple steps aside: away from the building, to the edge of the yard */
+          for (let e = 1; e < 20; e++) { const x = h.x + Q.n[0] * e, z = h.z + Q.n[1] * e; if (free(h, x, z) && this.roads.houseGap(x, z, h.l, h.w, h.a) >= 1.15) { moved = true; return [{ ...h, x, z }]; } } return []; });
+        if (moved || l.length < c.list.length) { this.drop(c, 'near'); this.drop(c, 'far'); c.list = l; } } }
   }
   // the yard as the building meets it: how high it lies there and how far the steps may reach
   front(st) { const P = this.yard(st); return P && P.rank ? { yard: P.level(0, P.D + 3) + 0.17 - P.rail, room: P.e0 - P.D } : null; }

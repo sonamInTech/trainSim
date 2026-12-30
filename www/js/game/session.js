@@ -157,6 +157,8 @@ export class Session {
     }
     if (!st) { this.settling = null; this.guide.clear(); return; }
     const i = st.index, plan = st.plan, face = nextFace, api = stationAPI;
+    // where the train runs through, nothing asks for a stop. One may still halt there: the guide comes once the driver is slow and off power
+    if (!starting && !this.calls(i) && i !== this.toIdx && !this.stopState.has(i)) { const k = Math.abs(this.phys.v) * 3.6; this.halting = this.controls.throttle < 0.02 && k < (this.halting === i ? 60 : 45) ? i : -1; if (this.halting !== i) { this.settling = null; this.guide.clear(); return; } }
     const r = evaluateStop(plan, this.s, this.phys.v, face, this.train.lat);
     const g = approach(plan, r, this.phys, grade, adhesion, limit, this.nextSignal());
     if (g.remaining > Math.max(g.range + 100, st.stop-st.s0+240)) { this.settling = null; this.guide.clear(); return; }
@@ -208,7 +210,7 @@ export class Session {
       const st = this.stations[i];
       const s = Math.min(st.homeS-160, st.stop-1000);
       if (s < this.s+50 || s <= this.stations[i-1].s1+60 || this.stopState.has(i) || this.skipped.has(i)) continue;
-      const call = this.required.includes(i) || !(this.mission || this.scheduledMode);
+      const call = this.calls(i);
       out.push({i, s, name:st.name, code:st.code, approach:st.stop-s, call});
     }
     return out;
@@ -308,6 +310,16 @@ export class Session {
     if (this.traffic) { const cur = this.trainLimit(); for (const sec of this.traffic.player.path) if (sec.s0 > this.s && sec.s0 - this.s < 2500 && sec.vmax < cur && (!best || sec.s0 < best.s0)) { best = { s0: sec.s0, v: sec.vmax }; break; } }
     return best;
   }
+  // does this train call at station i? Announcement, display, stopping guide and signalman all ask here
+  calls(i) { return this.required.includes(i) && !this.skipped.has(i); }
+  // A station the train should run through, but the road is not clear yet: the stop at the signal is announced and shown as one
+  watchSignalStop() {
+    const i = this.stations.findIndex((st, k) => k > this.fromIdx && k < this.toIdx && this.s < st.s1 + 28 && !this.calls(k)), st = this.stations[i], was = this.signalStop;
+    if (!st || this.s < st.s0 - 900 || this.stopState.has(i)) { this.signalStop = null; return; }
+    if (this.traffic.through(i)) { if (was === i) { this.signalStop = null; if (this.s < st.s1) this.flash(`Signal clear · Run through ${st.name}`, 'good'); } return; }
+    if (was === i || this.s < st.s0 - 450 && this.phys.v > 7) return;
+    this.signalStop = i; this.flash(`Signal stop at ${st.name} · ${this.traffic.player.reason || 'Line ahead not clear yet'}`, 'info');
+  }
   mustStop(i) { if (this.attract || this.skipped.has(i)) return false; if (this.mission || this.scheduledMode) return this.required.includes(i) || i === this.fromIdx; const st = this.stopState.get(i); return !!(st && st.arrived && !st.done); }
   // signal heads show the network's aspects (R / Y / G) and junction route indicators
   computeAspects() {
@@ -355,14 +367,15 @@ export class Session {
     const lim = this.trainLimit(), kmh = Math.abs(ph.v) * 3.6;
     if (!this.attract && kmh > lim + 4) { this.overspeedT += dt; if (this.overspeedT > 2.5) { this.violate('speed', `Overspeed: ${Math.round(kmh)} in a ${lim} km/h limit`, 60); this.overspeedT = -6; } } else if (this.overspeedT > 0) this.overspeedT = Math.max(0, this.overspeedT - dt);
     // stations: arrival, dwell, boarding, bilingual announcements
-    if (!this.attract) this.updateGuidance(dt, grade, adhesion, lim);
+    if (!this.attract) { this.watchSignalStop(); this.updateGuidance(dt, grade, adhesion, lim); }
     this.stations.forEach((st, i) => {
       if (!this.announced.has(i) && i > this.fromIdx && i <= this.toIdx && this.s > st.s0 - 900 && this.s < st.s0 && !this.attract) {
         const pfn = this.faceAt(i)?.pf;
         if (!pfn) return; // Wait for the dispatcher to assign a platform.
+        const stop = this.calls(i);
+        if (!stop && this.signalStop !== i && !this.traffic.through(i)) return; // "will pass" is said once the signals let it
         this.announced.add(i);
-        const stop = this.required.includes(i);
-        app.audio.announce(stop ? 'arrive' : 'pass', {
+        app.audio.announce(stop || this.signalStop === i ? 'arrive' : 'pass', {
           number: this.service ? this.service.number : 'Special',
           name: this.service ? this.service.name : this.consist.formation.name,
           category: this.service ? this.service.category : '',
@@ -568,7 +581,7 @@ export class Session {
       kmh: Math.abs(ph.v) * 3.6, limit: this.trainLimit(), nextLimit: nl ? { v: nl.v, d: nl.s0 - this.s } : null,
       signal: ns ? { aspect: ns.aspect, d: ns.dist, number: ns.sig.number, feather: ns.sig.feather } : null, ops: this.traffic.info(),
       throttle: ph.throttle, notch: ph.notch, notched: ph.notched, brake: ph.brakeApplied, brakeCmd: this.controls.brake, eb: ph.eb, reverser: ph.reverser, slip: ph.slip, handbrake: ph.handbrake,
-      next: nextSt ? { name: nextSt.name, d: nextSt.stop - this.s, stop: this.required.includes(nextSt.index) || !!active } : null,
+      next: nextSt ? { name: nextSt.name, d: nextSt.stop - this.s, stop: this.calls(nextSt.index) || !!active || this.signalStop === nextSt.index, wait: this.signalStop === nextSt.index && !active } : null,
       nextScheduled: nextSchedSt ? { name: nextSchedSt.name, code: nextSchedSt.code || nextSchedSt.id, d: nextSchedSt.stop - this.s, arr: nextSchedSt.arr, dep: nextSchedSt.dep } : null,
       service: this.service ? { number: this.service.number, name: this.service.name, category: this.service.category } : null,
       clock: fmt(this.clock), due: sched ? { name: sched.name, due: fmt(sched.due), late: this.clock - sched.due } : null,

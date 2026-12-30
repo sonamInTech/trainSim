@@ -213,10 +213,11 @@ export class Roads {
     // roads close beside each other lie on one level, so that the land between them is even
     let near = 0; for (let i = 0; i < n; i++) { if (i % 24 === 23) yield; if (lo[i] > -1e8 || hi[i] < 1e8 || wet[i]) continue; const y = this.level(X[i], Z[i], R, 16 + W[i], true); if (y !== null && Math.abs(y - Y[i]) < 5) { Y[i] = lerp(Y[i], y, 0.92 * (1 - smooth(W[i] + 6, W[i] + 16, this.o.e))); near++; } } if (near) soften(2);
     yield; for (let i = 0; i < n; i++) { if (up[i]) { fix[i] = lo[i]; continue; } if (!Number.isNaN(fix[i])) continue; const end = i === 0 || i === n - 1, y = this.level(X[i], Z[i], R); if (y !== null && y > lo[i] - 0.5 && y < hi[i] + 0.5 && Math.abs(y - Y[i]) < (end ? 12 : 2.4)) fix[i] = y; if (i % 30 === 29) yield; }
+    if (R.y0 !== undefined) fix[0] = R.y0; // it begins on the paving of a yard
     const S = k < 3 ? 60 : 38, next = new Int32Array(n).fill(-1); for (let i = n - 1, m = -1; i >= 0; i--) { if (!Number.isNaN(fix[i])) m = i; next[i] = m; }
     const base = Y.slice(); for (let i = 0, a = -1; i < n; i++) { if (!Number.isNaN(fix[i])) { Y[i] = fix[i]; a = i; continue; } const b = next[i], da = a < 0 ? 1e9 : cum[i] - cum[a], db = b < 0 ? 1e9 : cum[b] - cum[i], va = a < 0 ? 0 : fix[a] - base[a], vb = b < 0 ? 0 : fix[b] - base[b]; Y[i] = base[i] + (da + db < 2 * S ? lerp(va, vb, smooth(0, 1, da / (da + db))) : va * (1 - smooth(0, S, da)) + vb * (1 - smooth(0, S, db))); }
     if (L.net) { let b = 0; const min = new Float32Array(n).fill(-1e9); for (let i = 0; i < n; i++) { if (++c % 20 === 0) yield; if (F[i] & RAILS || hi[i] < 1e8) continue; const q = L.near(X[i], Z[i]); if (!q || Math.abs(q.d) > 15 + W[i] + 3) continue; const u = W[i] + 0.4, g = Math.max(L.ground0(X[i], Z[i]), L.ground0(X[i] + NX[i] * u, Z[i] + NZ[i] * u), L.ground0(X[i] - NX[i] * u, Z[i] - NZ[i] * u)) + 0.12; min[i] = g; if (Y[i] < g) { Y[i] = g; b++; } } if (b) { soften(2); for (let i = 0; i < n; i++) if (Y[i] < min[i]) Y[i] = min[i]; } } // beside the line a road lies on the railway's bank, not in it
-    const grade = (L.hilly ? .105 : .075) + .014*k;
+    const grade = R.drive ? .14 : (L.hilly ? .105 : .075) + .014*k;
     for (let i=0;i<n;i++) {
       if (up[i] || crossing[i]) {
         lo[i]=hi[i]=fix[i];
@@ -235,7 +236,7 @@ export class Roads {
     levelProfile(Y,cum,grade,lo,hi);
     // which parts stand on walls or on pillars, and which are left out because the railway is there
     for (let i = 0; i < n; i++) { if (++c % 16 === 0) yield; const x = X[i], z = Z[i], lift = Y[i] - G[i]; if (F[i] & RAILS) continue; if (up[i]) { F[i] |= DECK | HIGH; continue; } const r = this.rail(x, z), under = hi[i] < 1e8 && Y[i] < hi[i] + 0.6; if (lift > 1 && (lo[i] > -1e8 || wet[i] || r < 30)) F[i] |= HIGH; if (wet[i] || F[i] & HIGH && (r < W[i] + 9 || lift > 5)) F[i] |= DECK | HIGH; else if (r < W[i] + 4.5 && !under) F[i] |= GONE;
-      if (!(F[i] & HIGH) && lo[i] < -1e8) { const q = L.near(x, z); if (q && L.layout.stations.some((st) => q.s > st.s0 - 30 && q.s < st.s1 + 30 && q.d > stationLand(st)[0] - 2 && q.d < stationLand(st)[1] - 1)) F[i] |= GONE; } }
+      if (!(F[i] & HIGH) && lo[i] < -1e8 && !R.drive) { const q = L.near(x, z); if (q && L.layout.stations.some((st) => q.s > st.s0 - 30 && q.s < st.s1 + 30 && q.d > stationLand(st)[0] - 2 && q.d < stationLand(st)[1] - 1)) F[i] |= GONE; } }
     // a raised piece that ends beside the track leads nowhere, nor does the stub from there to the last junction: both go
     for (let i = 0; i < n; i++) if (F[i] & GONE) for (const d of [-1, 1]) { let j = i + d; while (j >= 0 && j < n && F[j] & HIGH && !(F[j] & GONE) && lo[j] < -1e8) { F[j] |= GONE; j += d; } if (j < 0 || j >= n || F[j] & (GONE | HIGH | RAILS)) continue; let e = j; while (e >= 0 && e < n && Math.abs(cum[e] - cum[j]) < 95 && !(F[e] & (GONE | HIGH | RAILS)) && !this.meets(R, e, -0.4)) e += d; if (e >= 0 && e < n && Math.abs(cum[e] - cum[j]) < 95 && !(F[e] & (GONE | HIGH | RAILS))) for (let a = j; a !== e; a += d) F[a] |= GONE; if (d > 0) i = Math.max(i, Math.min(e, n) - 1); }
     // an end that meets nothing narrows down to a footpath

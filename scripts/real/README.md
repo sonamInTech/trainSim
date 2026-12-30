@@ -48,3 +48,13 @@ monuments, the building itself); `yards.py` makes the sidings (`towns` for these
 on the boards. Paving photos: `scripts/ground/paving.py`; concrete, planks, plaster, steel and tin: `scripts/ground/civil.py`. Colours of the platform roofs are in `data/real/roofs.js`, by hand.
 
 The game side is `www/js/world/real.js`; `industry.js` builds the factories, `greatBridges.js` the Chenab and Anji Khad bridges.
+
+## The road to the station's door
+`roads.py` keeps only roads that lead on, so the road that ends in front of a station is lost. `access.py` finds it again: the shortest way
+through the whole road network of the map, from the front of the building to a road the game has (or until it is out of sight), never across the rails.
+- Real lines: `node access.mjs --places > places.json`, `python fetch_india.py <folder> segment places.json`, `node access.mjs > access.json`,
+  `python access.py lines access.json <folder>/segment.parquet > ../../www/js/data/real/ways.js`.
+- Classic stations: `DUMP=<dump> node ../audit-towns.mjs` (says where each yard opens and how far a street is), then
+  `python access.py towns <dump> <work> <folder>/segment.parquet` writes `<work>/<CODE>_way.json`, and `pack_towns.py` puts it into the packs (key `w`).
+  Dump again, `python access.py keep <dump> <work>` and pack once more: the ways the game had to find by itself are then stored too.
+Where the map has no such road, or tracks lie between, the game looks for a way itself (`world/way.js`).

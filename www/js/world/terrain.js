@@ -219,7 +219,7 @@ export class Ground {
     let nat = p.y + this.natural(x, z, d, s) - 0.5;
     let pin = 1 - smooth(4.5, 24, Math.abs(d));
     // formation under the other network tracks (second main, loops, sidings, branch)
-    if (this.net) { const nd = this.net.graph.nearest(s, d, true); if (nd < 24) pin = Math.max(pin, 1 - smooth(4.5, 24, nd)); }
+    if (this.net) { const nd = this.net.graph.nearest(s, d, true); if (nd < 24) pin = Math.max(pin, 1 - smooth(4.5, 24, nd)); const off = Math.max(this.net.lo - s, s - this.net.hi); if (off > 14) pin *= 1 - smooth(14, 46, off); /* behind the buffers of a terminus there is no bank */ }
     for (const [a, b, r] of this.flat) if (s > a && s < b) { const k = Math.min(smooth(a, a + 100, s), 1 - smooth(b - 100, b, s)); pin = Math.max(pin, k * (1 - smooth(d < 0 ? r : 55, (d < 0 ? r : 55) + 65, Math.abs(d)))); }
     for (const r of this.roads) if (s > r[0] - 20 && s < r[1] + 20) {
       const tA = smooth(r[0] + 220, r[0], s), tB = smooth(r[1] - 220, r[1], s);
