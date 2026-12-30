@@ -270,9 +270,10 @@ export const LAYER = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 const SLOTS = ['eng', 'dev', null, null]; // which script sits in which sign layer
 export const signLayer = (script) => { const i = SLOTS.indexOf(script); return LAYER['signs' + (i < 0 ? 0 : i)]; };
 
-let TEX = null, MAT = null, SIZE = 0;
+let TEX = null, MAT = null, SIZE = 0, page = null;
 const uMap = { value: null };
-function drawLayer(n, P, data) {
+// Draws one layer into `page` (1 MB, used again for the next one). false: the canvas gave nothing back.
+function drawLayer(n, P) {
   const S = P * 4, mkc = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c.getContext('2d', { willReadFrequently: true }); };
   const g = (drawLayer.g && drawLayer.S === S ? drawLayer.g : (drawLayer.g = mkc())), m = (drawLayer.m && drawLayer.S === S ? drawLayer.m : (drawLayer.m = mkc())); drawLayer.S = S;
   const i = LAYER[n], r = rng(i * 977 + 13);
@@ -280,25 +281,65 @@ function drawLayer(n, P, data) {
   if (WALLS[n]) for (let c = 0; c < 4; c++) for (let v = 0; v < 4; v++) { // row 0 of the array is the bottom row
     for (const q of [g, m]) { q.save(); q.setTransform(P, 0, 0, P, c * P, (3 - v) * P); q.beginPath(); q.rect(0, 0, 1, 1); q.clip(); } WALLS[n](mk(g, m, r), c, v); g.restore(); m.restore();
   } else { for (const q of [g, m]) q.setTransform(S, 0, 0, S, 0, 0); if (SURF[n]) SURF[n](mk(g, m, r)); else { const k = SLOTS[+n.at(-1)]; if (k) signs(mk(g, m, r), WORDS[k], SIGNF[k] || 'sans-serif'); } }
-  const a = g.getImageData(0, 0, S, S).data, b = m.getImageData(0, 0, S, S).data, o = i * S * S * 4; // canvas rows run down, texture rows run up
-  if (!a || !b) return; for (let y = 0; y < S; y++) { const src = (S - 1 - y) * S * 4, dst = o + y * S * 4; for (let x = 0; x < S * 4; x += 4) { data[dst + x] = a[src + x]; data[dst + x + 1] = a[src + x + 1]; data[dst + x + 2] = a[src + x + 2]; data[dst + x + 3] = b[src + x]; } }
+  const a = g.getImageData(0, 0, S, S).data, b = m.getImageData(0, 0, S, S).data; if (!page || page.length !== S * S * 4) page = new Uint8Array(S * S * 4); const data = page; // canvas rows run down, texture rows run up
+  if (!a || !b || !a[3]) { drawLayer.g = drawLayer.m = null; return false; } for (let y = 0; y < S; y++) { const src = (S - 1 - y) * S * 4, dst = y * S * 4; for (let x = 0; x < S * 4; x += 4) { data[dst + x] = Math.max(4, a[src + x]); data[dst + x + 1] = Math.max(4, a[src + x + 1]); data[dst + x + 2] = Math.max(4, a[src + x + 2]); /* never quite 0: 0 means not there */ data[dst + x + 3] = b[src + x]; } }
+  return true;
 }
+// The sheet of all walls is the largest picture of the game (45 layers of 1 MB). In one piece it did not arrive on an iPad that
+// was short of memory, and every house stood there black (31 Dec 2026). So it goes to the graphics card layer by layer, no copy
+// stays in memory, `ask` reads back whether each layer is there, and `careFacades` draws a missing one again while driving.
+let R = null, G = null; // the renderer; what belongs to the sheet on the card
+function makeSheet(S, soft) {
+  const gl = R.getContext(), n = NAMES.length, T = new THREE.DataArrayTexture(null, S, S, n); T.colorSpace = THREE.SRGBColorSpace; // version 0: three only binds it
+  if (G) { gl.deleteTexture(G.tex); TEX.dispose(); } while (gl.getError()) { /* old ones */ }
+  const tex = gl.createTexture(), A = gl.TEXTURE_2D_ARRAY, ext = R.extensions.get('EXT_texture_filter_anisotropic'); R.state.bindTexture(A, tex);
+  gl.texStorage3D(A, Math.log2(S) + 1, gl.SRGB8_ALPHA8, S, S, n); const ok = !gl.getError();
+  for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR]]) gl.texParameteri(A, k, v);
+  if (ext) gl.texParameterf(A, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(soft ? 2 : 4, R.capabilities.getMaxAnisotropy()));
+  R.properties.get(T).__webglTexture = tex; TEX = T; SIZE = S; uMap.value = T;
+  G = { tex, soft, eye: G ? G.eye : gl.createFramebuffer(), buf: G ? G.buf : null, want: new Set(), todo: [], tries: 0, wait: 3, sync: null }; return ok;
+}
+function send(n) { // draws a layer and takes it to the card
+  const gl = R.getContext(), S = SIZE; G.want.add(n); if (!drawLayer(n, S / 4) && !drawLayer(n, S / 4)) return;
+  R.state.bindTexture(gl.TEXTURE_2D_ARRAY, G.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, LAYER[n], S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, page);
+}
+function seal() { const gl = R.getContext(); R.state.bindTexture(gl.TEXTURE_2D_ARRAY, G.tex); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); page = drawLayer.g = drawLayer.m = null; }
+// The last mip level is one dot a layer, the mean of all of it: 0 when the layer or its small pictures did not arrive.
+function ask(to) {
+  const gl = R.getContext(), F = gl.READ_FRAMEBUFFER, old = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), last = Math.log2(SIZE); let ok = true; gl.bindFramebuffer(F, G.eye);
+  for (let i = 0; i < NAMES.length; i++) { gl.framebufferTextureLayer(F, gl.COLOR_ATTACHMENT0, G.tex, last, i); if (!i && gl.checkFramebufferStatus(F) !== gl.FRAMEBUFFER_COMPLETE) { ok = false; break; } /* cannot be read here: no false alarm */ if (to) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); to.set(dot, i * 4); } else gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, i * 4); }
+  gl.bindFramebuffer(F, old); return ok;
+}
+const dot = new Uint8Array(4), seen = new Uint8Array(NAMES.length * 4), gone = () => [...G.want].filter((n) => { const i = LAYER[n] * 4; return seen[i] + seen[i + 1] + seen[i + 2] < 6; });
 // Draws the array once (about half a second, on the loading screen). lite: half the size on phones and Low.
-// scripts: the regional scripts of the route, for the shop boards.
-export function prepareFacades({ lite = false, scripts = [] } = {}) {
-  const P = lite ? 64 : 128, S = P * 4, want = [...new Set(scripts)].filter((k) => WORDS[k] && k !== 'dev' && k !== 'eng').slice(0, 2);
-  const fresh = !TEX || SIZE !== S; let redo = fresh ? NAMES : [];
-  want.forEach((k) => { if (SLOTS.includes(k)) return; const free = [2, 3].find((i) => !want.includes(SLOTS[i])); SLOTS[free] = k; if (!fresh) redo = [...redo, 'signs' + free]; });
-  if (!redo.length) return TEX;
-  if (fresh) { if (TEX) TEX.dispose(); TEX = new THREE.DataArrayTexture(new Uint8Array(S * S * 4 * NAMES.length), S, S, NAMES.length); TEX.format = THREE.RGBAFormat; TEX.type = THREE.UnsignedByteType; TEX.colorSpace = THREE.SRGBColorSpace; TEX.wrapS = TEX.wrapT = THREE.RepeatWrapping; TEX.magFilter = THREE.LinearFilter; TEX.minFilter = THREE.LinearMipmapLinearFilter; TEX.generateMipmaps = true; TEX.anisotropy = lite ? 2 : 4; SIZE = S; uMap.value = TEX; }
-  for (const n of redo) drawLayer(n, P, TEX.image.data);
-  TEX.needsUpdate = true; drawLayer.g = drawLayer.m = null; return TEX;
+// scripts: the regional scripts of the route, for the shop boards. Without a renderer it only keeps what is there.
+export function prepareFacades({ lite = false, scripts = [], renderer = null } = {}) {
+  if (renderer) R = renderer; if (!R || !R.getContext || !renderer && TEX) return TEX;
+  const S = lite ? 256 : 512, want = [...new Set(scripts)].filter((k) => WORDS[k] && k !== 'dev' && k !== 'eng').slice(0, 2), redo = new Set();
+  want.forEach((k) => { if (SLOTS.includes(k)) return; const free = [2, 3].find((i) => !want.includes(SLOTS[i])); SLOTS[free] = k; redo.add('signs' + free); });
+  if (!TEX || SIZE !== S) { makeSheet(S, lite) || makeSheet(S / 2, lite); NAMES.forEach((n) => redo.add(n)); }
+  for (let list = [...redo], k = 0; list.length && k < 3; k++) { list.forEach(send); seal(); if (!ask(seen)) break; list = gone(); if (list.length) console.info('Walls: ' + list.length + ' layers did not arrive, sent again'); }
+  G.todo = []; G.tries = 0; G.wait = 3; return TEX;
+}
+// Every picture while driving: now and then it looks whether the walls are still on the card (without waiting for the answer)
+// and brings back what is missing, one layer a picture; when that fails again and again, in half the size.
+export function careFacades(dt) {
+  if (!G) return; const gl = R.getContext();
+  if (G.todo.length) { send(G.todo.pop()); if (!G.todo.length) { seal(); G.wait = 1; } return; }
+  if (G.sync) { if (gl.getSyncParameter(G.sync, gl.SYNC_STATUS) !== gl.SIGNALED) return; gl.deleteSync(G.sync); G.sync = null; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, G.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, seen); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const list = gone(); G.wait = 20; if (!list.length) { G.tries = 0; return; }
+    if (++G.tries > 5) { G.wait = 1e9; return; } if (G.tries === 3 && SIZE > 256) { /* half the size from now on */ const all = [...G.want]; makeSheet(SIZE / 2, G.soft); G.todo = all; G.tries = 3; } else G.todo = list; return; }
+  if ((G.wait -= dt) > 0) return;
+  if (!G.buf) { G.buf = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, G.buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, seen.length, gl.STREAM_READ); } else gl.bindBuffer(gl.PIXEL_PACK_BUFFER, G.buf);
+  const ok = ask(null); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); if (!ok) { G.wait = 1e9; return; } G.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
 }
 // Vertex data: aCol = paint; uv = bays and storeys (walls) or repeats (surfaces); aF = layer, building number 0-250 (-1: plain repeat)
 export function facadeMat() {
   if (MAT) return MAT;
   MAT = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0 });
-  MAT.onBeforeCompile = (sh) => {
+  MAT.onBeforeCompile = (sh, renderer) => {
+    if (!TEX) prepareFacades({ renderer }); // a page without a World
     sh.uniforms.uFac = uMap; sh.uniforms.uRelief = FXU.relief;
     sh.vertexShader = 'attribute vec2 aF; attribute vec3 aCol; varying vec2 vF; varying vec2 vFu; varying vec3 vPaint;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vF = aF; vFu = uv; vPaint = aCol;');
     sh.fragmentShader = `uniform float uRelief; uniform highp sampler2DArray uFac; varying vec2 vF; varying vec2 vFu; varying vec3 vPaint; float fcGlass = 0.0; vec3 fcLit = vec3(0.0);
@@ -306,10 +347,10 @@ float fcH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   { float lay = floor(vF.x + 0.5), num = floor(vF.y + 0.5); vec2 dx = dFdx(vFu), dy = dFdy(vFu), tuv = vFu; float h = 0.0;
     if (num >= 0.0) { vec2 c = floor(vFu), f = clamp(vFu - c, 0.004, 0.996);
       tuv = (vec2(floor(fcH(vec2(c.x + 7.0, num * 3.0 + 1.0)) * 3.999), floor(fcH(vec2(c.x + num * 5.0, c.y * 3.0 + num)) * 3.999)) + f) * 0.25; dx *= 0.25; dy *= 0.25; h = fcH(vec2(c.x * 1.7 + num, c.y * 2.3 + lay)); }
-    vec4 t = textureGrad(uFac, vec3(tuv, lay), dx, dy);
+    vec4 t = textureGrad(uFac, vec3(tuv, lay), dx, dy); bool gone = t.r + t.g + t.b < 0.0006; /* no picture there (see careFacades): plain painted wall, never a black house */ if (gone) t = vec4(vec3(0.62), 0.0);
     // glass stands back in the wall: look for it where the line of sight meets that depth, and show the reveal in between
     float nr = uRelief * (1.0 - smoothstep(45.0, 90.0, length(vViewPosition)));
-    if (num >= 0.0 && nr > 0.01) { vec3 q0 = -dFdx(vViewPosition), q1 = -dFdy(vViewPosition), fn = normalize(vNormal); vec2 s0 = dFdx(vFu), s1 = dFdy(vFu); vec3 c1 = cross(q1, fn), c0 = cross(fn, q0), Tu = c1 * s0.x + c0 * s1.x, Tv = c1 * s0.y + c0 * s1.y; float dt = dot(q0, c1);
+    if (num >= 0.0 && nr > 0.01 && !gone) { vec3 q0 = -dFdx(vViewPosition), q1 = -dFdy(vViewPosition), fn = normalize(vNormal); vec2 s0 = dFdx(vFu), s1 = dFdy(vFu); vec3 c1 = cross(q1, fn), c0 = cross(fn, q0), Tu = c1 * s0.x + c0 * s1.x, Tv = c1 * s0.y + c0 * s1.y; float dt = dot(q0, c1);
       if (abs(dt) > 1e-9) { Tu /= dt; Tv /= dt; vec3 vv = normalize(vViewPosition); vec2 of = vec2(dot(vv, Tu), dot(vv, Tv)) / max(dot(vv, fn), 0.3) * 0.17 * nr, c = floor(vFu), g1 = clamp(vFu - c - of, 0.004, 0.996), cell = tuv * 4.0 - clamp(vFu - c, 0.004, 0.996);
         vec4 tb = textureGrad(uFac, vec3((cell + g1) * 0.25, lay), dx, dy); float top = textureGrad(uFac, vec3((cell + clamp(g1 + vec2(0.0, 0.045), 0.004, 0.996)) * 0.25, lay), dx, dy).a;
         float gb = smoothstep(0.35, 0.65, tb.a), ga = smoothstep(0.35, 0.65, t.a); vec4 rev = vec4(vec3(0.46), 0.0);
@@ -323,7 +364,7 @@ float fcH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= fcLit;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.16, fcGlass);');
   };
-  MAT.customProgramCacheKey = () => 'facade2';
+  MAT.customProgramCacheKey = () => 'facade3';
   weather(MAT, { k: 0.75, scale: 0.4, bump: 0.6 });
   NIGHT.extra.add(MAT); return MAT;
 }

@@ -45,7 +45,7 @@ import { linesideGen } from './lineside.js';
 import { Walls } from './walls.js';
 import { Wild } from './wild.js';
 import { buildTown, buildOSM, osmLoad } from './city.js';
-import { prepareFacades } from './facades.js';
+import { prepareFacades, careFacades } from './facades.js';
 import { villageKind, routeScripts } from './cityStyles.js';
 import { cityDepth } from './cityPlan.js';
 import { PAINT } from './surface.js';
@@ -70,7 +70,7 @@ export class World {
     this.region = this.route.region; this.townLand = this.route._maps && this.route._maps.length ? new TownLand(this) : null; /* stations as they are on the map */ this.walls = new Walls(this);
     this.month=new Date().getMonth()+1;
     this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.land ? 'ghats' : this.region), vertexColors: true, roughness: 1 }), this.land ? 'ghats' : this.region, this.region); if (this.land) { this.land.mat = realGround(this.groundMat, this.land); this.land.lite = lite; }
-    setTreeRenderer(renderer); wantTrees(treesOf(this.route, this.region, this.layout.stations)); { const t = prepareFacades({ lite, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); if (renderer.initTexture) renderer.initTexture(t); } this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
+    setTreeRenderer(renderer); wantTrees(treesOf(this.route, this.region, this.layout.stations)); prepareFacades({ lite, renderer, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
     this.root = new THREE.Group(); scene.add(this.root); if (this.land) this.root.add(this.land.group); if (this.townLand) this.root.add(this.townLand.group);
     this.sky = new SkySystem(scene, renderer, this.region); if (this.land) this.land.uni.uSunW = this.sky.uni.sunDir;
     this.chunks = new Map(); this.signals = new Map(); this.crossings = new Map(); this.stations = new Map(); this.anim = [];
@@ -383,7 +383,7 @@ export class World {
   }
   preload(focusS) { if (this.land) this.land.preload(this.path.world(focusS), focusS); if (this.townLand) this.townLand.preload(this.path.world(focusS), focusS); this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
   update(dt, focusS, focusPos, camera, train) {
-    photographTrees();
+    photographTrees(); careFacades(dt);
     if (camera) {
       const px = 2 / (camera.projectionMatrix.elements[5] * Math.max(1, this.renderer.domElement.height)); (this.view ||= new View()).update(camera);
       TRACK_MAT.wirePx.value = px;
