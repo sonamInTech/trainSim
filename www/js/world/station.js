@@ -107,9 +107,9 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   // the building comes first: the floor and the roof of its platform reach to its wall
   const bays = entranceBays(st), H = st.head ? headOf(path, st) : null, house = H || st.side && st.site?.offices.length || bays ? null : housePlace(path, st, region);
   const runs = st.site ? new Map(specs.map((p) => [p, shelterRuns(st, p, bridgeS, gapH)])) : roofRuns(st, platformLook(st, region), specs, house, bridgeS, gapH, shed);
-  const deck = yield* platformGen(path, st, region, { specs, runs, house, bridges: bridgeS, keep: gapH, shed, lines: D });
+  const deck = yield* platformGen(path, st, region, { specs, runs, house, bridges: bridgeS, keep: gapH, shed, lines: D, posts: lay.posts });
   // platforms, building and trees keep their own small parts and lengths: they are not joined with the rest (world.js draws the small parts near by only)
-  const near = g.userData.near = [deck.group]; let cross = null; if (H) { const [p] = H.st.plats; cross = yield* platformGen(H.path, H.st, region, { specs: H.st.plats, runs: new Map([[p, [[H.st.s0 + 7, H.st.s1 - 7]]]]), house: housePlace(H.path, H.st, region), bridges: [], keep: 0, shed: null, lines: null }); near.push(cross.group); } if (st.dead) near.push(headGen(path, st, D, path.route?.electrified !== false)); if (deck.trees.length) { const tg = new THREE.Group(); plantTrees(tg, deck.trees); near.push(tg); }
+  const near = g.userData.near = [deck.group]; let cross = null; if (H) { const [p] = H.st.plats; cross = yield* platformGen(H.path, H.st, region, { specs: H.st.plats, runs: new Map([[p, [[H.st.s0 + 7, H.st.s1 - 7]]]]), house: housePlace(H.path, H.st, region), bridges: [], keep: 0, shed: null, lines: null }); near.push(cross.group); } if (st.dead) near.push(headGen(path, st, D, lay.wired !== false)); if (deck.trees.length) { const tg = new THREE.Group(); plantTrees(tg, deck.trees); near.push(tg); }
   yield;
   const stopBoards = new Map();
   // STOP boards on the driver's (left) side of every platform line, at the stop marker

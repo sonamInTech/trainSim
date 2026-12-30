@@ -993,4 +993,17 @@ if (mine(3)) {
   }
   if (!lost) throw new Error('no stop was missed, the check says nothing'); console.log(`22. ${n} booked stops off the board: ${n - lost} halts counted, ${lost} missed, every starter opened, after ${longest} s at the most.`);
 }
+// 23. Something holds every wire: a mast, a portal, a bridge or a tunnel, on all classic lines and up to Shimla (Sona found places without a pole).
+// Every yard of all lines is checked by audit-wires.mjs
+if (mine(2)) {
+  const { ROUTES } = await import(pathToFileURL(path.join(wwwDir, 'js/world/route.js')).href); let all = 0, bad = 0;
+  for (const route of [...Object.values(ROUTES), ...[['KLK', 'SML'], ['NDLS', 'KLK'], ['ASR', 'NDLS']].map(([fromCode, toCode]) => synthesizeCorridorRoute({ fromCode, toCode }))]) {
+    const P = new Path(route), layout = buildLayout(route, P), net = new RailwayNetworkManager(route, P, layout); if (!net.wire) throw new Error(`${route.id}: no overhead line`); let n = 0, free = 0, posts = 0;
+    const held = (s) => (route.tunnels || []).some((t) => s > t.s0 - 2 && s < t.s1 + 2) || route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 2);
+    for (const t of net.graph.sections) if (t.line && t.kind !== 'siding' && !t.turnout) for (let k = Math.ceil(Math.max(t.s0, net.lo) / 45); k * 45 <= Math.min(t.s1, net.hi); k++) { const s = k * 45; n++; if (!net.portalAt(k) && !held(s) && !net.mastSide(s, t.d(s), t)) free++; }
+    for (const st of layout.stations) for (const [s, d] of net.platformPosts(st)) { posts++; for (const t of net.graph.at(s)) if (s >= t.s0 && s <= t.s1 && Math.abs(t.d(s) - d) < 2.5) throw new Error(`${route.id} ${st.id}: a mast stands in the track at ${s | 0}, ${d}`); }
+    all += n; bad += free; if (!n || free > n * 0.002) throw new Error(`${route.id}: ${free} of ${n} supports of the overhead line are missing`);
+  }
+  console.log(`23. ${all - bad} of ${all} supports of the overhead line stand, none of them in a track.`);
+}
 if (PART === undefined) console.log('ALL TESTS PASSED!');

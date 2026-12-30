@@ -93,7 +93,7 @@ export function roofRuns(st, S, specs, house, bridges, keep, shed) {
   }); return out;
 }
 
-// ctx: { specs, runs: roofRuns, house, bridges, keep, shed, lines: distance of every track } -> { group, solid(s, d): something stands there, people: those who sell and carry }
+// ctx: { posts: masts on the platforms, specs, runs: roofRuns, house, bridges, keep, shed, lines: distance of every track } -> { group, solid(s, d): something stands there, people: those who sell and carry }
 export function* platformGen(path, st, region, ctx) {
   const { specs, runs, house, bridges, keep, shed } = ctx, S = platformLook(st, region), { K } = S, r = rng(S.seed % 9973 + 7), V = civil(), M = paving(), SM0 = stationMaterials(), g = new THREE.Group(), T = V.tin, A = signs(), P0 = {}; g.name = 'Platforms'; const L = st.platLen, mid = (p) => (p.a + p.b) / 2, big = K > 2;
   // solid work in lengths of about 200 m, small things in lengths of 70 m that are drawn near by only
@@ -144,6 +144,7 @@ export function* platformGen(path, st, region, ctx) {
   const section = (form, a, z) => { const c = (a + z) / 2; return form === 'wing' ? [[a, 5.5], [c - 0.3, 4.98], [c + 0.3, 4.98], [z, 5.5]] : form === 'arc' ? Array.from({ length: 9 }, (_, i) => [a + (z - a) * i / 8, EAVE + 1.05 * Math.sin(PI * i / 8)]) : form === 'slab' ? [[a, 5.02], [z, 5.02]] : [[a, EAVE], [c, EAVE + (z - a) * 0.13 + 0.06], [z, EAVE]]; };
   const mono = (Q, mat, p, q, col) => Q.face(mat, [...p, ...q], col), solids = [], taken = (s, d, hs, hd) => solids.some((o) => Math.abs(o[0] - s) < o[2] + hs && Math.abs(o[1] - d) < o[3] + hd), claim = (s, d, hs, hd, m = 0.25) => { if (s - hs < st.s0 + RAMP + 1 || s + hs > st.s1 - RAMP - 1 || taken(s, d, hs + m, hd + m)) return false; solids.push([s, d, hs, hd]); return true; };
   for (const p of specs) for (const q of bridges) solids.push([q, p.b < 0 ? -6.2 : mid(p), keep + 0.6, 1.7]);
+  for (const [s, d] of ctx.posts || []) solids.push([s, d, 0.42, 0.42]); // masts of the overhead line
   const pole = (Q, x, z, y0, y1, kind, R = 0.12) => { // a column in three colours
     const cut = [y0, y0 + 1.25, y0 + 1.36, y1], C3 = [foot, band, shaft]; for (let i = 0; i < 3; i++) { const [a, b, c] = [cut[i], cut[i + 1], C3[i]]; if (kind === 'rcc') Q.box(V.render, x - 0.17, x + 0.17, a, b, z - 0.17, z + 0.17, c, 'yY'); else if (kind === 'joist') { for (const s of [-1, 1]) Q.box(V.steel, x + s * 0.1 - 0.012, x + s * 0.1 + 0.012, a, b, z - 0.075, z + 0.075, c, 'yY'); Q.box(V.steel, x - 0.09, x + 0.09, a, b, z - 0.01, z + 0.01, c, 'yYxX'); } else if (kind === 'rail') for (const s of [-1, 1]) Q.box(V.steel, x + s * 0.09 - 0.035, x + s * 0.09 + 0.035, a, b, z - 0.06, z + 0.06, c, 'yY'); else { const ring = (y) => Array.from({ length: 10 }, (_, k) => [x + R * Math.cos(k / 5 * PI), y, z - R * Math.sin(k / 5 * PI)]); Q.loft(V.steel, [ring(a), ring(b)], c, { cap: false }); } }
     if (kind === 'rail') for (let y = y0 + 1.6; y < y1; y += 1.1) Q.box(V.steel, x - 0.12, x + 0.12, y, y + 0.1, z - 0.065, z + 0.065, shaft); };

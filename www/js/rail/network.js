@@ -61,6 +61,7 @@ export class RailwayNetworkManager {
   constructor(route, path, layout) {
     this.route = route; this.path = path; this.layout = layout; this.L = path.length; this.lo = layout.lo ?? 0; this.hi = layout.hi ?? path.length; this.double = !!route.double;
     this.graph = new TrackGraph(); this.signals = []; this.sigAt = new Map(); this.tokens = []; this.stations = []; this.trains = new Map();
+    this.wire = route.wire !== false; // every line of the game has its overhead line, also the one to Shimla, which has none in reality (Sona, 30 Dec 2026); `wire: false` in a route takes it away
     this.build();
     this.occupancy = new BlockOccupancyManager(this);
     this.interlocking = new InterlockingManager(this);
@@ -202,31 +203,42 @@ export class RailwayNetworkManager {
   tracksAt(s) { return this.graph.at(s).filter((sec) => s >= sec.s0 && s <= sec.s1); }
   nearTrack(s, d) { return this.graph.nearest(s, d); }
   rightEdge(s) { let m = 0; for (const sec of this.graph.at(s)) if (s >= sec.s0 && s <= sec.s1 && sec.line !== 'B') m = Math.max(m, sec.d(s)); return m; }
-  // OHE mast side for a track at (s, d): right if clear of every other track and of station canopies, else left, else none
-  // Over a yard of three or more tracks one lattice portal carries all the wires, where no platform roof or road bridge is in the way:
-  // { ds: tracks, a, z: uprights } for mast position k (every 45 m), or null. noPortal(s): the world's own objections, asked once.
+  /* ---- the overhead line ---- */
+  // the platform under (s, d)
+  platAt(s, d) { for (const r of this.stations) if (s > r.st.s0 - 0.5 && s < r.st.s1 + 0.5) for (const p of r.plats) if (d > p.a - 0.3 && d < p.b + 0.3) return p; return null; }
+  // Over a yard of three or more tracks, and at points where a mast has no room, one lattice portal carries all the wires, where no road bridge is in the way; on a platform its uprights
+  // stand back from the edge and pass through the roof. { ds: tracks, a, z: outer uprights, posts } for mast position k (every 45 m), or null.
+  // noPortal(s): the world's own objections, asked once.
   portalAt(k) {
-    const P = (this._portals ||= new Map()); if (P.has(k)) return P.get(k); let r = null; const s = k * 45, on = this.graph.at(s).filter((t) => s >= t.s0 && s <= t.s1 && t.kind !== 'branch'), lines = on.filter((t) => t.line);
-    if (this.route.electrified !== false && lines.length >= 3 && !(this.route.tunnels || []).some((t) => s > t.s0 - 6 && s < t.s1 + 6) && !this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 3) && !(this.noPortal && this.noPortal(s))) {
-      const d = on.map((t) => t.d(s)), side = [Math.min(...d) - 3.3, Math.max(...d) + 3.3]; let [a, z] = side, roof = false; for (let q = a - 0.6; q <= z + 0.6 && !roof; q += 0.8) roof = this.roofAt(s, q);
-      if (this.yards) { a = this.yards.clear(s, a, -1); z = this.yards.clear(s, z, 1); } const posts = !roof && a !== null && z !== null ? this.portalPosts(s, a, z, d) : null; if (posts) r = { a, z, posts, ds: on.map((t) => { const q = t.d(s), free = (side) => on.every((o) => o === t || Math.abs(o.d(s) - q - side * 2.65) > 1.85); return { d: q, arm: !!t.line && t.kind !== 'siding', side: free(1) ? 1 : -1 }; }) };
+    const P = (this._portals ||= new Map()); if (P.has(k)) return P.get(k); let r = null; const s = k * MAST, on = this.graph.at(s).filter((t) => s >= t.s0 && s <= t.s1 && t.kind !== 'branch'), lines = on.filter((t) => t.line);
+    if (this.wire && lines.length && (lines.length >= 3 || on.length > 1 && lines.some((t) => !this.postSide(s, t.d(s), t))) && !(this.route.tunnels || []).some((t) => s > t.s0 - 6 && s < t.s1 + 6) && !this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 3) && !(this.noPortal && this.noPortal(s))) {
+      const d = on.map((t) => t.d(s)), lo = Math.min(...d), hi = Math.max(...d), Y = this.yards, end = (e, q) => { const p = this.platAt(s, e + q * 3.3), x = p ? this.postSpot(p, -q) : e + q * 3.3; return p ? (Y && Y.at(s, x, 2.4) < 2.4 ? null : x) : Y ? Y.clear(s, x, q) : x; };
+      const a = end(lo, -1), z = end(hi, 1), posts = a !== null && z !== null ? this.portalPosts(s, a, z, d) : null; if (posts) r = { a, z, posts, ds: on.map((t) => { const q = t.d(s), free = (side) => on.every((o) => o === t || Math.abs(o.d(s) - q - side * 2.65) > 1.85); return { d: q, arm: !!t.line && t.kind !== 'siding', side: free(1) ? 1 : -1 }; }) };
     }
     P.set(k, r); return r;
   }
+  // where a mast stands on a platform: 4.75 m from the middle of the track, clear of the columns in the middle. e: at its low (-1) or high edge
+  postSpot(p, e = -1) { const o = Math.min(3.11, Math.max(0.7, p.b - p.a - 0.7)); return e > 0 ? p.b - o : p.a + o; }
   // uprights of a portal: at both ends, and over a wide yard also between two tracks that leave room, at most 48 m apart
   portalPosts(s, a, z, ds) {
-    const P = [a], free = (q) => ds.every((d) => Math.abs(d - q) > 2.55) && !(this.yards && this.yards.at(s, q, 2.55) < 2.55); let last = a, best = null;
-    if (z - a > 48) for (let q = a + 6; q < z - 6; q += 0.5) { if (q - last > 48) { if (best === null) return null; P.push(last = best); best = null; if (z - last <= 48) break; } if (q - last > 14 && free(q)) best = q; }
-    if (z - last > 48) { if (best === null || z - best > 48) return null; P.push(best); } P.push(z); return P;
+    const P = [a], C = new Set(); if (z - a > 48) for (let q = a + 6; q < z - 6; q += 0.5) { const p = this.platAt(s, q); if (p) C.add(this.postSpot(p)); else if (ds.every((d) => Math.abs(d - q) > 2.55) && !(this.yards && this.yards.at(s, q, 2.55) < 2.55)) C.add(q); }
+    let last = a, best = null; for (const q of [...C].sort((x, y) => x - y)) { if (z - last <= 48) break; if (q - last > 48) { if (best === null) return null; P.push(last = best); best = null; } if (q - last > 14) best = q; }
+    if (z - last > 48) { if (best === null || z - best > 48 || best - last > 48) return null; P.push(best); } P.push(z); return P;
   }
+  // mast of a track at (s, d): on its right (1) or its left (-1), or none (0), because a portal, a truss or nothing at all carries the wire there
   mastSide(s, d, sec = null) {
-    if (this.portalAt(Math.round(s / 45)) || this.route.bridges.some((b) => HANG[b.kind] && Math.abs(s - b.s) < b.len / 2)) return 0; // in a truss the wires hang from the truss
-    for (const side of [1, -1]) {
-      const md = d + side * 3.4; let ok = !this.roofAt(s, md) && !(this.yards && this.yards.at(s, md, 2.3) < 2.3);
-      if (ok) for (const t of this.graph.at(s)) if (t !== sec && s >= t.s0 && s <= t.s1 && Math.abs(md - t.d(s)) < 2.5) { ok = false; break; }
-      if (ok) return side;
-    }
-    return 0;
+    if (!this.wire || this.portalAt(Math.round(s / MAST)) || this.route.bridges.some((b) => HANG[b.kind] && Math.abs(s - b.s) < b.len / 2)) return 0; // in a truss the wires hang from the truss
+    return this.postSide(s, d, sec);
+  }
+  // the side with room for a mast, beside a platform rather than on it
+  postSide(s, d, sec = null) {
+    const ok = (side) => { const md = d + side * 3.4; if (this.yards && this.yards.at(s, md, 2.3) < 2.3) return false; for (const t of this.graph.at(s)) if (t !== sec && s >= t.s0 && s <= t.s1 && Math.abs(md - t.d(s)) < 2.5) return false; return true; }, R = ok(1), L = ok(-1);
+    return R && L ? (this.platAt(s, d + 3.4) && !this.platAt(s, d - 3.4) ? -1 : 1) : R ? 1 : L ? -1 : 0;
+  }
+  // every mast and upright that stands on the platforms of a station: [s, d]
+  platformPosts(st) {
+    const out = []; if (this.wire) for (let k = Math.ceil((st.s0 - 1) / MAST); k * MAST <= st.s1 + 1; k++) { const s = k * MAST, po = this.portalAt(k); if (po) { for (const q of po.posts) if (this.platAt(s, q)) out.push([s, q]); continue; } for (const t of this.graph.at(s)) if (t.line && !t.turnout && t.kind !== 'siding' && s >= t.s0 && s <= t.s1) { const d = t.d(s), q = d + this.mastSide(s, d, t) * 3.4; if (q !== d && this.platAt(s, q)) out.push([s, q]); } }
+    return out;
   }
   roofAt(s, d) { for (const r of this.stations) if (Math.abs(s - r.cS) < r.cL + 4) for (const p of r.plats) if (d > p.a - 0.8 && d < p.b + 0.8) return true; return false; }
   stationRec(i) { return this.stations[i]; }
