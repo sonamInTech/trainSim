@@ -117,7 +117,8 @@ export function shelterRuns(st, platform, bridges, gap) {
   const hi = Math.min(st.platLen/2-12,edge ? edge[1]-6 : Infinity);
   const usable = hi-lo>55;
   const half = Math.min(usable ? (hi-lo)/2 : st.platLen/2-12, p.span * (platform === entrance ? 1 : 0.82));
-  const centreS = st.s + (usable ? (lo+hi)/2 : 0);
+  // at a terminus the roofs begin at the cross platform
+  const centreS = st.head ? (st.dead < 0 ? st.s0 - 5.9 + half : st.s1 + 5.9 - half) : st.s + (usable ? (lo+hi)/2 : 0);
   let runs = p.split ? [-0.78, 0, 0.78].map(k => {
     const centre = centreS + k * half, r = Math.min(13, half * 0.21);
     return [centre - r, centre + r];

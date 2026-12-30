@@ -11,13 +11,14 @@ import { architecture } from './StationArchitecture.js';
 import { personKind } from './life.js';
 import { platformKnown } from './stationLooks.js';
 import { callsAt, ceiling, UP4 } from './hall.js';
+import { headEdge } from './terminus.js';
 
 export const PLAT_H = 0.8; const EAVE = 4.76, BAY = 8, RAMP = 5.6;
 // the great roofs over all tracks that really exist, and their form
 export const SHEDS = { HWH: 'gable', SDAH: 'gable', CSMT: 'gable', MMCT: 'gable', MAS: 'gable', MS: 'vault', BBS: 'vault', SMVB: 'vault' };
 const codeOf = (st) => String(st.code || st.id || '').toUpperCase(), pickW = (r, o) => { let t = 0; for (const k in o) t += o[k]; t *= r(); for (const k in o) if ((t -= o[k]) <= 0) return k; return Object.keys(o)[0]; }, one = (r, a) => a[Math.floor(r() * a.length)];
 // height of the platform above the rails at s: it falls away at both ends
-export const platformY = (st, s) => PLAT_H - Math.max(0, (st.s0 + RAMP - s) / 6, (s - st.s1 + RAMP) / 6);
+export const platformY = (st, s) => PLAT_H - Math.max(0, st.head && st.dead < 0 ? 0 : (st.s0 + RAMP - s) / 6, st.head && st.dead > 0 ? 0 : (s - st.s1 + RAMP) / 6);
 
 /* ---------- how the platforms of one station are made ---------- */
 const COLUMNS = [['#5a2c26', '#d9d2bf', '#c9bea2'], ['#27435c', '#dcd8cc', '#aebbc0'], ['#2f5a44', '#ddd6c2', '#bfc6b2'], ['#3b3f44', '#c79a2e', '#aeb3b1'], ['#7a3b2a', '#e6dfcd', '#d3caaf'], ['#5f6669', '#8f9698', '#8f9698'], ['#1f4f6b', '#e2ddcf', '#d6cfba']], SHEET = { grey: '#8b9396', blue: '#5b7a92', green: '#5f7f69', oxide: '#80503f', cream: '#aaa48f', pale: '#9da7ab' };
@@ -102,12 +103,12 @@ export function* platformGen(path, st, region, ctx) {
   // a strip of floor between two lines along the track. d0, d1: numbers or functions of s
   const lay = (mat, col, a, b, d0, d1, y = Y, k = 0.24) => { const Q = kit((a + b) / 2, false).at(null), f = (d, s) => (typeof d === 'function' ? d(s) : d), c = [[a, f(d1, a)], [b, f(d1, b)], [b, f(d0, b)], [a, f(d0, a)]]; Q.face(mat, c.map(([s, d]) => [...W(s, d, y(s)), s - st.s0, -d]), c.map(([s, d]) => dirty(col, s, d, k))); };
   const wall = (mat, a, b, d, y0, y1, dir, low, top) => { const Q = kit((a + b) / 2, false).at(null), c = dir > 0 ? [[a, y0(a)], [b, y0(b)], [b, y1(b)], [a, y1(a)]] : [[b, y0(b)], [a, y0(a)], [a, y1(a)], [b, y1(b)]]; Q.face(mat, c.map(([s, y]) => [...W(s, d, y), dir > 0 ? s - st.s0 : st.s0 - s, y]), [low, low, top, top]); };
-  const steps = [st.s0, st.s0 + RAMP]; for (let s = st.s0 + RAMP + BAY; s < st.s1 - RAMP - 2; s += BAY) steps.push(s); steps.push(st.s1 - RAMP, st.s1);
+  const steps = [st.s0, st.s0 + RAMP]; for (let s = st.s0 + RAMP + BAY; s < st.s1 - RAMP - 2; s += BAY) steps.push(s); steps.push(st.s1 - RAMP, st.s1); if (st.head) st.dead < 0 ? steps.unshift(headEdge(st)) : steps.push(headEdge(st)); // up to the cross platform
   const floors = { granite: [M.granite, S.stone || GRANITE, 0.16], kota: [M.kota, KOTA, 0.2], chequer: [M.chequer, S.tile, 0.24], block: [M.block, BLOCKS[S.hue] || BLOCKS.grey, 0.24], conc: [V.conc, mul(CONC, 0.94), 0.3], tar: [M.tar, OLDTAR, 0.24], earth: [M.earth, EARTH[region === 'rajasthan' ? 'sand' : region === 'kerala' || region === 'konkan' ? 'laterite' : region === 'deccan' ? 'grey' : 'clay'], 0.25] };
   const [FM, FC] = [V[S.face[0]], S.face[1]], under = mul(blend(FC, lin('#4a3a30'), 0.55), 0.8), cope = S.good === 'granite' ? [M.granite, mul(S.stone || GRANITE, 0.86)] : [V.conc, mul(CONC, 1.02)];
 
   /* ================= floor, coping and faces ================= */
-  const centre = house ? house.s : st.s, reach = K > 1 ? L * (big ? 0.36 : 0.26) : K ? (house ? house.L / 2 + 12 : 24) : 16;
+  const centre = house ? house.s : st.s + (st.head ? st.dead * L * 0.28 : 0), reach = K > 1 ? L * (big ? 0.36 : 0.26) : K ? (house ? house.L / 2 + 12 : 24) : 16;
   for (const p of specs) {
     const w = p.b - p.a, lo = p.lo !== null, hi = p.hi !== null, own = house && (st.side ? p === specs.at(-1) : p === specs[0]), E = [[lo, p.a, 1], [hi, p.b, -1]], in0 = lo ? 0.95 : 0.3, in1 = hi ? 0.95 : 0.3, n = w > 6 ? 3 : 2, far = 0.34 + 0.12 * hash2(st.index, p.a | 0);
     for (let i = 0; i + 1 < steps.length; i++) {
@@ -123,7 +124,7 @@ export function* platformGen(path, st, region, ctx) {
       for (let j = 0; j < n; j++) { const v0 = lerp(p.a + in0, p.b - in1, j / n), v1 = lerp(p.a + in0, p.b - in1, (j + 1) / n), h = hash2(i * 7 + j, st.index + (p.a | 0)); if (h > (u < reach ? 0.015 : 0.06)) { lay(f[0], f[1], a, b, v0, v1, Y, f[2]); continue; } const x0 = lerp(a, b, 0.2 + 5 * h), x1 = Math.min(b, x0 + 1.6 + 20 * h); lay(f[0], f[1], a, x0, v0, v1, Y, f[2]); lay(V.conc, mul(OLDCONC, 0.95), x0, x1, v0, v1, Y, f[2]); if (b - x1 > 0.05) lay(f[0], f[1], x1, b, v0, v1, Y, f[2]); } // here and there a mended piece
       if (i % 12 === 11) yield;
     }
-    for (const [s, q] of [[st.s0, 1], [st.s1, -1]]) { const Q = kit(s + q * 3, false).at(null), y = Y(s), c = q > 0 ? [[p.a, -1.25], [p.b, -1.25], [p.b, y], [p.a, y]] : [[p.b, -1.25], [p.a, -1.25], [p.a, y], [p.b, y]]; Q.face(FM, c.map(([d, h]) => [...W(s, d, h), q * d, h]), mul(FC, 0.8)); } // the foot of the ramps
+    for (const [s, q] of [[st.s0, 1], [st.s1, -1]]) { if (st.head && q === -st.dead) continue; const Q = kit(s + q * 3, false).at(null), y = Y(s), c = q > 0 ? [[p.a, -1.25], [p.b, -1.25], [p.b, y], [p.a, y]] : [[p.b, -1.25], [p.a, -1.25], [p.a, y], [p.b, y]]; Q.face(FM, c.map(([d, h]) => [...W(s, d, h), q * d, h]), mul(FC, 0.8)); } // the foot of the ramps
     // the floor runs on to the wall of the building
     if (own) {
       const out = st.side ? 1 : -1, x = out > 0 ? p.b : p.a, O = W(house.s, house.line), h0 = path.at(house.s, {}).h, t = [Math.cos(h0), Math.sin(h0)], face = (s, y) => { const q = W(s, x), u = (q[0] - O[0]) * t[0] + (q[2] - O[2]) * t[1], p1 = path.at(s, P0); return [O[0] + t[0] * u, p1.y + y, O[2] + t[1] * u]; }, a0 = house.s - house.L / 2 - 1.1, a1 = house.s + house.L / 2 + 1.1, N = Math.max(2, Math.round((a1 - a0) / 6)), f = floors[S.good];

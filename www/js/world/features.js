@@ -327,11 +327,11 @@ export function buildLandmark(path, ground, lm, region, seed) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
     for (let i = 0; i < im.count; i++) { const s = 140 + i * 280, p = path.world(s, lm.d, 0); q.setFromEuler(new THREE.Euler(0, -p.h, 0)); m4.compose(new V3(p.x, ground.height(s, lm.d), p.z), q, new V3(1, 1, 1)); im.setMatrixAt(i, m4); }
     im.castShadow = false; im.computeBoundingSphere(); g.add(im);
-    const pos = [], idx = []; const wire = new THREE.MeshStandardMaterial({ color: 0x333333 }); wire.userData.own = true;
+    const pos = [], idx = []; // lines have no normals: a lit material gave black (invalid) pixels on High
     for (const [up, dz] of [[22, -6.5], [22, 6.5], [27, -6.5], [27, 6.5]]) {
       const pts = [];
       for (let i = 0; i < im.count - 1; i++) for (let k = 0; k <= 8; k++) { const s = 140 + (i + k / 8) * 280, sag = 4 * (k / 8) * (1 - k / 8) * 5; const p = path.world(s, lm.d + dz, 0); pts.push(p.x, lerp(ground.height(140 + i * 280, lm.d), ground.height(140 + (i + 1) * 280, lm.d), k / 8) + up - 1.2 - sag, p.z); }
-      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.add(new THREE.Line(lg, wire));
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.add(new THREE.Line(lg, WIRE));
     }
   } else if (lm.type === 'fort') {
     const f = at(lm.s, lm.d);

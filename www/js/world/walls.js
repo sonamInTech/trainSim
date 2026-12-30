@@ -212,7 +212,7 @@ export class Walls {
     return (F[e] ||= Object.assign(wallStyle(small ? (i < 0.6 ? 'picket' : 'rails') : i < (st.size === 'major' ? 0.5 : 0.24) ? 'iron' : i < 0.62 ? 'picket' : L[Math.floor(hash2(st.index, 9 + e) * L.length)], reg, i, e ? -1 : 1), { onPlat: st, wire: 0, ads: 0 }));
   }
   look(e, k) {
-    const s = (k + 0.5) * STEP, d = this.line(e, s); let K; if (e > 1) { K = this.behind(e - 2, s); if (!K) return null; } else { const st = this.stationAt(s, 6), o = st && this.outer(st, e); if (o && s > o[1] - 6 && s < o[2] + 6 && Math.abs(d) < o[0] + 9) return null; /* the fence of the platform is the edge */ K = this.kind(e, Math.floor((k + (e ? 23 : 0)) / BLOCK)); if (!K || hash2(k * 3 + e, this.seed) < 0.012) return null; }
+    const s = (k + 0.5) * STEP, d = this.line(e, s), N = this.W.net; if (N && (s < N.lo || s > N.hi)) return null; let K; if (e > 1) { K = this.behind(e - 2, s); if (!K) return null; } else { const st = this.stationAt(s, 6), o = st && this.outer(st, e); if (o && s > o[1] - 6 && s < o[2] + 6 && Math.abs(d) < o[0] + 9) return null; /* the fence of the platform is the edge */ K = this.kind(e, Math.floor((k + (e ? 23 : 0)) / BLOCK)); if (!K || hash2(k * 3 + e, this.seed) < 0.012) return null; }
     for (const u of [0.02, 0.5, 0.98]) { const q = (k + u) * STEP; if (q > this.W.path.length - 3 || q < 3 || !this.free(q, this.line(e, q))) return null; } return e < 2 && Math.abs(this.post(e, k).y - this.post(e, k + 1).y) > 1.2 ? null : K;
   }
   // the wall of one panel; short remnants are left out

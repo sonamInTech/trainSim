@@ -12,6 +12,7 @@ import { plantTrees } from './nature.js';
 import { setMode, Crowd } from './creatures.js';
 import { platformKit, trainShed } from './stationkit.js';
 import { houseGen, houseSize, housePlace } from './stationHouse.js';
+import { headOf, headGen, WIDE } from './terminus.js';
 import { platformGen, platformLook, roofRuns, SHEDS } from './platforms.js';
 import { photo, weather } from './photo.js';
 import { relief } from './surface.js';
@@ -104,11 +105,11 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   // foot overbridges stand between two masts; the platform roofs stop short of their stairs
   const shed = shedAt(st), bridgeS = stationBridges(st, region), gapH = bridgeGap(stIdent, PLAT_H);
   // the building comes first: the floor and the roof of its platform reach to its wall
-  const bays = entranceBays(st), house = st.side && st.site?.offices.length || bays ? null : housePlace(path, st, region);
+  const bays = entranceBays(st), H = st.head ? headOf(path, st) : null, house = H || st.side && st.site?.offices.length || bays ? null : housePlace(path, st, region);
   const runs = st.site ? new Map(specs.map((p) => [p, shelterRuns(st, p, bridgeS, gapH)])) : roofRuns(st, platformLook(st, region), specs, house, bridgeS, gapH, shed);
   const deck = yield* platformGen(path, st, region, { specs, runs, house, bridges: bridgeS, keep: gapH, shed, lines: D });
   // platforms, building and trees keep their own small parts and lengths: they are not joined with the rest (world.js draws the small parts near by only)
-  const near = g.userData.near = [deck.group]; if (deck.trees.length) { const tg = new THREE.Group(); plantTrees(tg, deck.trees); near.push(tg); }
+  const near = g.userData.near = [deck.group]; let cross = null; if (H) { const [p] = H.st.plats; cross = yield* platformGen(H.path, H.st, region, { specs: H.st.plats, runs: new Map([[p, [[H.st.s0 + 7, H.st.s1 - 7]]]]), house: housePlace(H.path, H.st, region), bridges: [], keep: 0, shed: null, lines: null }); near.push(cross.group); } if (st.dead) near.push(headGen(path, st, D, path.route?.electrified !== false)); if (deck.trees.length) { const tg = new THREE.Group(); plantTrees(tg, deck.trees); near.push(tg); }
   yield;
   const stopBoards = new Map();
   // STOP boards on the driver's (left) side of every platform line, at the stop marker
@@ -125,10 +126,10 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   yield;
   let hall = null, hallPeople = []; if (st.side && st.site?.offices.length) g.add(hall = mappedOffice(frameAt(path,st.s,0,-.6),st,S,boardDecal));
   else if (bays) g.add(hall = buildEntrance(frameAt(st.side ? turnedPath(path, st.s, turnShift(st)) : path, st.s, -12, -.6), st, bays, S, boardDecal));
-  else { const h = yield* houseGen(path, st, region, lay.front?.(st) || {}); near.push(h); hallPeople = h.userData.people || []; }
+  else { const h = yield* houseGen(H?.path || path, H?.st || st, region, lay.front?.(st) || {}); near.push(h); hallPeople = h.userData.people || []; }
   for (const q of near) { q.userData.dynamic = true; g.add(q); }
   yield;
-  if (house) g.userData.building = [house.s - house.L / 2 - 1.5, house.s + house.L / 2 + 1.5]; else { let lo = 0, hi = 0; hall.updateMatrixWorld(true); const hd = path.at(st.s, {}), v = new V3(); hall.traverse((o) => { if (!o.isMesh) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const q = o.geometry.boundingBox; for (const x of [q.min.x, q.max.x]) for (const z of [q.min.z, q.max.z]) { v.set(x, 0, z).applyMatrix4(o.matrixWorld); const u = (v.x - hd.x) * Math.cos(hd.h) + (v.z - hd.z) * Math.sin(hd.h); lo = Math.min(lo, u); hi = Math.max(hi, u); } }); g.userData.building = [st.s + lo, st.s + hi]; }
+  if (H) g.userData.building = [1e9, 1e9]; else if (house) g.userData.building = [house.s - house.L / 2 - 1.5, house.s + house.L / 2 + 1.5]; else { let lo = 0, hi = 0; hall.updateMatrixWorld(true); const hd = path.at(st.s, {}), v = new V3(); hall.traverse((o) => { if (!o.isMesh) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const q = o.geometry.boundingBox; for (const x of [q.min.x, q.max.x]) for (const z of [q.min.z, q.max.z]) { v.set(x, 0, z).applyMatrix4(o.matrixWorld); const u = (v.x - hd.x) * Math.cos(hd.h) + (v.z - hd.z) * Math.sin(hd.h); lo = Math.min(lo, u); hi = Math.max(hi, u); } }); g.userData.building = [st.s + lo, st.s + hi]; }
   // Patna's mapped south hall is across the tracks from the main facade.
   if (!st.side && st.site?.offices.length) g.add(mappedOffice(frameAt(path,st.s,0,-.6),st,S,boardDecal));
   const fobs = [], bridges = [], R0 = Math.max(30, (st.rightMax || 9.5) + 22);
@@ -163,6 +164,10 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   const meshes = {}, extra = (kind, q) => (lists[kind] ||= []).push(q) - 1;
   { // those who sell, and the porters in red
     const red = new THREE.Color('#a82a20'); for (const q of deck.people) { const kind = q.kind === 'man' ? (r() < 0.5 ? 'man' : 'man2') : q.kind, p = path.world(q.s, q.d, PLAT_H), h = path.at(q.s, {}).h, look = dressPerson(r, region, kind); if (q.red) look.shirt = red; extra(kind, { x: p.x, y: p.y, z: p.z, yaw: -h + (Math.abs(q.yaw) === 1 ? -q.yaw * PI / 2 : q.yaw), mode: MODE[q.mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...look }); }
+    // the cross platform of a terminus: those who sell, and people waiting for their train
+    if (cross) { const { path: P, st: h } = H, stand = (kind, s, d, yaw, mode, red) => { const p = P.world(s, d, PLAT_H), look = dressPerson(r, region, kind); if (red) look.shirt = new THREE.Color('#a82a20'); extra(kind, { x: p.x, y: p.y, z: p.z, yaw: -P.at(s).h + yaw, mode: MODE[mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...look }); };
+      for (const q of cross.people) stand(q.kind === 'man' ? (r() < 0.5 ? 'man' : 'man2') : q.kind, q.s, q.d, Math.abs(q.yaw) === 1 ? -q.yaw * PI / 2 : q.yaw, q.mode, q.red);
+      for (let i = 0, n = Math.round(16 + h.platLen * 0.24); i < n; i++) { const s = h.s0 + 8 + r() * (h.platLen - 16), d = -1.2 - r() * (WIDE - 2.6), pair = r() < 0.4, yaw = r() * 6.28; if (cross.solid(s, d, 0.5)) continue; stand(personKind(r, region, 'platform'), s, d, yaw, pair ? 'talk' : 'idle'); if (pair && !cross.solid(s + 0.75 * Math.cos(yaw), d + 0.75 * Math.sin(yaw), 0.3)) stand(personKind(r, region, 'platform'), s + 0.75 * Math.cos(yaw), d + 0.75 * Math.sin(yaw), yaw + PI, 'talk'); } }
     for (const q of hallPeople) { const kind = q.kind || personKind(r, region, 'platform'); extra(kind, { x: q.x, y: q.y, z: q.z, yaw: q.yaw, mode: MODE[q.mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); } // and those in the hall
   }
   const sf = frameAt(path, st.s1 - 6, -3.2, PLAT_H); { const W = new THREE.Color('#f4f4f0'); sf.add(crowd('man2', [{ x: 0, y: 0, z: 0, yaw: -PI / 2, mode: MODE.idle, phase: 1, shirt: W, lower: W, acc: W, skin: new THREE.Color('#9c6644'), hair: new THREE.Color('#15110e') }])); }

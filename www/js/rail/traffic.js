@@ -184,11 +184,12 @@ export class AITrainController extends NetTrain {
     return v;
   }
   update(dt) {
-    if (this.state === 'stabled') return;
+    if (this.state === 'stabled' || this.state === 'ended') return;
     const prev = this.head;
     if (this.state === 'dwell') {
       this.v = 0; this.dwellT -= dt;
-      if (this.dwellT <= 0 && !this.holdFor) { this.served.add(this.dwellAt); this.state = 'run'; this.tm.stations.departed(this, this.dwellAt); }
+      if (this.dwellT <= 0 && this.svc && this.svc.last === this.dwellAt) { this.state = 'ended'; this.served.add(this.dwellAt); this.holdFor = null; this.reason = 'Ends here'; this.platformSince = null; for (const [ln, id] of this.net.stations[this.dwellAt].promises) if (id === this.id) this.net.stations[this.dwellAt].promises.delete(ln); }
+      else if (this.dwellT <= 0 && !this.holdFor) { this.served.add(this.dwellAt); this.state = 'run'; this.tm.stations.departed(this, this.dwellAt); }
       if (this.state === 'dwell' && this.holdFor && this.platformSince != null && this.tm.session.elapsed - this.platformSince > STOP_MAX - 8) { this.holdFor = null; this.reason = ''; }
     } else {
       const auth = this.authority(), cap = this.speedCap(), b = this.cat.dec;
@@ -303,10 +304,17 @@ export class TrainTimetableManager {
         else if (c.stops === 'all' || (c.stops === 'medium' && sz !== 'small') || (c.stops === 'major' && sz === 'major') || (branch && s.junction)) stops.add(s.index);
       }
       const svc = { no, title: def[1], category: def[4] || c.label, cat, dir: bdir, entry, exit, stops, tEntry: t + (r() - 0.5) * gap * 0.3, toBranch: branch && bdir > 0, fromBranch: branch && bdir < 0 };
-      svc.sched = this.schedule(svc);
+      this.terminus(svc); svc.sched = this.schedule(svc);
       this.list.push(svc); t += gap * (0.75 + r() * 0.5); k++;
     }
     this.list.sort((a, b) => a.tEntry - b.tEntry);
+  }
+  // At a terminus trains come from a platform and stay at one: svc.from, svc.last = index of that station. Goods trains have no business there:
+  // they come out of the next station (svc.yard) and are taken out behind it when nobody looks
+  terminus(svc) {
+    const net = this.tm.net, S = net.stations, n = S.length - 1, a = this.lo === 0 && S[0].st.dead < 0 ? 0 : null, z = this.hi === net.L && S[n].st.dead > 0 ? n : null, goods = !CATS[svc.cat].dwell && n > 2;
+    const from = svc.entry === 'start' ? a : svc.entry === 'end' ? z : null, last = svc.exit === 'start' ? a : svc.exit === 'end' ? z : null;
+    if (goods) { if (from !== null) svc.yard = from ? n - 1 : 1; if (last !== null) svc.out = last ? n - 1 : 1; } else if (from !== null) svc.from = from; if (last !== null) { svc.last = last; svc.stops.add(last); }
   }
   // planned times at each station from cruise running plus dwell (what "late" is measured against)
   schedule(svc) {
@@ -528,8 +536,11 @@ export class TrainSpawnManager {
     for (const o of this.tm.all()) { const a = Math.min(o.head, o.tail), b = Math.max(o.head, o.tail); if (o.path.some((s) => path.includes(s)) && b > lo - 2800 && a < hi + 2800) return false; }
     return true;
   }
+  // nobody can see what stands at station i or happens to it
+  unseen(i) { const st = this.net.stations[i].st, c = this.tm.session.app.camera.position, p = this.net.path.world(st.s, 0, 0); return Math.hypot(p.x - c.x, p.z - c.z) > st.platLen / 2 + 900; }
   tryEntry(svc) {
-    const T = this.tm.timetable; if (svc.entry === 'start' ? T.lo > 0 : T.hi < this.net.L) { // out on the line, where nobody looks
+    const T = this.tm.timetable; if (svc.from !== undefined) return this.unseen(svc.from) && this.placeAtStation(svc, svc.from, true);
+    if (svc.yard !== undefined) { const r = this.net.stations[svc.yard]; for (let k = 0; k < 6; k++) { const s = svc.dir > 0 ? r.b0 + 500 + k * 650 : r.a0 - 500 - k * 650, q = this.net.path.world(clamp(s, 1, this.net.L - 1), 0, 0), c = this.tm.session.app.camera.position; if (Math.hypot(q.x - c.x, q.z - c.z) > 1600 && this.placeOnLine(svc, s)) return true; } return false; } if (svc.entry === 'start' ? T.lo > 0 : T.hi < this.net.L) { // out on the line, where nobody looks
       for (let k = 0; k < 6; k++) { const s = svc.dir > 0 ? T.lo + 400 + k * 650 : T.hi - 400 - k * 650; if (this.placeOnLine(svc, s)) return true; } return false;
     }
     const e = this.entryPath(svc); if (!e) return false;
@@ -577,13 +588,13 @@ export class TrainSpawnManager {
     if (toks.size) { const tok = [...toks][0], j = dir > 0 ? tok.to : tok.from; if (j !== null && j !== undefined && !this.tm.stations.promise(t, j)) { this.tm.removeAI(t); return false; } }
     return true;
   }
-  placeAtStation(svc, i) {
+  placeAtStation(svc, i, free = false) {
     const net = this.net, rec = net.stations[i], dir = svc.dir;
     const pl = this.tm.player, S = this.tm.session;
-    if (pl && dir === pl.dir && (i === S.fromIdx || i === S.fromIdx + 1)) return false;
+    if (!free && pl && dir === pl.dir && (i === S.fromIdx || i === S.fromIdx + 1)) return false;
     const prefs = dir > 0 ? [...rec.dnLines].reverse() : [...rec.upLines].reverse(); // outer platforms first, keeping the mains clear
     const lines = (svc.toBranch || svc.fromBranch) && rec.junction ? [rec.outer] : prefs;
-    const len = this.tm.lengthOf(svc.cat), head = dir > 0 ? rec.st.stop : rec.st.s0 + 18;
+    const len = this.tm.lengthOf(svc.cat), out = rec.st.dead * dir < 0, head = out ? (dir > 0 ? Math.max(rec.st.stop, net.lo + len + 2) : Math.min(rec.st.s0 + 18, net.hi - len - 2)) : dir > 0 ? rec.st.stop : rec.st.s0 + 18; if (out && (dir > 0 ? head > rec.st.s1 + 28 : head < rec.st.s0 - 28)) return false; // at the buffers the whole train has to fit in
     for (const ln of lines) {
       const secs = net.graph.sections.filter((sec) => sec.line === ln && sec.station === i && sec.s1 > Math.min(head, head - dir * len) && sec.s0 < Math.max(head, head - dir * len)).sort((a, b) => (a.s0 - b.s0) * dir);
       if (!secs.length || !this.canPlace(secs, head, len, dir, null)) continue;
@@ -592,6 +603,12 @@ export class TrainSpawnManager {
       return true;
     }
     return false;
+  }
+  // A terminus is never empty: some trains have come in and wait at their platforms. Two lines each way stay free
+  stock(rec) {
+    const net = this.net, i = rec.index, up = rec.st.dead < 0, n = Math.min({ low: 2, normal: 3, busy: 5 }[this.tm.density] ?? 3, Math.floor((rec.lines.length - 4) / 2)), code = rec.st.code || rec.st.id, real = TRAIN_SERVICES.filter((s) => s.stops.at(-1)?.code === code).map((s) => ({ no: s.number, title: s.name, category: s.category, cat: s.catKey in CATS ? s.catKey : 'express', dir: up ? -1 : 1, last: i, stops: new Set([i]) })), L = real.length > 2 ? real : [...real, ...this.tm.timetable.list.filter((x) => x.last === i && CATS[x.cat].dwell)]; if (!L.length) return;
+    for (let k = 0, done = 0; k < 3 * n && done < n; k++) { const x = L[(k + Math.floor(this.tm.session.clock / 1800)) % L.length], free = (up ? rec.upLines : rec.dnLines).filter((l) => this.tm.stations.lineFree(i, l, { id: '__none' })).length; if (free < 3) return;
+      if (this.tm.ai.some((t) => t.no === x.no) || !this.placeAtStation({ ...x, spawned: true }, i, true)) continue; const t = this.tm.ai.at(-1); t.state = 'ended'; t.reason = 'Ends here'; t.served.add(i); t.stock = true; done++; }
   }
   stable(rec) {
     const net = this.net, secs = net.graph.sections.filter((s) => s.line === 'G1' && s.station === rec.index).sort((a, b) => a.s0 - b.s0); if (!secs.length) return;
@@ -637,9 +654,11 @@ export class TrainTrafficManager {
     if (this.enabled) {
       for (const rec of this.net.stations) if (rec.yard) this.spawner.stable(rec);
       if (opts.approachIndex == null && session.mission && session.mission.signalHold) this.slowAhead();
-      this.spawner.warmStart(session.clock);
+      this.spawner.warmStart(session.clock); { const r = this.net.stations[0]; if (r.st.dead < 0 && session.s < r.st.s1 + 1500 && !session.attract) this.spawner.stock(r); }
     }
   }
+  // a goods train that has passed the last station open to it, out of sight
+  outside(t) { const r = this.net.stations[t.svc.out], c = this.session.app.camera.position, far = (s) => { const p = this.net.path.world(clamp(s, 0, this.net.L), 0, 0); return Math.hypot(p.x - c.x, p.z - c.z) > 1100; }; return (t.dir > 0 ? t.head > r.st.s : t.head < r.st.s) && far(t.head) && far(t.tail); }
   all() { return [this.player, ...this.ai]; }
   has(t) { return t === this.player || this.ai.includes(t); }
   byId(id) { return this.ids.get(id); }
@@ -700,10 +719,11 @@ export class TrainTrafficManager {
     if (this.enabled) {
       for (const t of [...this.ai]) {
         t.update(dt);
-        const L = net.L; if (t.state !== 'stabled' && ((t.dir > 0 && t.tail > L - 1) || (t.dir < 0 && t.tail < 1))) this.removeAI(t);
+        const L = net.L; if (t.svc && (t.state === 'ended' ? !(t.stock && S.s < net.stations[t.dwellAt].st.s) && this.spawner.unseen(t.dwellAt) : t.svc.out !== undefined && this.outside(t))) { this.removeAI(t); continue; }
+        if (t.state !== 'stabled' && ((t.dir > 0 && t.tail > L - 1) || (t.dir < 0 && t.tail < 1))) this.removeAI(t);
       }
       for (const t of [...this.ai]) {
-        if (t.state === 'stabled' || (t.state === 'dwell' && t.dwellT > 0)) { t.stuck = 0; continue; }
+        if (t.state === 'stabled' || t.state === 'ended' || (t.state === 'dwell' && t.dwellT > 0)) { t.stuck = 0; continue; }
         t.stuck = t.v < 0.2 ? (t.stuck || 0) + dt : 0;
         if (t.stuck > 25 && t.holdFor) { t.holdFor = null; t.reason = ''; }
         const blocksPlayer = (this.player.blockInfo && this.player.blockInfo.blockerId === t.id) || (t.path && this.player.nextSignal() && t.occ.size && Math.abs(t.head - S.s) < 3500 && (t.head - S.s) * this.player.dir > 0);
@@ -761,8 +781,10 @@ export class TrainTrafficManager {
         const N = new TrainTimetableManager(this, net.route.id, S.clock, this.density, Math.floor(S.s / 1000) * 31 + net.route.id.length * 7, S.s); N.list = N.list.filter((x) => x.tEntry > S.clock && !this.ai.some((t) => t.no === x.no)); this.timetable = N;
         for (const t of [...this.ai]) if (t.state === 'stabled' ? false : t.head < N.lo - 4000 && t.tail < N.lo - 4000 || t.head > N.hi + 4000 && t.tail > N.hi + 4000) this.removeAI(t);
       } }
+      // the terminus ahead has trains at its platforms before one can see it
+      { const r = net.stations.at(-1), q = r.st.s0 - S.s; if (r.st.dead > 0 && !this.stocked && !S.attract && q > 1100 && q < 4500 && this.timetable.hi === net.L) { this.stocked = true; this.spawner.stock(r); } }
       // boundary entries from the timetable
-      for (const svc of this.timetable.list) if (!svc.spawned && svc.tEntry <= S.clock && this.ai.filter((x) => x.state !== 'stabled').length < this.cap) { if (this.spawner.tryEntry(svc)) svc.spawned = true; else if (S.clock - svc.tEntry > 1800) svc.spawned = svc.done = true; }
+      for (const svc of this.timetable.list) if (!svc.spawned && svc.tEntry <= S.clock && this.ai.filter((x) => x.state !== 'stabled' && x.state !== 'ended').length < this.cap) { if (this.spawner.tryEntry(svc)) svc.spawned = true; else if (S.clock - svc.tEntry > 1800) svc.spawned = svc.done = true; }
       if ((this.dispT = (this.dispT || 0) + dt) > 0.25) { this.dispT = 0; this.dispatcher.tick(); }
     } else if ((this.dispT = (this.dispT || 0) + dt) > 0.25) { this.dispT = 0; this.dispatcher.tick(); }
     net.update();
@@ -912,7 +934,7 @@ export class TrainTrafficManager {
         const pl = this.player, ns = pl.nextSignal(), sg = ns && ns.sig, red = !sg ? null : sg.aspect === 'R' ? sg : sg.aspect === 'Y' ? (sg.route ? sg.route.next : sg.nextSig) : null; // at yellow the signal after it is red: brake from here, as a driver does
         const auth = red ? ns.dist + Math.abs(red.s - sg.s) - 12 : 3000, lim = S.trainLimit() / 3.6;
         const vt = Math.min(lim, Math.sqrt(Math.max(0, 2 * 0.45 * auth))); this.pv = this.pv || 0; this.pv = this.pv < vt ? Math.min(vt, this.pv + 0.35 * dt) : Math.max(vt, this.pv - 0.9 * dt);
-        S.prevS = S.s; S.s = Math.min(S.s + this.pv * dt, this.net.L - 5); S.phys.v = this.pv;
+        S.prevS = S.s; S.s = Math.min(S.s + this.pv * dt, Math.min(this.net.L - 5, this.net.hi - 6)); S.phys.v = this.pv;
       }
       const cr = this.update(dt);
       if (drive) { for (const sg of cr) if (sg.passAspect === 'R') { this.audit.spads++; this.audit.log.push('PLAYER SPAD ' + sg.number); } this.player.passSignals(cr); }
@@ -942,8 +964,8 @@ export class TrainTrafficManager {
     }
     let near = null;
     for (const t of this.ai) { if (t.state === 'stabled') continue; const gap = Math.abs((t.head + t.tail) / 2 - pl.head); if (gap < 1500 && (!near || gap < near.gap)) near = { t, gap }; }
-    if (near) { const t = near.t, opp = t.dir !== pl.dir, ahead = (t.head - pl.head) * pl.dir > 0; const pfn = t.state === 'dwell' || t.state === 'stabled' ? this.stations.platformOf(t, t.dwellAt ?? -1) : null;
-      out.traffic = t.state === 'dwell' && pfn ? `${t.no} ${t.title} · at platform ${pfn}` : t.state === 'stabled' ? null : `${t.no} ${t.title} · ${opp ? (ahead ? 'approaching on the other line' : 'passed') : ahead ? 'ahead on your line' : 'behind you'}${t.v < 0.5 ? ' · standing' : ` · ${Math.round(t.v * 3.6)} km/h`}`; }
+    if (near) { const t = near.t, opp = t.dir !== pl.dir, ahead = (t.head - pl.head) * pl.dir > 0; const pfn = t.state === 'dwell' || t.state === 'ended' || t.state === 'stabled' ? this.stations.platformOf(t, t.dwellAt ?? -1) : null;
+      out.traffic = (t.state === 'dwell' || t.state === 'ended') && pfn ? `${t.no} ${t.title} · at platform ${pfn}` : t.state === 'stabled' ? null : `${t.no} ${t.title} · ${opp ? (ahead ? 'approaching on the other line' : 'passed') : ahead ? 'ahead on your line' : 'behind you'}${t.v < 0.5 ? ' · standing' : ` · ${Math.round(t.v * 3.6)} km/h`}`; }
     out.count = this.ai.filter((t) => t.state !== 'stabled').length;
     return out;
   }

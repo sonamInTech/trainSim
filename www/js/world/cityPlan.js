@@ -33,7 +33,7 @@ export function planCities(route, stations, length) {
     const U = townRow(st)[7], id = code(st), side = (dir) => { const n = stations[i + dir], gap = n ? Math.abs(n.s - st.s) : 1e9, one = n && METRO[id] && METRO[id] === METRO[code(n)]; return Math.max(140, Math.min(U, one ? gap * 0.49 : gap * 0.36, stopAt(st, dir) + 40, dir < 0 ? st.s - 24 : length - 24 - st.s)); }, a = side(-1), b = side(1);
     const z = st.zone = { st, s0: st.s - a, s1: st.s + b, c0: st.s - a, c1: st.s + b, maxD: EDGE_D, k: townExtent(st).k, slope: false, cross: [], flyovers: [], elevated: null };
     const lo = st.s0 - 70 - (st.ladder || 90) - (st.yardLead || 0), hi = st.s1 + 100 + (st.ladder || 90);
-    for (const [s] of townFlyovers(st).sort((p, q) => p[1] - q[1])) { const f = mast(s); if ((f < lo || f > hi) && f > z.s0 + 360 && f < z.s1 - 360 && !z.flyovers.some((q) => Math.abs(q - f) < 130) && !(route.tunnels || []).some((t) => f > t.s0 - 90 && f < t.s1 + 90)) z.flyovers.push(f); }
+    for (const [s] of townFlyovers(st).sort((p, q) => p[1] - q[1])) { const f = mast(s); if ((f < lo || f > hi) && !(st.dead && (f - st.s) * st.dead > 0) && f > z.s0 + 360 && f < z.s1 - 360 && !z.flyovers.some((q) => Math.abs(q - f) < 130) && !(route.tunnels || []).some((t) => f > t.s0 - 90 && f < t.s1 + 90)) z.flyovers.push(f); }
     z.flyovers.sort((p, q) => p - q);
   };
   route._maps = [];

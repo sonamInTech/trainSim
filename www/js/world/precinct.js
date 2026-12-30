@@ -8,6 +8,7 @@
 import { clamp, lerp, rng } from '../lib/util.js';
 import { stationHalf, stationDepth, stationBridges, turnShift } from './station.js';
 import { housePlace } from './stationHouse.js';
+import { headEdge } from './terminus.js';
 
 const COL = 3; export const HALF = [5.4, 4.2, 3.2, 2.2, 1.5];
 export const rankOf = (st) => (st.size === 'halt' || st.category === 'rural_halt' ? 0 : st.size === 'major' || st.category === 'major_terminal' || st.category === 'major_junction' ? 3 : st.size === 'medium' || st.category === 'suburban' ? 2 : 1);
@@ -23,6 +24,7 @@ export const pickW = (r, o) => { let t = 0; for (const k in o) t += o[k]; t *= r
 
 // the ground before the building of a large station, which no siding may cross: asked before the yard itself is planned
 export function frontZone(st, region) {
+  if (st.head) { const e = headEdge(st); return (s) => (s - e) * st.dead > -8; } // nothing of the yard beyond the buffers
   const K = rankOf(st); if (K < 2) return () => false; const side = st.side ? 1 : -1, line = side > 0 ? turnShift(st) + 12 : -12, c = st.s + (st.bx || 0), h = stationHalf(st, region) + (K > 2 ? 16 : 8), D = stationDepth(st, region) + (K > 2 ? 46 : 30); return (s, d) => { const e = side * (d - line); return Math.abs(s - c) < h && e > -2 && e < D; };
 }
 // open: narrow peaks go, then the edge is evened out
@@ -52,7 +54,8 @@ export class Lot {
 // G: what is known about the ground before anything is built: { path, level(x, z), wet(x, z), rail(x, z): metres to the nearest track or siding, hut(x, z): a house of the map }
 // places: [kind, name, more, [x, z, ...]] in world metres; lanes: [{ k, P: [x, z, ...] }]. rear: the second entrance on the far side { ds, half, D }
 export class Precinct {
-  constructor({ st, region, ground, places = [], lanes = [], code = '', rear = null, own = false }) {
+  constructor({ st, region, ground, places = [], lanes = [], code = '', rear = null, own = false, main = null }) { // main: { st, path } when st is only the head of a terminus (terminus.js)
+    this.main = main;
     Object.assign(this, { st, region, G: ground, lanes, rear, own, code: String(code || st.code || st.id || '').toUpperCase() }); const r = this.r = rng(st.index * 911 + 77 + [...this.code].reduce((a, c) => a * 7 + c.charCodeAt(0), rear ? 91 : 3) % 9973);
     this.rank = rear ? Math.min(2, rankOf(st)) : rankOf(st); const path = ground.path, side = st.side ? 1 : -1, k = st.side ? turnShift(st) : 0; this.side = rear ? -side : side; this.half = rear ? rear.half : stationHalf(st, region); this.D = rear ? rear.D : stationDepth(st, region);
     const s = this.s = st.s + (rear ? rear.ds : st.bx || 0), line = this.line = !rear ? (own ? (side > 0 ? k + 12 : st.plats[0].a - 2.5) : housePlace(path, st, region).line) : side > 0 ? st.plats[0].a - 3.6 : Math.max(st.plats.at(-1).b, st.rightMax || 0) + 3.6, p = path.at(s, {}), w = path.world(s, line, 0);
@@ -106,12 +109,12 @@ export class Precinct {
     if (!L) return null; const G = this.G, n = L.lo.length, ok = (x, z) => { const [X, e] = this.inv(x, z); return this.clearOf(X, e) && G.rail(x, z) > 6.5 && G.wet(x, z) < 0.2 && !G.hut(x, z); }; for (let i = 0; i < n; i++) { const X = clamp(L.a + L.step * i, L.a + 0.3, L.b - 0.3), m = Math.max(1, Math.ceil((L.hi[i] - L.lo[i]) / 1.6)); let best = [0, 0], a = null; for (let j = 0; j <= m; j++) { const e = lerp(L.lo[i], L.hi[i], j / m); if (ok(...L.at(X, e))) { a ??= e; if (e - a > best[1] - best[0]) best = [a, e]; } else a = null; } if (best[1] - best[0] < 3) best = [0, 0]; L.lo[i] = best[0]; L.hi[i] = best[1]; }
     let c = [0, -1], s = null; for (let i = 0; i <= n; i++) if (i < n && L.hi[i] - L.lo[i] > 3 && (s === null || Math.min(L.hi[i], L.hi[i - 1]) - Math.max(L.lo[i], L.lo[i - 1]) > 2)) s ??= i; else { if (s !== null && i - 1 - s > c[1] - c[0]) c = [s, i - 1]; s = i < n && L.hi[i] - L.lo[i] > 3 ? i : null; } if (c[1] - c[0] < 2) return null; const cut = (A) => A.slice(c[0], c[1] + 1), l = new Lot(L.kind, L.o, L.t, L.a + L.step * c[0], L.step, cut(L.lo), cut(L.hi)); return l.size > 50 ? l : null;
   }
-  clearOf(X, e) { const st = this.st, F = this.front, s = this.s + this.side * X, d = this.line + this.side * e; if (s > st.s0 - 20 && s < st.s1 + 20 && d > st.plats[0].a - 3 && d < Math.max(st.plats.at(-1).b, st.rightMax || 0) + 3) return false; return !(Math.abs(X) < this.half + 3 && e > -4 && e < this.e0 + 1) && !(F && X > F.a - 1 && X < F.b + 1 && e > F.foot(X) - 1 && e < F.top(X) + 1) && !this.annex.some((q) => Math.abs(X - q.X) < q.w / 2 + 2 && Math.abs(e - q.e) < q.d / 2 + q.apron + 1); }
+  clearOf(X, e) { if (this.main && this.G.railway(...this.at(X, e))) return false; const st = this.st, F = this.front, s = this.s + this.side * X, d = this.line + this.side * e; if (s > st.s0 - 20 && s < st.s1 + 20 && d > st.plats[0].a - 3 && d < Math.max(st.plats.at(-1).b, st.rightMax || 0) + 3) return false; return !(Math.abs(X) < this.half + 3 && e > -4 && e < this.e0 + 1) && !(F && X > F.a - 1 && X < F.b + 1 && e > F.foot(X) - 1 && e < F.top(X) + 1) && !this.annex.some((q) => Math.abs(X - q.X) < q.w / 2 + 2 && Math.abs(e - q.e) < q.d / 2 + q.apron + 1); }
 
   // land that belongs to the station itself: nothing of the town stands or runs here. w: what the thing takes sideways
   core(s, d, w = 0) {
-    const st = this.st, lo = st.plats[0].a - 3.2, hi = Math.max(st.plats.at(-1).b, st.rightMax || 0) + 3.2; if (s > st.s0 - 24 - w && s < st.s1 + 24 + w && d > lo - w && d < hi + w) return true;
-    if (Math.abs(s - this.s) > this.half + 210) return false; const p = this.G.path.world(s, d, 0); return this.claimed(p.x, p.z, w);
+    const st = this.main?.st || this.st, lo = st.plats[0].a - 3.2, hi = Math.max(st.plats.at(-1).b, st.rightMax || 0) + 3.2; if (s > st.s0 - 24 - w && s < st.s1 + 24 + w && d > lo - w && d < hi + w) return true;
+    if (this.main ? Math.abs(s - headEdge(st)) > 260 : Math.abs(s - this.s) > this.half + 210) return false; const p = (this.main?.path || this.G.path).world(s, d, 0); return this.claimed(p.x, p.z, w);
   }
   // metres from (x, z) to the ground this yard takes, 0 on it
   beyond(X, e) {
@@ -130,7 +133,7 @@ export class Precinct {
     const F = this.front; if (!F) return false; const c = clamp(X, F.a, F.b), o = Math.abs(X - c); return o < w + 0.4 && e > F.foot(c) - 2 - w && e < F.top(c) + w + 0.4;
   }
   // the fence behind the platform leaves the building and the offices open. s: metres along the line
-  gap(s) { const X = this.side * (s - this.s); return Math.abs(X) < (this.rear ? 4 : this.half + 1.5) || this.annex.some((q) => Math.abs(X - q.X) < q.w / 2 + 0.8); }
+  gap(s) { if (this.main) return false; const X = this.side * (s - this.s); return Math.abs(X) < (this.rear ? 4 : this.half + 1.5) || this.annex.some((q) => Math.abs(X - q.X) < q.w / 2 + 0.8); }
   // may a street end here? Yes, where it runs into the yard
   open(x, z) { const F = this.front; if (!F) return false; const [X, e] = this.inv(x, z), c = clamp(X, F.a, F.b); return Math.abs(X - c) < 8 && e < F.top(c) + 9 && e > F.foot(c); }
   // the point just inside the yard where such a street meets it

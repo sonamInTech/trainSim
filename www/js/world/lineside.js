@@ -13,7 +13,7 @@ function mats() {
 export function* linesideGen(W, s0, s1, seed) {
   const P = W.path, G = W.ground, net = W.net, land = W.land, R = W.route, st = W.layout.stations, g = new THREE.Group(), r = rng(seed), M = mats(), b = new Batch(), at = {}, tun = R.tunnels || [];
   const put = (geo, s, d, y, c, ry = 0) => { P.at(s, at); const h = at.h; b.add(geo, M.plain, at.x - Math.sin(h) * d, y, at.z + Math.cos(h) * d, 0, -h + ry, 0, 1, 1, 1, C(c)); };
-  const clear = (s, m) => !tun.some((t) => s > t.s0 - m && s < t.s1 + m) && !R.bridges.some((q) => Math.abs(s - q.s) < q.len / 2 + m) && !W.layout.crossings.some((c) => Math.abs(c.s - s) < m);
+  const clear = (s, m) => s > net.lo && s < net.hi && !tun.some((t) => s > t.s0 - m && s < t.s1 + m) && !R.bridges.some((q) => Math.abs(s - q.s) < q.len / 2 + m) && !W.layout.crossings.some((c) => Math.abs(c.s - s) < m);
   const right = (s) => net.rightEdge(s), road = (s, d) => { if (!land) return 1e9; const w = P.world(s, d, 0); return land.roads.hit(w.x, w.z); };
   /* boxes at the signals: a relay case with double doors, a slim battery case, on a plinth; cables come up from the route beside it */
   for (const sg of net.signals) { const s = sg.s + 2.6; if (s < s0 || s >= s1 || !clear(s, 9)) continue; const d0 = sg.vd < 0.5 * right(s) ? -5.5 : right(s) + 5.5, d = W.yards.clear(s, d0, Math.sign(d0), 3.1), f = d < 0 ? 0 : PI; if (d === null) continue; if (net.nearTrack(s, d) < 4.4 || road(s, d) < 1.2 || net.roofAt(s, d) || st.some((q) => s > q.s0 - 4 && s < q.s1 + 4)) continue; const y = G.height(s, d), top = Math.max(y + 0.12, P.at(s, at).y - 0.6);

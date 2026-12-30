@@ -35,6 +35,13 @@ export function stationLines(n, m = 1, from = 0) {
   const pf = {}, at = []; for (let k = 1; k <= n; k++) { const no = from ? n + 1 - k : k; pf[k >= m ? 'L' + (k - m + 1) : 'K' + (m - k)] = no; at[no - 1] = +(LINE_DS[k - 1] - LINE_DS[m - 1]).toFixed(2); } return { pf, at };
 }
 
+// Stations where the tracks end in front of the building (seen on the map: no track goes on at one end). Where a route begins or ends there, the
+// rails stop at buffers BUFFER metres beyond the platforms: st.dead = -1 at the start of the route, 1 at its end
+export const TERMINI = new Set(['HWH', 'SDAH', 'CSMT', 'MMCT', 'LTT', 'BDTS', 'MAS', 'HYB', 'SML', 'OKHA']);
+const HEADS = new Set(['HWH', 'SDAH', 'CSMT', 'MMCT', 'LTT', 'BDTS', 'MAS', 'HYB']); // st.head: the building stands across the head (terminus.js)
+export const headed = (st) => (HEADS.has(st.code || st.id) ? 1 : 0), BUFFER = 4;
+export const deadEnd = (route, i) => (route.real || route.stations.length < 2 || !TERMINI.has(route.stations[i].code || route.stations[i].id) ? 0 : i === 0 ? -1 : i === route.stations.length - 1 ? 1 : 0);
+
 // how far the tracks and platforms of a station reach to the left of the main line, as a positive number
 export const leftReach = (st) => Math.max(9.5, -(st.plats?.[0]?.a ?? -9.5));
 // A station as its builders see it: on the line of its leftmost track, whichever of its tracks is the main line of the route.

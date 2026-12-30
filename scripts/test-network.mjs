@@ -86,6 +86,24 @@ if (mine(0)) for (const num of ['12314', '82901', '26401', '12951', '22347']) {
 }
 if (mine(0)) console.log('4. Passed dispatcher safety audits (0 overlaps, 0 SPADs) on 5 real trunk corridors.');
 
+// The termini: the rails stop at the buffers, no train ever stands beyond them, and a train that comes in gets a platform.
+const HEADS_AT = [['ASN', 'HWH'], ['NJP', 'SDAH'], ['PUNE', 'CSMT'], ['ST', 'MMCT'], ['NK', 'LTT'], ['ADI', 'BDTS'], ['SBC', 'MAS'], ['BZA', 'HYB'], ['KLK', 'SML'], ['RJT', 'OKHA']];
+for (const [i, [from, head]] of HEADS_AT.entries()) if (mine(i % 4)) for (const out of [false, true]) {
+  const route = synthesizeCorridorRoute(out ? { fromCode: head, toCode: from } : { fromCode: from, toCode: head }), path = new Path(route), layout = buildLayout(route, path), net = new RailwayNetworkManager(route, path, layout), last = layout.stations.length - 1, st = layout.stations[out ? 0 : last];
+  if (st.dead !== (out ? -1 : 1) || (out ? net.lo !== st.s0 - 4 : net.hi !== st.s1 + 4)) throw Error('No buffers at ' + head);
+  for (const sec of net.graph.sections) if (sec.s0 < net.lo - 0.01 || sec.s1 > net.hi + 0.01) throw Error('Rails run on beyond the buffers of ' + head);
+  const s = out ? st.stop : Math.max(st.homeS - 1500, layout.stations[last - 1].stop), camera = { position: new THREE.Vector3() }, look = (q) => { const p = path.world(q, 0, 0); camera.position.set(p.x, p.y, p.z); }; look(s);
+  const S = { o: { traffic: 'busy' }, required: [0, last], fromIdx: 0, toIdx: last, s, prevS: s, clock: 36000, elapsed: 20, departAt: 6, attract: false, stopState: new Map(), mustStop(k) { return k === 0 || k === last; }, trainLimit() { return route.lineSpeed; }, phys: { v: 0 }, consist: { formation: { id: 'rajdhani', name: 'x' } }, tr: { vmax: 130 }, train: { length: 480 }, app: { camera, scene: new THREE.Scene(), save: { settings: {} }, audio: { announce() {} } }, world: { route, path, layout, net, lite: false } };
+  const tm = new TrainTrafficManager(S, { traffic: 'busy' });
+  for (let k = 0; k < 15; k++) {
+    const audit = tm.fastForward(60, 0.25, true); if (audit.overlaps || audit.spads) throw Error(`Safety failure at the terminus ${head}: ${audit.log.join('; ')}`); look(Math.min(S.s, path.length - 2));
+    if (out) for (const t of tm.ai) if (Math.min(t.head, t.tail) < net.lo - 0.5) throw Error(t.no + ' stands beyond the buffers of ' + head);
+    if (!out) for (const t of tm.ai) if (Math.max(t.head, t.tail) > net.hi + 0.5) throw Error(t.no + ' stands beyond the buffers of ' + head);
+  }
+  if (out ? S.s < st.s1 + 1000 : S.s < st.stop - 1) throw Error(`The train of the player got only to ${Math.round(S.s)} at ${head}`);
+}
+if (mine(0)) console.log(`4b. ${HEADS_AT.length} termini: tracks end at buffers, trains arrive and leave in both directions.`);
+
 const am = new AnnouncementManager(null);
 const msg = am.compose('arrive', { number: '12314', name: 'Sealdah Rajdhani Express', category: 'Rajdhani Express', platform: 3, station: 'Sealdah', stationHi: 'सियालदह' });
 if (!msg.en.includes('1 2 3 1 4') || !msg.hi.includes('सियालदह')) throw new Error('Announcement composition failed');

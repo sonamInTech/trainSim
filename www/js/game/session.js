@@ -46,7 +46,7 @@ export class Session {
     if (this.scheduledMode && !this.required.includes(this.toIdx)) this.required.push(this.toIdx);
     this.extraLimits = (m && m.extraLimits) || [];
     const start = this.stations[this.fromIdx];
-    this.s = this.attract ? 3320 : Math.max(this.train.length + 2, start.stop); this.prevS = this.s;
+    this.s = this.attract ? 3320 : Math.max((W.net?.lo ?? 0) + this.train.length + 2, start.stop); this.prevS = this.s;
     const back = opts.resume ? this.resumePoint(opts.resume) : null; if (back) this.s = this.prevS = back.s;
     this.weather = opts.weather || (m ? m.weather : R.weather); this.hours = opts.time ?? (m ? m.time : R.time); if (opts.resume) this.hours = (opts.resume.clock / 3600) % 24;
     W.setTime(this.hours, this.weather);
@@ -111,7 +111,7 @@ export class Session {
       return {...st, plan, stop:plan.target};
     });
     if (!this.traffic) return;
-    if (atOrigin) this.prevS = this.s = Math.max(f.length + 2, this.stations[this.fromIdx].stop);
+    if (atOrigin) this.prevS = this.s = Math.max((this.world.net?.lo ?? 0) + f.length + 2, this.stations[this.fromIdx].stop);
     for (const c of previous?.cars || []) if (!t.vehicles.includes(c.vehicle)) t.root.remove(c.vehicle.group);
     for (const v of t.vehicles) if (v.group.parent !== t.root) t.root.add(v.group);
     t.offsets = f.cars.map(c => c.offset);
@@ -333,8 +333,8 @@ export class Session {
     ph.step(dt, grade, adhesion);
     if (this.benchV !== undefined) ph.v = this.benchV; // benchmark: hold a constant speed
     this.prevS = this.s;
-    this.s = clamp(this.s + ph.v * dt, this.train.length + 2, W.path.length - 3);
-    if (this.s >= W.path.length - 3 && ph.v > 0) { ph.v = 0; if (!this.attract && !this.finished) this.flash('End of track buffer', 'info'); else if (this.attract) this.s = this.stations[0].stop; }
+    const end = Math.min(W.path.length - 3, (W.net?.hi ?? 1e9) - 1.2); this.s = clamp(this.s + ph.v * dt, Math.max(0, W.net?.lo ?? 0) + this.train.length + 2, end);
+    if (this.s >= end && ph.v > 0) { ph.v = 0; if (!this.attract && !this.finished) this.flash('End of track buffer', 'info'); else if (this.attract) this.s = this.stations[0].stop; }
     this.train.place(this.s, ph.v);
     this.train.vehicles[0].updateInstruments?.(ph);
     this.train.pantos(dt);

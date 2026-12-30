@@ -112,10 +112,11 @@ function sweep(B, R, i0, i1, { V, Q }, off, tone, rough = false) {
 
 /* ---- buffer stop as in Indian yards: two frames of old rails, a red and white beam, a red target with its lamp, a hump of earth behind ---- */
 const C = (h) => new THREE.Color(h), VC = new THREE.MeshStandardMaterial({ vertexColors: true }), KEEP = new Map(), once = (k, f) => { let g = KEEP.get(k); if (!g) { const b = new Batch(), G = new THREE.Group(); f(b); b.build(G); g = G.children[0].geometry; g.computeBoundingSphere(); g.userData.shared = true; KEEP.set(k, g); } return g; };
-const stopGeo = () => once('stop', (b) => {
+export const stopGeo = (hump = true) => once('stop' + hump, (b) => {
   const RED = C('#a02219'), WHITE = C('#d9d6cc'), RAIL = C('#4b3428'), put = (g, x, y, z, c, rx = 0, ry = 0, rz = 0) => b.add(g, VC, x, y, z, rx, ry, rz, 1, 1, 1, c);
   for (const z of [-GAUGE_C, GAUGE_C]) { put(box(0.1, 1.34, 0.075), 0.12, 0.42, z, RAIL); b.rod(new THREE.Vector3(0.14, 1.0, z), new THREE.Vector3(1.75, -0.2, z), 0.055, VC, 5, RAIL); put(box(1.9, 0.09, 0.075), 0.95, -0.14, z, RAIL); }
   for (let k = 0; k < 5; k++) put(box(0.2, 0.36, 0.52), -0.03, 0.92, (k - 2) * 0.52, k % 2 ? WHITE : RED); put(box(0.07, 0.75, 0.07), 0.1, 1.45, 0, RAIL); put(cyl(0.27, 0.035, 18), 0.04, 1.86, 0, WHITE, 0, 0, PI / 2); put(cyl(0.215, 0.04, 18), 0.03, 1.86, 0, RED, 0, 0, PI / 2); put(box(0.16, 0.2, 0.16), 0.12, 2.2, 0, C('#2b2b2a')); put(cyl(0.055, 0.03, 10), 0.03, 2.2, 0, RED, 0, 0, PI / 2);
+  if (!hump) { put(box(1.7, 0.42, 2.9), 1.05, -0.16, 0, C('#8f8b82')); return; } // before a cross platform: a block of concrete
   // the hump, in rings
   const ring = [[1.55, 1.0, 0.02], [1.35, 0.82, 0.55], [0.95, 0.5, 0.85], [0.35, 0.2, 0.96]], n = 14, pos = [], idx = []; ring.forEach(([rz, rx, h], k) => { for (let i = 0; i < n; i++) { const a = i / n * PI * 2, w = 1 + 0.09 * Math.sin(i * 2.7 + k * 1.9); pos.push(2.9 + Math.cos(a) * rx * 1.75 * w, -0.72 + h * (1 + 0.12 * Math.sin(i * 1.7 + k)), Math.sin(a) * rz * 1.15 * w); } }); for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) { const a = k * n + i, c = k * n + (i + 1) % n; idx.push(a, a + n, c, c, a + n, c + n); } for (let i = 1; i < n - 1; i++) idx.push(3 * n, 3 * n + i + 1, 3 * n + i);
   const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); G.setIndex(idx); const H = G.toNonIndexed(); H.computeVertexNormals(); b.add(H, VC, 0, 0, 0, 0, 0, 0, 1, 1, 1, C('#7a6750'));

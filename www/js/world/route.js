@@ -4,7 +4,7 @@ import { fitStations, townProfile } from './townMap.js';
 import { REAL } from '../data/real/lines.js';
 export { REAL };
 import { planCities } from './cityPlan.js';
-import { LINE_DS, MAX_LINES, STATION_LINES, mainAt, fans, platSpecs, stationLines, ladderLen } from './stationTracks.js';
+import { LINE_DS, MAX_LINES, STATION_LINES, mainAt, fans, platSpecs, stationLines, ladderLen, deadEnd, headed, BUFFER } from './stationTracks.js';
 // Route definitions and continuous track alignment. The alignment is integrated from
 // straights and constant-radius curves joined by linear curvature transitions (clothoid-like),
 // with a smoothed vertical profile. Sampled every metre; everything else queries by distance s.
@@ -211,21 +211,21 @@ function clearBridges(route, stations, length) {
 export function buildLayout(route, path) {
   const plat = { halt: 400, small: 520, medium: 560, suburban: 560, major: 600, junction: 620, terminal: 640 }; // 24-coach platforms at mainline hubs
   const stations = fitStations(route).map((st, i) => {
-    const L = st.platLen || plat[st.category] || plat[st.size] || 560;
+    const dead = deadEnd(route, i), L0 = st.platLen || plat[st.category] || plat[st.size] || 560, L = dead ? Math.max(L0, 640) : L0; // at the buffers a whole train must fit in
     const n = clamp(st.nLines || STATION_LINES[st.category] || STATION_LINES[st.size] || 4, 2, MAX_LINES), main = route.real ? 1 : mainAt(n), nr = n - main + 1, fan = fans(n, main);
     const right = !!st.side && !route.real, from = st.numFrom ? 1 : 0, plats = platSpecs(n, right, main, from), ladder = fan.all, s0 = st.s - L / 2;
-    const yard = !right && stationHasYard({ ...st, s0 }, n, nr, ladder), /* no goods line between the platform and the building */ yardLead = yard && nr % 2 === 0 ? 85 : 0;
+    const yard = !right && !dead && stationHasYard({ ...st, s0 }, n, nr, ladder), /* no goods line between the platform and the building */ yardLead = yard && nr % 2 === 0 ? 85 : 0;
     const outerEnd = plats[plats.length - 1].b;
     const gD = yard ? (nr % 2 === 0 ? outerEnd + 4.2 : LINE_DS[nr - 1] + 5.3) : null;
     const rightMax = Math.max(outerEnd, gD !== null ? gD + 2.8 : 0);
-    return { ...st, site: stationProfile(route, st, path, plats) || (route.real ? null : townProfile(st, plats)), index: i, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, main, fan, lines: stationLines(n, main, from), plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
+    return { ...st, site: stationProfile(route, st, path, plats) || (route.real ? null : townProfile(st, plats)), index: i, dead, head: dead ? headed(st) : 0, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, main, fan, lines: stationLines(n, main, from), plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
   });
   if (!route.real) clearBridges(route, stations, path.length);
   planCities(route, stations, path.length); // extent of every city; crossings inside them turn into flyovers
   const signals = [];
   for (const st of stations) {
     if (st.index > 0) signals.push({ s: st.homeS, type: 'home', station: st.index, name: 'H' });
-    signals.push({ s: st.s1 + 40, type: 'starter', station: st.index, name: 'S' });
+    if (st.dead !== 1) signals.push({ s: st.s1 + 40, type: 'starter', station: st.index, name: 'S' });
   }
   for (let i = 0; i < stations.length - 1; i++) {
     const a = stations[i].s1 + 40, b = stations[i + 1].homeS, n = Math.floor((b - a) / 1600);
@@ -240,12 +240,15 @@ export function buildLayout(route, path) {
   const limits = route.limits.map((l) => ({ ...l }));
   // a big yard is run through slowly, from the first points to the last
   if (!route.real) for (const st of stations) if (st.nLines >= 9) limits.push({ s0: Math.max(0, st.homeS + 45), s1: Math.min(path.length, st.s1 + 60 + st.ladder), v: Math.min(route.lineSpeed, st.nLines >= 14 ? 45 : st.nLines >= 11 ? 50 : 60), yard: 1 });
+  for (const st of stations) if (st.dead > 0 && st.nLines > 4) limits.push({ s0: st.s0, s1: path.length, v: 30, yard: 1 }); // towards the buffers
   for (const t of route.tunnels || []) limits.push({ s0: t.s0 - 50, s1: t.s1 + 50, v: Math.min(route.lineSpeed, route.tunnelV || 60) });
   const boards = [];
   for (const l of limits) { boards.push({ s: l.s0 - 800, type: 'warn', v: l.v }); boards.push({ s: l.s0, type: 'limit', v: l.v }); boards.push({ s: l.s1, type: 'term' }); }
   for (const c of route.crossings) boards.push({ s: c - 600, type: 'whistle' });
   for (let km = 1; km * 1000 < path.length; km++) boards.push({ s: km * 1000, type: 'km', km });
-  return { stations, signals, limits, boards, crossings: route.crossings.map((s, i) => ({ s, id: i })) };
+  // the rails reach from lo to hi: at a terminus they end at the buffers
+  const lo = stations[0]?.dead < 0 ? stations[0].s0 - BUFFER : 0, hi = stations.at(-1)?.dead > 0 ? stations.at(-1).s1 + BUFFER : path.length;
+  return { stations, signals, limits, lo, hi, boards: boards.filter((b) => b.s >= lo && b.s <= hi), crossings: route.crossings.map((s, i) => ({ s, id: i })) };
 }
 export function speedLimitAt(route, layout, s) {
   let v = route.lineSpeed;

@@ -59,7 +59,7 @@ export class TrackGraph {
 
 export class RailwayNetworkManager {
   constructor(route, path, layout) {
-    this.route = route; this.path = path; this.layout = layout; this.L = path.length; this.double = !!route.double;
+    this.route = route; this.path = path; this.layout = layout; this.L = path.length; this.lo = layout.lo ?? 0; this.hi = layout.hi ?? path.length; this.double = !!route.double;
     this.graph = new TrackGraph(); this.signals = []; this.sigAt = new Map(); this.tokens = []; this.stations = []; this.trains = new Map();
     this.build();
     this.occupancy = new BlockOccupancyManager(this);
@@ -70,7 +70,7 @@ export class RailwayNetworkManager {
   build() {
     const R = this.route, L = this.L, dbl = this.double, G = this.graph;
     const lines = {}; for (const k of Object.keys(LINE_D)) lines[k] = { d: LINE_D[k], ext: [], bp: new Set() };
-    lines.L1.ext.push([0, L]); if (dbl) lines.L2.ext.push([0, L]);
+    const lo = this.lo, hi = this.hi; lines.L1.ext.push([lo, hi]); if (dbl) lines.L2.ext.push([lo, hi]);
     const turnouts = [], brSpec = [];
     for (const st of this.layout.stations) {
       // turnout ladders: line k -> k+1 on the approach (ending 25 m + yardLead before the platforms), mirrored after the starters
@@ -82,17 +82,18 @@ export class RailwayNetworkManager {
         x = E - st.fan.left; for (let k = 0; k < main - 1; k++) { appr.push([left[k], x, left[k + 1], x + LEFT_LADDER[k], 'loop', st.index]); x += LEFT_LADDER[k] + 6; }
         let z = B; for (let k = main - 2; k >= 0; k--) { if (!k) z = B + st.fan.left - LEFT_LADDER[0]; dep.push([left[k + 1], z, left[k], z + LEFT_LADDER[k], 'loop', st.index]); z += LEFT_LADDER[k] + 6; } y = Math.max(y, z);
       }
+      if (st.dead) (st.dead < 0 ? appr : dep).length = 0; // a terminus has points on one side only
       const junction = R.branch && R.branch.at === st.id, yard = st.gD !== null && st.gD !== undefined, big = st.size === 'major' ? 1 : st.size === 'medium' ? 0.7 : 0.45;
       const gD = st.gD ?? (LINE_DS[n - 1] + 5.3);
-      const rec = { st, index: st.index, cL: st.platLen * (0.32 + 0.18 * big), a0: A, b0: y - 6, junction, yard, lines: [...lns, ...left.slice(1)], plats: st.plats, outer: lns[n - 1], gD, promises: new Map(), appr, dep };
+      const rec = { st, index: st.index, cL: st.platLen * (0.32 + 0.18 * big), cS: st.head ? st.s + st.dead * st.platLen * 0.25 : st.s, a0: st.dead < 0 ? lo - 6 : A, b0: st.dead > 0 ? hi + 6 : y - 6, junction, yard, lines: [...lns, ...left.slice(1)], plats: st.plats, outer: lns[n - 1], gD, promises: new Map(), appr, dep };
       this.stations.push(rec);
       for (let k = 1; k < n; k++) {
         const ln = lns[k]; if (dbl && ln === 'L2') continue;
-        const start = right[k - 1][3], endT = dep.find((t) => t[0] === ln); let end = endT ? endT[1] : B;
+        const start = st.dead < 0 ? lo : right[k - 1][3], endT = dep.find((t) => t[0] === ln); let end = st.dead > 0 ? hi : endT ? endT[1] : B;
         if (k === n - 1 && junction) { const zoneEnd = st.s + 160 + 520 * (st.size === 'major' ? 1 : st.size === 'medium' ? 0.6 : 0.25); rec.bDiv = Math.max(rec.b0 + 120, Math.min(zoneEnd, L - 260)); end = rec.bDiv; brSpec.push(rec); }
         lines[ln].ext.push([start, end]);
       }
-      for (let k = 1; k < main; k++) lines[left[k]].ext.push([appr.find((t) => t[2] === left[k])[3], dep.find((t) => t[0] === left[k])[1]]);
+      for (let k = 1; k < main; k++) lines[left[k]].ext.push([st.dead < 0 ? lo : appr.find((t) => t[2] === left[k])[3], st.dead > 0 ? hi : dep.find((t) => t[0] === left[k])[1]]);
       turnouts.push(...appr, ...dep);
       if (yard) { const o = rec.outer, s0 = right[n - 2][3] + 8; rec.g0 = n % 2 === 0 ? Math.min(st.s0 - 14, s0 + 70) : s0 + 60; rec.g1 = st.s1 - 10; lines.G1.ext.push([rec.g0, rec.g1]); turnouts.push([o, s0, 'G1', rec.g0, 'siding-t', st.index]); }
     }
@@ -194,6 +195,8 @@ export class RailwayNetworkManager {
     return { path, next: null };
   }
   sigAtExit(sec, dir) { if (!sec.line) return null; return this.sigAt.get(key(sec.line, dir > 0 ? sec.s1 : sec.s0, dir)) || null; }
+  // the buffers of a terminus
+  atBuffers(sec, dir) { return dir > 0 ? this.hi < this.L - 1 && sec.s1 >= this.hi - 1 : this.lo > 1 && sec.s0 <= this.lo + 1; }
   isEdge(sec, dir) { return dir > 0 ? sec.s1 >= this.L - 1 : sec.s0 <= 1; }
   // tracks present at s (for geometry and clearances)
   tracksAt(s) { return this.graph.at(s).filter((sec) => s >= sec.s0 && s <= sec.s1); }
@@ -225,7 +228,7 @@ export class RailwayNetworkManager {
     }
     return 0;
   }
-  roofAt(s, d) { for (const r of this.stations) if (Math.abs(s - r.st.s) < r.cL + 4) for (const p of r.plats) if (d > p.a - 0.8 && d < p.b + 0.8) return true; return false; }
+  roofAt(s, d) { for (const r of this.stations) if (Math.abs(s - r.cS) < r.cL + 4) for (const p of r.plats) if (d > p.a - 0.8 && d < p.b + 0.8) return true; return false; }
   stationRec(i) { return this.stations[i]; }
   section(line, s) { for (const sec of this.graph.at(s)) if (sec.line === line && s >= sec.s0 - 0.01 && s <= sec.s1 + 0.01) return sec; return null; }
   update() { this.signalling.update(); }
@@ -294,7 +297,7 @@ export class RouteReservationManager {
       const p = path.concat(sec), end = net.sigAtExit(sec, dir);
       if (end) { out.push({ path: p, next: end, exit: false }); return; }
       const nx = (dir > 0 ? sec.next : sec.prev).filter((n) => n.allows(dir));
-      if (!nx.length) { out.push({ path: p, next: null, exit: net.isEdge(sec, dir), dead: !net.isEdge(sec, dir) }); return; }
+      if (!nx.length) { const buffers = net.atBuffers(sec, dir), edge = net.isEdge(sec, dir); out.push({ path: p, next: null, exit: edge, buffers, dead: !edge && !buffers }); return; }
       for (const n of nx) walk(n, p);
     };
     walk(sg.entry, []);
@@ -305,7 +308,7 @@ export class RouteReservationManager {
   set(sg, cand, train) {
     const il = this.net.interlocking; const chk = il.canSet(cand.path, train, sg.dir); if (!chk.ok) return chk;
     il.lock(cand.path, train, sg.dir);
-    sg.route = { train: train.id, path: cand.path, next: cand.next, diverging: cand.diverging, platform: cand.platform };
+    sg.route = { train: train.id, path: cand.path, next: cand.next, buffers: cand.buffers, diverging: cand.diverging, platform: cand.platform };
     train.appendRoute(cand.path);
     return { ok: true };
   }
@@ -330,7 +333,7 @@ export class SignalSystem {
       if (sg.block && sg.block.every((sec) => sec.clear()) && this.net.interlocking.tokenOk(sg, null)) a = sg.nextSig ? (this.aspect(sg.nextSig, memo) === 'R' ? 'Y' : 'G') : 'G';
     } else if (sg.route) {
       const id = sg.route.train;
-      if (sg.route.path.every((sec) => sec.freeFor(id)) && this.net.interlocking.tokenOk(sg, id)) { a = sg.route.next ? (this.aspect(sg.route.next, memo) === 'R' ? 'Y' : 'G') : 'G'; feather = sg.route.diverging; }
+      if (sg.route.path.every((sec) => sec.freeFor(id)) && this.net.interlocking.tokenOk(sg, id)) { a = sg.route.next ? (this.aspect(sg.route.next, memo) === 'R' ? 'Y' : 'G') : sg.route.buffers ? 'Y' : 'G'; feather = sg.route.diverging; }
     }
     sg.aspect = a; sg.feather = a !== 'R' && feather; memo.set(sg, a); return a;
   }
