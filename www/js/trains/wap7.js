@@ -96,7 +96,7 @@ export function buildCoCo(lv, type) {
   const bogies = [{ ...bogie(1, A), x: 6 }, { ...bogie(-1, A), x: -6 }];
   const v = makeVehicle({ group, body, bogies, length: 20.562, mass: lv.hs ? 109 : 123, kind: 'loco', pantos: [pF, pR], name: type, cab: { x: 8.2, y: 3.2, z: -0.74, pitch: -0.16, yaw: -0.2, fov: 66 } });
   soil(body, [A.frame, A.pale, A.iron], [0.76, 0.72, 0.65], 9.0);
-  v.headlight = { x: 9.6, y: 2.3 }; v.cabKit = () => buildWAPCab({ fx, slope: SLOPE }); v.decals = collectDecals(body); return settle(v, low);
+  v.headlight = { x: 9.6, y: 2.3 }; v.cabKit = () => buildWAPCab({ fx, slope: SLOPE, lv }); v.decals = collectDecals(body); return settle(v, low);
 }
 
 /* ---- between the bogies: transformer in its sloping casing under the oil pipes, battery box, compressors ---- */
