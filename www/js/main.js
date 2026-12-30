@@ -134,7 +134,8 @@ function applyWorldGfx(w) {
   const SL = ['low', 'medium', 'high', 'ultra'], si = Math.max(0, SL.indexOf(gfx.shadows) - (gfx.adapt ? adaptStep.shadow : 0)), S = SHADOW[SL[si]] || SHADOW.medium;
   w.sky.setShadowQuality(Math.min(S.tile, Math.floor(renderer.capabilities.maxTextureSize / 3)), S.half, { ...S, small: coarsePointer || !!gfx.memory }); // tablets: two bytes a dot, 38 MB in all on High
   const dd = DRAW[gfx.draw], dk = gfx.adapt ? adaptStep.draw : 1; w.setDrawDistance(Math.round(dd[0] * dk), Math.round(dd[1] * dk)); w.weatherFx = gfx.weather; w.lodScale = gfx.adapt ? adaptStep.lod : 1;
-  if (w.sky.exposure !== (gfx.bright || 1)) { w.sky.exposure = gfx.bright || 1; w.sky.apply(); }
+  const even = gfx.adapt && gfx.ao && !adaptStep.post ? 0.92 : 1, ex = (gfx.bright || 1) * even; // without the shade in corners the picture would jump brighter each time the ladder steps there
+  if (w.sky.exposure !== ex) { w.sky.exposure = ex; w.sky.apply(); }
 }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (post) post.setSize(innerWidth, innerHeight); { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); mirror.size(v.x, v.y); } }
 let shadowTick = 0, shownAt = performance.now();
