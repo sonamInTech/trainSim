@@ -33,7 +33,7 @@ function signMat(text) { // green board with white lettering, one texture per wo
 
 // plats: [{ z, label, wide }] stair positions; ends: { left, right } street stairs at these z (null = none)
 export function footbridge(f, S, { plats, ends = {}, ident = null, plat = 0.8, street = -0.6, escalators = 0 }) {
-  const b = new Batch(), main = new Soup(), fine = new Soup(), tin = new Soup(1 / 2.4), /* sheets of the roofs */ style = ident ? ident.fobStyle : 'standard_truss', W = widthOf(ident), hw = W / 2, own = ident && ident.id !== 'generic';
+  const b = new Batch(), main = new Soup(), fine = new Soup(), tin = new Soup(civil().tin.userData.per), /* sheets of the roofs */ style = ident ? ident.fobStyle : 'standard_truss', W = widthOf(ident), hw = W / 2, own = ident && ident.id !== 'generic';
   const steel = own ? C(ident.fobColor).lerp(C('#8b949a'), 0.25) : C('#5f7480'), pale = C('#b4b4ae'), deckC = C('#8f8c85'), roofC = own ? C(ident.bridgeRoof || ident.shelterColor) : C('#4d7f69'), yellow = C('#d8a520');
   const P = (size, x, y, z, c, rx = 0, ry = 0, rz = 0) => main.add(size, x, y, z, c, _q.setFromEuler(_e.set(rx, ry, rz)));
   const T = (size, x, y, z, c, rx = 0, ry = 0, rz = 0) => tin.add(size, x, y, z, c, _q.setFromEuler(_e.set(rx, ry, rz)));

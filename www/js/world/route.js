@@ -220,6 +220,16 @@ export function stationHasYard(st, n) {
   return (st.size === 'medium' || st.category === 'major_junction') && n <= 8 && (n % 2 === 1 || st.s0 - 25 - lad - 85 >= 14);
 }
 
+// No turnout lies on a bridge: a bridge that reaches into the points of a station moves along the line to where there is room.
+function clearBridges(route, stations, length) {
+  for (const b of route.bridges || []) {
+    const lo = (st) => st.s0 - 95 - st.yardLead - st.ladder, hi = (st) => st.s1 + 110 + st.ladder, h = b.len / 2, near = stations.find((st) => b.s + h > lo(st) && b.s - h < hi(st)); if (!near) continue;
+    const next = b.s < near.s ? near : stations[near.index + 1], prev = b.s < near.s ? stations[near.index - 1] : near, x0 = prev ? hi(prev) : 30, x1 = next ? lo(next) : length - 30, s = x1 - x0 > b.len ? clamp(b.s, x0 + h, x1 - h) : (x0 + x1) / 2, d = Math.round(s) - b.s;
+    for (const l of route.limits || []) if (l.s0 < b.s && l.s1 > b.s) { l.s0 += d; l.s1 += d; } b.s += d;
+    for (const t of route.tunnels || []) if (t.s0 < b.s && t.s1 > b.s - h - 40) t.s1 = Math.round(b.s - h - 40); // the hill ends before the viaduct starts
+  }
+}
+
 // Operational layout derived from the route: platforms, stop markers, signals, speed limits, boards.
 export function buildLayout(route, path) {
   const plat = { halt: 400, small: 520, medium: 560, suburban: 560, major: 600, junction: 620, terminal: 640 }; // 24-coach platforms at mainline hubs
@@ -233,6 +243,7 @@ export function buildLayout(route, path) {
     const rightMax = Math.max(outerEnd, gD !== null ? gD + 2.8 : 0);
     return { ...st, site: stationProfile(route, st, path, plats) || (route.real ? null : townProfile(st, plats)), index: i, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
   });
+  if (!route.real) clearBridges(route, stations, path.length);
   planCities(route, stations, path.length); // extent of every city; crossings inside them turn into flyovers
   const signals = [];
   for (const st of stations) {

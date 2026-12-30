@@ -1,8 +1,8 @@
 """Paving of Indian stations: asphalt without edges, interlocking blocks, Kota stone, chequered tiles, granite.
-Everything but the asphalt is worked out here; the asphalt is the middle of street.webp (Asphalt 02, CC0) made to join at the edges.
+The Kota stone has the riven face of a scanned slate (Granite Tile, Poly Haven, CC0), the rest but the asphalt is worked out here; the asphalt is the middle of street.webp (Asphalt 02, CC0) made to join at the edges.
 Mid-grey (0.5) leaves the colour of the surface unchanged, so one picture serves red, yellow and grey tiles.
-Usage: python scripts/ground/paving.py   (needs numpy and Pillow)"""
-import pathlib, numpy as np
+Usage: python scripts/ground/paving.py <folder with granite_tile_diff_1k.jpg>   (needs numpy and Pillow)"""
+import pathlib, sys, numpy as np
 from PIL import Image, ImageFilter
 T = pathlib.Path(__file__).resolve().parents[2] / 'www/assets/tex'; R = np.random.default_rng(11)
 
@@ -44,7 +44,12 @@ for r in range(rows):
     for q in range(4):
         a, b = cuts[q], cuts[(q + 1) % 4]; b = b if b > a else b + n; xs = np.arange(a, b) % n; col = P[R.choice(6, p=[0.27, 0.25, 0.2, 0.14, 0.06, 0.08])] * (1 + R.normal(0, 0.05)); K[y0:y1][:, xs] = col
         x = np.arange(b - a)[None, :]; y = np.arange(y1 - y0)[:, None]; e = np.minimum(np.minimum(x, b - a - 1 - x), np.minimum(y, y1 - y0 - 1 - y)); J[y0:y1][:, xs] = np.clip((e - 0.8) / 2.4, 0, 1)
-v = noise(n, 6)[..., None] * 0.055 + noise(n, 40)[..., None] * 0.03 + noise(n, 200)[..., None] * 0.02; stain = np.clip(noise(n, 5) - 1.2, 0, 1.4)[..., None] * 0.13; K = K * 0.5 * (1 + v) * (1 - stain); K = K * (0.42 + 0.58 * J[..., None]) + (1 - J[..., None]) * np.array([0.05, 0.045, 0.035]); save('kota', K * 0.5 / K.mean(), 80)
+v = noise(n, 6)[..., None] * 0.055 + noise(n, 40)[..., None] * 0.03 + noise(n, 200)[..., None] * 0.02; stain = np.clip(noise(n, 5) - 1.2, 0, 1.4)[..., None] * 0.13; G = np.asarray(Image.open(pathlib.Path(sys.argv[1]) / 'granite_tile_diff_1k.jpg').convert('L'), float) / 255; q = np.pad(G, 48, mode='wrap'); G = G / np.maximum(np.asarray(Image.fromarray((q * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(16)), float)[48:-48, 48:-48] / 255, 0.02) - 1; G = np.clip(G / G.std(), -2.5, 2.5); W = np.zeros((n, n)); R2 = np.random.default_rng(5) # the face of split stone; every slab from another place, some turned round
+for turn in (0, 1):  # the joints of the scan are covered with the stone beside them
+    m = np.abs(np.median(G, 0)); bad = np.convolve(np.r_[m[-6:], m, m[:6]] > 0.45, np.ones(13), 'valid') > 0; G = np.where(bad[None, :], np.roll(G, 60, 1), G).T
+for r in range(rows):
+    W[ys[r]:ys[r + 1]] = np.roll(G if r % 2 else G[::-1, ::-1], int(R2.integers(0, n)), 1)[ys[r]:ys[r + 1]]
+K = K * 0.5 * (1 + v) * (1 - stain) * (1 + W[..., None] * 0.045); K = K * (0.42 + 0.58 * J[..., None]) + (1 - J[..., None]) * np.array([0.05, 0.045, 0.035]); save('kota', K * 0.5 / K.mean(), 80)
 
 # chequered cement tiles, 30 cm, with 5 x 5 raised squares, 1.2 m
 n = 600; t = n // 4; y, x = np.mgrid[0:n, 0:n]; u = (x % t) / t; v = (y % t) / t; e = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)); a = ((u - 0.03) / 0.94 * 5) % 1; b = ((v - 0.03) / 0.94 * 5) % 1; s = np.minimum(np.minimum(a, 1 - a), np.minimum(b, 1 - b)); H = np.clip((s - 0.10) / 0.09, 0, 1) * np.clip((e - 0.02) / 0.02, 0, 1); jt = np.clip((e - 0.008) / 0.012, 0, 1)

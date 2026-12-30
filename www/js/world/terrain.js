@@ -285,7 +285,7 @@ export class Ground {
     if (town && s > town.zone.s0 && s < town.zone.s1) {
       if (this.yards && pin < 1 && Math.abs(d) > 5) h = lerp(this.yards.level(h, x, z), h, clamp(pin, 0, 1)); // the sidings lie level
       if (town.wet && pin < 1) h = lerp(town.bed(h, form, s, d), h, clamp(pin, 0, 1));
-      if (town.hills && town.ready) h = town.roads.apply(h, x, z, 24, smooth(9, 16, Math.abs(d)));
+      if (town.ready && (town.hills || Math.abs(d) > 40)) h = town.roads.apply(h, x, z, 24, smooth(9, 16, Math.abs(d))); // no street lies under the grass
     }
     // Smooth coastal beach profile: berm (-64..-34) -> sunlit golden sand (-34..0) -> sloping seabed (>0)
     if (!inTunnel) {

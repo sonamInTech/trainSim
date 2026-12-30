@@ -41,6 +41,6 @@ round each station out along its railway, `town_land.py` adds heights, land cove
 the true railway between them. Changed a pin? Make that station's map again, then `pack_towns.py` and `film.py`. Check with
 `node ../audit-towns.mjs`. `PLACES` in `town_map.py` adds what lies round the station building (key `p` of a pack: car parks, stands, gardens,
 monuments, the building itself); `yards.py` makes the sidings (`towns` for these stations, `lines` for the real lines) and `names.py` the names
-on the boards. Paving photos: `scripts/ground/paving.py`. Colours of the platform roofs are in `data/real/roofs.js`, by hand.
+on the boards. Paving photos: `scripts/ground/paving.py`; concrete, planks, plaster, steel and tin: `scripts/ground/civil.py`. Colours of the platform roofs are in `data/real/roofs.js`, by hand.
 
 The game side is `www/js/world/real.js`; `industry.js` builds the factories, `greatBridges.js` the Chenab and Anji Khad bridges.

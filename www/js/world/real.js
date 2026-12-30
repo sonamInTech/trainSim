@@ -13,7 +13,7 @@ import { yardOf, onLine, BLOCK } from './sidings.js';
 import { PondBed } from './pondBed.js';
 import { decodeLine, footprint, crossTrackRadius, mapped, gridPoint } from './corridor.js';
 import { Ground } from './terrain.js';
-import { section, cutSlope, CREST } from './tunnel.js';
+import { section, cutSlope, CREST, ROOF } from './tunnel.js';
 import { Builder, buildHouse, KINDS } from './buildings.js';
 import { cityLook, rollHouse, shrineOf } from './cityStyles.js';
 import { villageLook, villageHouse, SHRINES, CIVIC, ICONS } from './landmarks.js';
@@ -141,7 +141,9 @@ export class RealLand {
   // the land without its roads, and with them. c: distance between the points of the mesh it is asked for
   ground0(x, z) { const h = this.base(x, z), q = this.near(x, z); return this.yards.level(!q || Math.abs(q.d) > 170 ? h : this.shape(h, x, z, q.s, q.d), x, z); }
   surface(x, z, c = 12) { const h = this.base(x, z), q = this.near(x, z); const r0 = 4.4 + Math.max(0, Math.min(c, 30) - 6) * 0.8; return !q || Math.abs(q.d) > 170 ? this.roads.apply(this.yards.level(h, x, z, r0, r0 + 10), x, z, c) : this.beside(h, x, z, q.s, q.d, c, r0); }
-  beside(h, x, z, s, d, c, r0 = 4.4) { h = this.yards.level(this.levelled(this.shape(h, x, z, s, d), x, z, s, d), x, z, r0, r0 + 10); const a = Math.abs(d - (this.route.double ? 2.65 : 0)); if (a < 26) for (const b of this.spans) if (Math.abs(s - b.s) < b.len / 2 + 1.5) return Math.min(h, this.roads.apply(h, x, z, c)); /* a road passes below */ return a < 7 ? h : this.roads.apply(h, x, z, c, smooth(7, 13, a)); } // nothing changes on the railway's own ground
+  beside(h, x, z, s, d, c, r0 = 4.4) { h = this.yards.level(this.levelled(this.shape(h, x, z, s, d), x, z, s, d), x, z, r0, r0 + 10); const a = Math.abs(d - (this.route.double ? 2.65 : 0)); if (a < 26) for (const b of this.spans) if (Math.abs(s - b.s) < b.len / 2 + 1.5) return Math.min(h, this.roads.apply(h, x, z, c)); /* a road passes below */ const T = this.route.tunnels; if (a < 60) for (const t of T) if (s > t.s0 + 10 && s < t.s1 - 10) { h = this.roads.apply(h, x, z, c); return Math.abs(d - this.bore.c) < this.bore.R + 4 ? Math.max(h, this.path.at(s, SP).y + ROOF) : h; } /* over a tunnel a road is cut into the hill as anywhere else */
+    const k0 = this.route.double ? 7 : 4.6, open = this.lcs.some((l) => Math.abs(s - l.s) < 45) || this.spans.some((b) => b.road && Math.abs(s - b.s) < b.len / 2 + 30); // at gates and underpasses the bank gives way to the road
+    return a < k0 ? h : this.roads.apply(h, x, z, c, open ? smooth(k0, k0 + 1, a) : a < 7 ? 0 : smooth(7, 13, a)); } // nothing changes on the railway's own ground
   // what the railway did to the hillside: benches, cuttings, banks, bridges, tunnels
   shape(nat, x, z, s, d) {
     const p = this.path.at(s, SP), form = p.y - 0.64, T = this.route.tunnels, bore = this.bore; let e = Math.max(0, Math.abs(d) - 4.6, 0), port = null, out = 1e9;
@@ -252,6 +254,7 @@ export class RealLand {
       if (q) {
         const half = this.corridor ? crossTrackRadius(l, w, a - this.path.at(q.s, SP).h) : Math.max(w, l) * 0.5;
         const margin = this.corridor ? 6 + this.mid + half : 9 + half * 0.8;
+        if (Math.abs(q.d - this.mid) < margin + 14) { const L = this.levels({ x, z, l, w, a }); if (L[1] - L[0] > 2.4) continue; } // nobody builds into the railway's bank
         if (Math.abs(q.d - this.mid) < margin && !this.route.tunnels.some((t) => q.s > t.s0 + 12 && q.s < t.s1 - 12)) continue; if (this.layout.stations.some((st) => officeAt(st,q.s,q.d,half+2) || q.s > st.s0 - 70 && q.s < st.s1 + 70 && q.d > stationLand(st)[0] - 4 - half && q.d < stationLand(st)[1] - 2 + half || (st.size === 'major' || st.size === 'medium') && Math.abs(q.s - st.s) < 75 + half && (st.side ? q.d > 0 && q.d < stationLand(st)[1] + 28 + half : q.d < 0 && q.d > stationLand(st)[0] - 28 - half) /* the forecourt */)) continue; }
       // Allow a small setback for overhangs and the road shoulder. Keep
       // nearby houses by shifting shallow overlaps away from the roadway.
@@ -439,6 +442,8 @@ vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = 
     #else
       sat = fromSpace(w, (n2.rg - 0.5) * 13.0 + (n1.ba - 0.5) * 2.6);
     #endif
+    // colourless white is cloud, haze or glare in the photo and looks like snow: the earth of the region stands there instead
+    { float l0 = dot(sat, vec3(0.3, 0.59, 0.11)), hi = max(sat.r, max(sat.g, sat.b)), grey = 1.0 - smoothstep(0.1, 0.28, (hi - min(sat.r, min(sat.g, sat.b))) / (hi + 1e-4)); sat = mix(sat, gHue * (0.17 + 0.06 * n2.g), 0.9 * grey * smoothstep(0.2, 0.33, l0)); }
     float lum = dot(sat, vec3(0.3, 0.59, 0.11)), clear = smoothstep(9.0, 22.0, ad);
     // the photo from space gives the colour, the ground close by its grain
     float lean = 1.0 - abs(normalize(cross(dFdx(vWPos), dFdy(vWPos))).y), bareK = max(gBare, 0.85 * smoothstep(0.03, 0.14, lean)); // a cut or a steep bank shows the earth below
@@ -463,5 +468,5 @@ vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = 
       float cr = texture2D(uNoise, w * 0.021).r * 0.5 + texture2D(uNoise, w * 0.0083 + 0.3).g * 0.5, k = smoothstep(0.3, 0.7, cr); vec3 can = mix(vec3(0.017, 0.03, 0.009), vec3(0.075, 0.1, 0.028), k) * (0.8 + 0.5 * n3.g); can = mix(can, sat * mix(0.55, 1.15, k), 0.5 * smoothstep(400.0, 1600.0, far)); diffuseColor.rgb = mix(diffuseColor.rgb, can, wood * mix(gFall * 0.47, 0.9, smoothstep(50.0, 240.0, far)) * clear); } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   { reflectedLight.indirectDiffuse *= vSkyC.a * (1.0 - 0.3 * vLand.x * (1.0 - smoothstep(60.0, 260.0, length(vViewPosition)))); float el = asin(clamp(uSunW.y, -1.0, 1.0)); if (el > 0.0) { vec2 a = normalize(uSunW.xz + 1e-5); vec4 q = vec4(max(a.x, 0.0), max(a.y, 0.0), max(-a.x, 0.0), max(-a.y, 0.0)); q *= q; float sun = smoothstep(-0.02, 0.03, el - dot(q, vHor) * 1.5708); reflectedLight.directDiffuse *= sun; reflectedLight.directSpecular *= sun; } }`);
-  }; mat.customProgramCacheKey = () => key() + (land.corridor ? '-bihar12' : '-real11'); return mat;
+  }; mat.customProgramCacheKey = () => key() + (land.corridor ? '-bihar13' : '-real12'); return mat;
 }

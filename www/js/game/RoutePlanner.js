@@ -331,7 +331,7 @@ export function synthesizeCorridorRoute({
         name: e.river.name,
       });
       limits.push({ s0: Math.round(midS + 60), s1: Math.round(midS + 460), v: 110 });
-    } else if (lenS > 3200 && i % 2 === 0) {
+    } else if (!e.mountain && lenS > 3200 && i % 2 === 0) { // a mountain hop has its tunnel there
       bridges.push({ s: Math.round(midS), len: 65 + (i % 3) * 20, type: 'canal', depth: 5 });
     }
 

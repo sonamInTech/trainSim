@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { photo, weather } from './photo.js';
 import { relief } from './surface.js';
 
-export const LAMP_GAP = 36, CREST = 10.2; // CREST: height of the hill over the rails right behind a portal
+export const LAMP_GAP = 36, CREST = 10.2, ROOF = CREST - 1.4; // CREST: height of the hill over the rails right behind a portal, ROOF: the least that lies over the bore under a road
 // cross-section: c = centre line, R = half width, cy = springing, rise = height of the arch, lo / hi = edges of the cutting floor
 const ONE = { c: 0, R: 3.6, cy: 3.5, rise: 3.7, lo: -6, hi: 6, top: [-10, 10] }, TWO = { c: 2.65, R: 6.3, cy: 3.2, rise: 4.9, lo: -6, hi: 10, top: [-10, 15] };
 export const section = (dbl) => (dbl ? TWO : ONE);

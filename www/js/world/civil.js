@@ -11,18 +11,9 @@ export const STONES = { buff: lin('#97866c'), grey: lin('#89857b'), basalt: lin(
 // steel is painted red oxide or aluminium, whatever the zone keeps in store; near the sea often blue or green
 export const PAINTS = { oxide: lin('#6f3b31'), silver: lin('#9a9fa0'), smoke: lin('#686f71'), green: lin('#66786f'), blue: lin('#4a7488'), brown: lin('#584640') };
 
-// the steel sheet: bands that repeat along the member. RIVET: both edges riveted, PLAIN: a smooth face, CHEQ: chequered plate, WEB: web of a plate girder
+// the steel sheet (steel.webp, made by scripts/ground/civil.py): bands that repeat along the member. rivet: both edges riveted, plain: a smooth face,
+// cheq: chequered plate, web: web of a plate girder
 export const BAND = { rivet: [0.003, 0.122], plain: [0.135, 0.24], cheq: [0.252, 0.498], web: [0.505, 0.995] }; const PER = 1 / 1.2; // one sheet = 1.2 m
-function steelSheet() {
-  return canvasTex(512, 512, (g, w, h) => {
-    const r = rng(5), Y = (v) => h - v * h; g.fillStyle = '#e6e6e4'; g.fillRect(0, 0, w, h);
-    const dot = (x, y, R) => { for (const ox of [-w, 0, w]) { g.fillStyle = 'rgba(30,26,24,.5)'; g.beginPath(); g.arc(x + ox + R * 0.3, y + R * 0.45, R * 1.12, 0, 7); g.fill(); g.fillStyle = '#efeeea'; g.beginPath(); g.arc(x + ox, y, R, 0, 7); g.fill(); g.fillStyle = 'rgba(60,54,50,.35)'; g.beginPath(); g.arc(x + ox + R * 0.25, y + R * 0.3, R * 0.62, 0, 7); g.fill(); } };
-    for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${90 + r() * 60},${60 + r() * 40},${40 + r() * 30},${0.03 + r() * 0.06})`; g.fillRect(r() * w, r() * h, 6 + r() * 60, 2 + r() * 5); }
-    { const [a, b] = BAND.rivet; g.fillStyle = 'rgba(40,36,34,.28)'; g.fillRect(0, Y(b) + 15, w, 2); g.fillRect(0, Y(a) - 17, w, 2); for (let k = 0; k < 10; k++) for (const y of [Y(b) + 8, Y(a) - 8]) dot((k + 0.5) * w / 10, y, 4.4); }
-    { const [a, b] = BAND.cheq, y0 = Y(b), y1 = Y(a); g.fillStyle = '#b9b6b0'; g.fillRect(0, y0, w, y1 - y0); const n = 32, m = 8; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const x = (i + 0.5) * w / n, y = y0 + (j + 0.5) * (y1 - y0) / m; g.save(); g.translate(x, y); g.rotate(((i + j) & 1 ? 1 : -1) * 0.78); g.fillStyle = 'rgba(40,36,32,.5)'; g.fillRect(-5.4, -0.6, 11, 3); g.fillStyle = '#e9e7e2'; g.fillRect(-5.4, -1.8, 11, 2.4); g.restore(); } }
-    { const [a, b] = BAND.web; for (const y of [Y(b) + 9, Y(a) - 9]) for (let k = 0; k < 12; k++) dot((k + 0.5) * w / 12, y, 4); for (let i = 0; i < 26; i++) { const x = r() * w, y = Y(b) + r() * 60; const q = g.createLinearGradient(0, y, 0, y + 60 + r() * 130); q.addColorStop(0, `rgba(96,52,30,${0.1 + r() * 0.16})`); q.addColorStop(1, 'rgba(96,52,30,0)'); g.fillStyle = q; g.fillRect(x, y, 2 + r() * 7, 200); } }
-  });
-}
 // lattice: upper half crossed flats, lower half a single zigzag; a gap is truly open
 export const LACE = { cross: [0.51, 0.99], zig: [0.01, 0.49] };
 function laceSheet() {
@@ -33,23 +24,19 @@ function laceSheet() {
     g.fillStyle = 'rgba(50,44,40,.5)'; for (const x of [w / 4, w * 0.75]) { g.beginPath(); g.arc(x, H / 2, 4, 0, 7); g.fill(); }
   });
 }
-// shuttered concrete: boards of 1.2 m, joints, the holes of the ties
-const formSheet = () => canvasTex(256, 256, (g, w, h) => { const r = rng(9); g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(${i & 1 ? 255 : 90},${i & 1 ? 255 : 88},${i & 1 ? 250 : 80},.07)`; g.fillRect((i & 1) * w / 2, (i >> 1) * h / 2, w / 2, h / 2); } g.fillStyle = 'rgba(50,48,44,.4)'; for (const p of [0, 0.5]) { g.fillRect(0, p * h, w, 1.6); g.fillRect(p * w, 0, 1.4, h); } for (const x of [0.12, 0.38, 0.62, 0.88]) for (const y of [0.25, 0.75]) { g.beginPath(); g.arc(x * w, y * h, 2, 0, 7); g.fill(); } for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(60,58,52,${r() * 0.12})`; g.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 3); } });
-
-// corrugated sheets, 1.2 m wide and lapped, with the hooks along each purlin and rust running down from them
-const tinSheet = () => canvasTex(512, 512, (g, w, h) => { const r = rng(31), n = 24; for (let i = 0; i < n; i++) { const q = g.createLinearGradient(i * w / n, 0, (i + 1) * w / n, 0); q.addColorStop(0, '#9c9c9c'); q.addColorStop(0.3, '#e9e9e9'); q.addColorStop(0.55, '#dadada'); q.addColorStop(0.85, '#8d8d8d'); q.addColorStop(1, '#9c9c9c'); g.fillStyle = q; g.fillRect(i * w / n, 0, w / n + 1, h); } for (const x of [0, w / 2]) { g.fillStyle = 'rgba(40,38,36,.35)'; g.fillRect(x, 0, 2, h); } for (const y of [h * 0.25, h * 0.75]) for (let i = 1; i < n; i += 3) { g.fillStyle = 'rgba(60,44,34,.8)'; g.beginPath(); g.arc((i + 0.35) * w / n, y, 3, 0, 7); g.fill(); if (r() < 0.6) { const q = g.createLinearGradient(0, y, 0, y + 70); q.addColorStop(0, 'rgba(104,62,38,.5)'); q.addColorStop(1, 'rgba(104,62,38,0)'); g.fillStyle = q; g.fillRect((i + 0.35) * w / n - 3, y, 6, 70); } } for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '96,66,46' : '60,58,54'},${r() * 0.12})`; g.fillRect(r() * w, r() * h, 10 + r() * 70, 20 + r() * 120); } });
-
 let CM = null;
 export function civil() {
   if (CM) return CM; const V = { vertexColors: true }, S = (m, per, r, g, b) => { m.color.setRGB(r, g, b); m.userData.per = per; return m; }; CM = {};
   CM.stone = S(relief(weather(new THREE.MeshStandardMaterial({ ...V, map: photo('masonry'), normalMap: photo('masonry-n', { srgb: false }), roughness: 0.95 }), { k: 0.8, scale: 0.21, bump: 0 }), 'masonry', { depth: 0.02, steps: 7, near: 9, far: 24, wet: 0.35 }), 1 / 2.1, 4.43, 4.41, 4.42);
   CM.brick = S(relief(weather(new THREE.MeshStandardMaterial({ ...V, map: photo('brick'), normalMap: photo('brick-n', { srgb: false }), roughness: 0.94 }), { k: 0.85, scale: 0.24, bump: 0 }), 'brick', { depth: 0.012, steps: 6, near: 8, far: 20, hollow: 0.55, wet: 0.35 }), 1 / 1.03, 4.08, 8, 11.6);
-  CM.conc = S(weather(new THREE.MeshStandardMaterial({ ...V, map: formSheet(), roughness: 0.93 }), { k: 0.95, scale: 0.36, bump: 0.6 }), 1 / 2.4, 1.42, 1.42, 1.42);
-  CM.render = S(weather(new THREE.MeshStandardMaterial({ ...V, roughness: 0.94 }), { k: 1, scale: 0.4, bump: 0.6 }), 1, 1, 1, 1);
-  CM.steel = S(weather(new THREE.MeshStandardMaterial({ ...V, map: steelSheet(), roughness: 0.68, metalness: 0.1 }), { k: 0.8, scale: 0.6, bump: 0 }), PER, 1.25, 1.25, 1.25);
+  const scan = (n, per, rough, k, scale, bend, more = {}) => { const m = S(weather(new THREE.MeshStandardMaterial({ ...V, map: photo(n), normalMap: photo(n + '-n', { srgb: false }), roughness: rough, ...more }), { k, scale, bump: 0 }), 1 / per, 4.67, 4.67, 4.67); m.normalScale.setScalar(bend); m.map.anisotropy = 4; return m; }; /* scans in mid-grey: the colour comes from the vertices */
+  CM.conc = scan('conc', 2.71, 0.93, 0.8, 0.36, 0.9);
+  CM.plank = scan('plank', 2.4, 0.93, 0.7, 0.36, 0.9); // planks of a precast wall, 30 cm each
+  CM.render = scan('plaster', 2, 0.94, 0.85, 0.4, 0.8);
+  CM.steel = scan('steel', 1.2, 0.66, 0.6, 0.6, 1, { metalness: 0.1 });
   CM.lace = S(new THREE.MeshStandardMaterial({ ...V, map: laceSheet(), roughness: 0.7, metalness: 0.1, side: THREE.DoubleSide, alphaTest: 0.42 }), 1, 1.3, 1.3, 1.3); CM.lace.map.anisotropy = 4;
-  CM.tin = S(weather(new THREE.MeshStandardMaterial({ ...V, map: tinSheet(), roughness: 0.72, metalness: 0.08, side: THREE.DoubleSide }), { k: 0.8, scale: 0.12, bump: 0 }), 1 / 2.4, 1.25, 1.25, 1.25);
-  for (const m of [CM.steel, CM.conc, CM.lace, CM.tin]) m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; return CM;
+  CM.tin = scan('tin', 4.6, 0.7, 0.55, 0.12, 0.7, { metalness: 0.08, side: THREE.DoubleSide }); // 61 ribs of 76 mm
+  CM.lace.map.wrapS = CM.lace.map.wrapT = THREE.RepeatWrapping; return CM;
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = (a) => Math.hypot(a[0], a[1], a[2]), unit = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };

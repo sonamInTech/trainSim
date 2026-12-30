@@ -6,6 +6,7 @@ import { roadTrace, fitWidths, levelProfile } from './roadShape.js';
 import { featureMats } from './features.js';
 import { stationLand } from './station.js';
 import { DECK_ROAD } from './greatBridges.js';
+import { ROOF } from './tunnel.js';
 import { Kit, civil, CONC, PAINTS, mul } from './civil.js';
 import { OUT, roadSeg, roadPier, facing } from './roadDeck.js';
 
@@ -131,10 +132,10 @@ export class Roads {
     this.o.e = m; return y;
   }
   // The land at (x, z) once the roads are built. c: how far apart the points of the land's mesh are. Every point whose triangles can touch a
-  // road stays under it; uphill a cutting, downhill a bank. k: how much roads may change here (nothing on the railway's own ground)
+  // road stays under it, also where it runs over a bridge; uphill a cutting, downhill a bank. k: how much roads may change here (nothing on the railway's own ground)
   apply(h, x, z, c, k = 1) {
     const l = this.around(x, z); if (!l || k <= 0) return h; const C = Math.min(c * 1.25, 22), max = c > 40 ? 3 : 5; let low = 1e9, up = 1e9, fill = -1e9;
-    for (const [R, a, b] of l) { if (!R.ready || R.k >= max) continue; for (let i = a; i < b; i++) { if (R.F[i] & (GONE | HIGH | DECK) || R.F[i + 1] & (GONE | HIGH | DECK)) continue; const X = R.X, Z = R.Z, ux = X[i + 1] - X[i], uz = Z[i + 1] - Z[i], t = clamp(((x - X[i]) * ux + (z - Z[i]) * uz) / (ux * ux + uz * uz || 1), 0, 1), e = Math.hypot(x - X[i] - ux * t, z - Z[i] - uz * t) - lerp(R.W[i], R.W[i + 1], t); if (e > REACH - 6) continue; const y = lerp(R.Y[i], R.Y[i + 1], t) - 0.16; if (e < C) low = Math.min(low, y); else up = Math.min(up, y + (e - C) * 0.85); fill = Math.max(fill, y - Math.max(0, e - (this.land.hilly ? c * 0.4 : C)) * 0.6); } }
+    for (const [R, a, b] of l) { if (!R.ready || R.k >= max) continue; for (let i = a; i < b; i++) { if ((R.F[i] | R.F[i + 1]) & GONE) continue; const air = (R.F[i] | R.F[i + 1]) & (HIGH | DECK), X = R.X, Z = R.Z, ux = X[i + 1] - X[i], uz = Z[i + 1] - Z[i], t = clamp(((x - X[i]) * ux + (z - Z[i]) * uz) / (ux * ux + uz * uz || 1), 0, 1), e = Math.hypot(x - X[i] - ux * t, z - Z[i] - uz * t) - lerp(R.W[i], R.W[i + 1], t); if (e > REACH - 6) continue; const y = lerp(R.Y[i], R.Y[i + 1], t) - 0.16; if (air) { if (e < C) low = Math.min(low, y); continue; } if (e < C) low = Math.min(low, y); else up = Math.min(up, y + (e - C) * 0.85); fill = Math.max(fill, y - Math.max(0, e - (this.land.hilly ? c * 0.4 : C)) * 0.6); } }
     const o = Math.min(Math.max(h, fill), low, up); return k < 1 ? lerp(h, o, k) : o;
   }
   // distance to the nearest railway track, far away where the line is in a tunnel
@@ -190,13 +191,15 @@ export class Roads {
   *profile(R, cross, net = false) {
     const L = this.land, { X, Z, Y, G, W, F, NX, NZ, cum, n, k } = R, lo = new Float32Array(n).fill(-1e9), hi = new Float32Array(n).fill(1e9), fix = new Float32Array(n).fill(NaN), up = new Uint8Array(n), T = L.route.tunnels; let c = 0;
     // where it meets the railway: over it on a bridge, under it, or across the rails between gates
-    for (const q of cross) { let bi = -1, bd = 17 * 17; for (let i = 0; i < n; i++) { const d = (X[i] - q.x) ** 2 + (Z[i] - q.z) ** 2; if (d < bd) { bd = d; bi = i; } } if (bi < 0) continue; if (q.lc) R.gates.push({ at: cum[bi], id: q.lc.id });
+    for (const q of cross) { let bi = -1, bd = 17 * 17; for (let i = 0; i < n; i++) { const d = (X[i] - q.x) ** 2 + (Z[i] - q.z) ** 2; if (d < bd) { bd = d; bi = i; } } if (bi < 0) continue; if (q.how >= 0) { const h = L.path.at(q.s, {}).h, side = (i) => (Z[i] - q.z) * Math.cos(h) - (X[i] - q.x) * Math.sin(h); let a = 1e9, b = -1e9; for (let i = 0; i < n; i++) if (Math.abs(cum[i] - cum[bi]) < 40) { a = Math.min(a, side(i)); b = Math.max(b, side(i)); } if (a > (L.route.double ? 9 : 4) || b < -4) continue; } /* it only comes near the place where another road crosses */ if (q.lc) R.gates.push({ at: cum[bi], id: q.lc.id });
       for (let i = 0; i < n; i++) { const e = Math.abs(cum[i] - cum[bi]); if (q.how === 2) { if (e < 190) lo[i] = Math.max(lo[i], q.top + 9.35 - Math.max(0, e - 16) * 0.062); } else if (q.how === 1) { if (e < 90) hi[i] = Math.min(hi[i], q.top - 5.4 + Math.max(0, e - 9) * 0.07); } else if (q.lc) { const r = e < 80 ? this.rail(X[i], Z[i]) : 1e9; if (e < 9 || r < 3.4) { fix[i] = q.top - 0.06; F[i] |= RAILS; } else if (e < 70) lo[i] = Math.max(lo[i], q.top - 0.15 - Math.min(e - 9, Math.max(0, r - 3.4) * 1.4) * 0.06); if (e < 26 || r < W[i] + 5) F[i] |= RAILS; } } } // a slanting road is longer between the gates
     const crossing = fix.map(y=>Number.isFinite(y) ? 1 : 0);
     // on the upper floor of the bridge: its level is given, and the ramps run up to it from both sides
     { const D = []; for (let i = 0; i < n; i++) { const q = k < 3 ? this.deckAt(X[i], Z[i]) : null; if (q && Math.abs(q.d - 2.65) < 3) { lo[i] = L.path.at(q.s, {}).y + DECK_ROAD; hi[i] = lo[i] + 0.05; up[i] = 1; D.push(i); } } if (D.length > 5) for (let i = 0; i < n; i++) { if (up[i]) continue; const j = i < D[0] ? D[0] : i > D.at(-1) ? D.at(-1) : -1; if (j < 0) continue; const e = Math.abs(cum[i] - cum[j]), y = lo[j] - e * 0.034; if (e < 420) lo[i] = Math.max(lo[i], y); } else for (const i of D) { up[i] = 0; lo[i] = -1e9; hi[i] = 1e9; } }
     // along a bridge of the railway, however it lies to it, a road keeps below the girders
     for (let i = 0; i < n; i++) { if (++c % 40 === 0) yield; if (lo[i] > -1e8 || fix[i] === fix[i]) continue; const q = L.near(X[i], Z[i]); if (!q || Math.abs(q.d - 2.6) > 15 + W[i]) continue; const b = L.route.bridges.find((b) =>  Math.abs(b.s - q.s) < b.len / 2 - W[i] * 0.5); if (b) { const y = L.path.at(q.s, {}).y - 5.4; if (hi[i] > 1e8 && L.ground0(X[i], Z[i]) > y + 0.7) continue; hi[i] = Math.min(hi[i], y); } }
+    // over a tunnel it passes above the bore
+    if (T.length) for (let i = 0; i < n; i++) { if (++c % 40 === 0) yield; const q = L.near(X[i], Z[i]); if (q && Math.abs(q.d - L.bore.c) < L.bore.R + 4 + W[i] && T.some((t) => q.s > t.s0 + 6 && q.s < t.s1 - 6)) lo[i] = Math.max(lo[i], L.path.at(q.s, {}).y + ROOF + 0.2); }
     const wet = new Uint8Array(n); for (let i = 0; i < n; i++) { if (++c % 10 === 0) yield; const x = X[i], z = Z[i]; let y = L.ground0(x, z); G[i] = y; if (L.wet(x, z) > 0.3) { wet[i] = 1; y = L.raw(x, z) + 2.6; } else { const u = W[i] + 1; y = (y * 2 + L.ground0(x + NX[i] * u, z + NZ[i] * u) + L.ground0(x - NX[i] * u, z - NZ[i] * u)) / 4; } Y[i] = y + 0.12; }
     const soften = (m) => { for (let p = 0; p < m; p++) { let a = Y[0]; for (let i = 1; i < n - 1; i++) { const b = Y[i]; Y[i] = (a + 2 * b + Y[i + 1]) / 4; a = b; } } };
     const raw = Y.slice(), cut = L.hilly ? 2.6 : 1.2; soften(k < 3 ? 14 : 5); for (let i = 0; i < n; i++) Y[i] = clamp(Y[i], raw[i] - cut, raw[i] + (wet[i] ? 9 : cut)); soften(2);

@@ -23,5 +23,13 @@ own average colour (mid-grey = unchanged), so the game's regional ground colours
   Verge and verge-n use the Sandy Gravel 02 and Rocky Trail scans above.
   Rebuild with scripts/ground/roads.py.
 - Paving of stations and yards (tar, block, kota, chequer, granite): tar is the middle of the street scan above
-  (Asphalt 02, CC0) joined at its edges; the interlocking blocks, Kota stone, chequered tiles and granite are worked out
-  by scripts/ground/paving.py, no picture used.
+  (Asphalt 02, CC0) joined at its edges; the split face of the Kota stone is from
+  [Granite Tile](https://polyhaven.com/a/granite_tile), Charlotte Baglioni, CC0; the interlocking blocks, chequered tiles
+  and granite are worked out by scripts/ground/paving.py, no picture used.
+- Walls, bridges and roofs (made by scripts/ground/civil.py, all CC0 from Poly Haven): conc, conc-n, plank, plank-n from
+  [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008), Dario Barresi and Charlotte Baglioni; plaster, plaster-n from
+  [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall), Amal Kumar, and
+  [Rough Plasterbrick 05](https://polyhaven.com/a/rough_plasterbrick_05), Rob Tuytel; tin, tin-n from
+  [Corrugated Iron 03](https://polyhaven.com/a/corrugated_iron_03), Charlotte Baglioni; steel, steel-n from
+  [Green Metal Rust](https://polyhaven.com/a/green_metal_rust), Rob Tuytel; the rust on tin and steel from
+  [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02), Rob Tuytel. Rivets, joints and the chequered plate are worked out.
