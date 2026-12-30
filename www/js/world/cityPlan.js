@@ -57,7 +57,7 @@ export function planCities(route, stations, length) {
   for (const st of stations) if (hasTown(st)) route._maps.push((st.zone.map = new TownFrame(st, st.zone, route)));
   // whatever stood in the open country keeps out of the cities
   const zones = stations.map((st) => st.zone), at = (s, m = 0) => zones.find((z) => s > z.s0 - m && s < z.s1 + m);
-  route.crossings = (O.crossings || []).filter((c) => !at(c, 60));
+  route.crossings = (O.crossings || []).filter((c) => !at(c, 60)).map((c) => { const m = c - Math.round(c / 45) * 45; return Math.abs(m) < 5.5 ? c + Math.sign(m || 1) * (6 - Math.abs(m)) : c; }); // no mast of the overhead line (every 45 m) on the road
   route.roads = (O.roads || []).flatMap(([a, b, d]) => { const c = (a + b) / 2; let p = a, q = b; for (const z of zones) { if (z.s1 < c && z.s1 + 40 > p) p = z.s1 + 40; else if (z.s0 > c && z.s0 - 40 < q) q = z.s0 - 40; else if (z.s0 <= c && z.s1 >= c) return []; } return q - p > 620 ? [[Math.round(p), Math.round(q), d]] : []; });
   const open = (s, m) => { if (!at(s, m)) return s; for (let u = 60; u < 1500; u += 60) for (const g of [u, -u]) if (s + g > 250 && s + g < length - 250 && !at(s + g, m) && !(route.bridges || []).some((b) => Math.abs(b.s - s - g) < b.len / 2 + 130) && !(route.tunnels || []).some((t) => s + g > t.s0 - 130 && s + g < t.s1 + 130) && !route.crossings.some((c) => Math.abs(c - s - g) < 110)) return s + g; return null; };
   route.villages = (O.villages || []).map(([s, d, ...x]) => [open(s, 95), d, ...x]).filter(([s]) => s !== null).filter(([s, d], i, L) => !L.some(([u, w], j) => j < i && Math.abs(u - s) < 170 && Math.sign(w) === Math.sign(d)));

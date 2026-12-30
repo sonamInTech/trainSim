@@ -7,7 +7,9 @@ import {strawTone} from './nature.js';
 // roads, stations, signals, crossings, bridges, tunnels, landmarks), plus sky, traffic and birds.
 import { THREE, V3, PI, rng, canvasTex, lerp, clamp, smooth } from '../lib/util.js';
 import { ROUTES, Path, buildLayout, biomeWeightsAt, dominantRegionAt, resolveRoute } from './route.js';
-import { RealLand, RealGround, realData, realGround, realCrossing } from './real.js';
+import { RealLand, RealGround, realData, realGround } from './real.js';
+import { levelCrossing, gatePlan, gateHas, BOOM } from './gates.js';
+import { ribbonGeometry } from './roadRibbon.js';
 import { buildGreatBridge } from './greatBridges.js';
 import { railBridgeGen } from './railBridge.js';
 import { dressBridges, openDeck } from './bridgeLayout.js';
@@ -26,7 +28,7 @@ import { realYardGen } from './realYard.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
 import { View, NearTies, Panorama } from './cull.js';
-import { buildSignal, buildBoard, buildCrossing, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
+import { buildSignal, buildBoard, crossingRows, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
 import { SkySystem } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
 import { blendedFogDensityFor } from './env/WeatherManager.js';
@@ -175,7 +177,7 @@ export class World {
     for (const c of this.canals) if (s > c.a && s < c.b && Math.abs(d - c.d) < 7) return true;
     for (const st of this.layout.stations) if (s > st.s0 - 60 && s < st.s1 + 60 && (this.land ? d > stationLand(st)[0] - 8 && d < stationLand(st)[1] + 6 : d > -leftReach(st) - 60 && d < Math.max(70, (st.rightMax || 9.5) + 12))) return true;
     for (const [a, b, rd] of this.route.roads) if (s > a && s < b && Math.abs(d - rd) < 9) return true;
-    for (const c of this.route.crossings) if (Math.abs(s - c) < 10) return true;
+    for (const c of this.route.crossings) if (Math.abs(s - c) < 10 || Math.abs(s - c) < 18 && ad < 28) return true;
     for (const br of this.route.bridges) if (Math.abs(s - br.s) < (br.type === 'canal' ? 12 : br.len * 0.35)) return true;
     if (T.length && !over && this.ground.onCut(s, d)) return true; // the cuttings; the hill over the bore takes trees
     for (const lm of this.route.landmarks) if (lm.type !== 'pylons' && Math.abs(s - lm.s) < (lm.type === 'fort' ? 220 : 70) && Math.abs(d - lm.d) < (lm.type === 'fort' ? 220 : 70)) return true;
@@ -208,7 +210,7 @@ export class World {
     for (const st of this.layout.stations) if (inside(st.s)) { yield; const own = ownStation(st), api = yield* buildStationGen(own.at ? offsetPath(P, own.at) : P, own.st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS, exit: this.townLand ? (q, s, d, dir) => this.townLand.exit(st, s, d + own.at, dir) : null, front: () => (this.townLand || this.land)?.front?.(st) }); if (own.at) { const board = api.board; api.board = (d, train) => board(d - own.at, train); api.st = st; } yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); api.group.name = 'station ' + st.id; g.add(api.group); for (const q of api.group.userData.near) this.nearParts(q, i); if (this.land) { yield; const yg = yield* realYardGen(this, st); yg.name = 'forecourt'; this.nearParts(yg, i); g.add(yg); } this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
     for (const sg of this.net.signals) if (inside(sg.s)) { const api = buildSignal(P, sg, this.net.routes); g.add(api.group); this.signals.set(sg.id, api); dyn.push(['sig', sg.id]); }
     for (const bd of this.layout.boards) if (inside(bd.s)) g.add(buildBoard(P, bd, this.yards));
-    for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = this.land ? realCrossing(P, lc, this.net.double) : buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); api.group.name = 'level crossing'; g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
+    for (const lc of this.layout.crossings) if (inside(lc.s)) { yield; const api = levelCrossing(this, lc); if (!this.land) { const road = new THREE.Mesh(ribbonGeometry(crossingRows(P, this.ground, lc.s)), featureMats().road); road.receiveShadow = true; api.group.add(road); } api.group.name = 'level crossing'; this.nearParts(api.group, i); g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
     yield;
     for (const [k, br] of R.bridges.entries()) if (inside(br.s)) { // see railBridge.js; the greatest ones are in greatBridges.js
       const G = R.real && buildGreatBridge(P, this.ground, br); if (G) { g.add(G); continue; } const own = !R.real, y = P.at(br.s, {}).y - br.depth; if (own) g.add(crossingWater(P, br, featureMats().river));
@@ -237,6 +239,7 @@ export class World {
     for (const st of this.layout.stations) if (s > st.s0 - 25 && s < st.s1 + 25 && (this.land && st.side ? d > stationLand(st)[0] && d < stationLand(st)[1] : d > -leftReach(st) - 24.5 && d < (st.rightMax || 9.5) + 10)) return true;
     for (const [a, b, rd] of this.route.roads) if (s > a - 4 && s < b + 4 && Math.abs(d - rd) < 4.6) return true;
     for (const c of this.route.crossings) if (Math.abs(s - c) < 5.5 && ad < 165) return true;
+    if (!this.land && ad < 30) for (const lc of this.layout.crossings) if (Math.abs(s - lc.s) < 26 && gateHas(gatePlan(this, lc), s, d, 0.4)) return true;
     for (const br of this.route.bridges) if (Math.abs(s - br.s) < br.len / 2 + 8) return true;
     if (T.length && !over && this.ground.onCut(s, d)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 70 && Math.abs(d - vd) < 56) return true;
@@ -334,7 +337,7 @@ export class World {
     // railway gangmen: a lookout and a small gang standing well clear of the line on the cess path
     if (r() < 0.16) { const s = rs(), side = r() < 0.5 ? -1 : 1; for (let k = 0; k < 3 + Math.floor(r() * 3); k++) { const ss = s + k * 2.4, d = side * (11.5 + r() * 1.5); add('worker', ss, d, k === 0 ? MODE.idle : r() < 0.6 ? MODE.work : MODE.talk, { force: true, minD: 11, yaw: faceTrack(ss, d) }); } }
     // people waiting on the road behind level-crossing gates
-    for (const lc of this.layout.crossings) if (lc.s >= s0 && lc.s < s1) for (const side of [-1, 1]) { for (let k = 0; k < 2 + Math.floor(r() * 3); k++) { const kid = r() < 0.25; add(kid ? 'kid' : personKind(r, reg, 'street'), lc.s + (r() < 0.5 ? -1 : 1) * (3.9 + r() * 0.8), side * (11.5 + k * 1.6 + r()), kid ? MODE.wave : r() < 0.4 ? MODE.talk : MODE.idle, { force: true, minD: 10, yaw: faceTrack(lc.s, side) }); } }
+    for (const lc of this.layout.crossings) if (lc.s >= s0 && lc.s < s1) { const P_ = gatePlan(this, lc); for (const side of [-1, 1]) for (let k = 0; k < 2 + Math.floor(r() * 3); k++) { const kid = r() < 0.25, z = (side > 0 ? P_.hi : P_.lo) + side * (BOOM + 1.6 + k * 1.5 + r() * 0.8); add(kid ? 'kid' : personKind(r, reg, 'street'), lc.s + P_.at(z) + side * (P_.w + 0.9 + r() * 0.8), z, kid ? MODE.wave : r() < 0.4 ? MODE.talk : MODE.idle, { force: true, minD: 6, yaw: faceTrack(lc.s, side) }); } if (P_.house) add('worker', lc.s + P_.house.x + 1.2, P_.house.z - P_.house.e * 3.5, MODE.idle, { force: true, minD: 5.5, yaw: faceTrack(lc.s, P_.house.e) }); }
     for (const [kind, list] of Object.entries(lists)) if (list.length) { yield; g.add(crowd(kind, list, { shadows: this.gfx.shadows !== 'off' && this.gfx.shadows !== 'low', lod: true, far: this.gfx.veg < 0.5 ? 40 : 70 })); }
   }
   disposeChunk(i) {
@@ -595,8 +598,8 @@ class Traffic {
         if (gap > 30 || !c.two) c.latT = 0;
         // red signal at a town junction / closed gates at a level crossing act as a stopped leader
         if (c.kind === 'town' && !c.el && c.junctions.length) { const red = this.signalRed(c.town); if (red) for (const sj of c.junctions) { const ahead = (sj - c.s) * c.dir; if (ahead > 4 && ahead < 45) { const g2 = ahead - 7 - c.len / 2; if (g2 < gap) { gap = g2; vl = 0; } } } }
-        if (c.gates) for (const G of c.gates) { const api = W.crossings.get(G.id); if (!api || !api.down) continue; const e = (G.at - c.s) * c.dir - 11 - c.len / 2; if (e > -4 && e < gap) { gap = Math.max(0.5, e); vl = 0; } }
-        if (lc && c.api && c.api.down) { const ahead = -c.side * c.pos - (-c.side * c.side * 11); const stopGap = c.side * c.pos - 11 - c.len / 2; if (c.side * c.pos > 9 && stopGap < gap) { gap = stopGap; vl = 0; } }
+        if (c.gates) for (const G of c.gates) { const api = W.crossings.get(G.id); if (!api || !api.down) continue; const e = (G.at - c.s) * c.dir - api.stop[c.dir * (G.up || 1) > 0 ? 0 : 1] - c.len / 2; if (e > -4 && e < gap) { gap = Math.max(0.5, e); vl = 0; } }
+        if (lc && c.api && c.api.down) { const at = c.api.stop[c.side > 0 ? 1 : 0], stopGap = c.side * c.pos - at - c.len / 2; if (c.side * c.pos > at - 2 && stopGap < gap) { gap = stopGap; vl = 0; } }
         const a = c.two ? 2.2 : c.type === 'bus' || c.type === 'truck' ? 1.0 : 1.6, b = 2.6, s0 = c.two ? 1.2 : 2.2, T = c.two ? 0.9 : 1.4;
         const sS = s0 + Math.max(0, c.v * T + (c.v * (c.v - vl)) / (2 * Math.sqrt(a * b)));
         const nearStation=c.kind==='town'&&Math.abs(c.s-c.town.userData.centerS)<115;

@@ -25,7 +25,8 @@ import { featureMats } from './features.js';
 import { LAYER as LAY } from './facades.js';
 import { NIGHT_U, waterMaterial } from './nature.js';
 import { factory, PART } from './industry.js';
-import { Roads, HALF } from './roads.js';
+import { Roads } from './roads.js';
+import { gatePlan, gateHas } from './gates.js';
 
 const FILES = new Map(), SEC = 12000, Q = 3840, SP = {};
 const bin = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -177,7 +178,14 @@ export class RealLand {
   levelled(h, x, z, s, d) { if (Math.abs(d) > 210) return h; for (const st of this.layout.stations) if (st.pre && Math.abs(s - st.s) < st.platLen / 2 + 240) h = st.pre[0].lay(h, x, z); return h; }
   sink(x, z, q) { if (!q || Math.abs(q.d) > 190) return 0; for (const st of this.layout.stations) if (st.pre && Math.abs(q.s - st.s) < st.platLen / 2 + 200 && st.pre[0].claimed(x, z, -0.3)) return 0.2; return 0; }
   inYard(s, d, m) { for (const st of this.layout.stations) if (Math.abs(s - st.s) < st.platLen / 2 + 260 && Math.abs(d) < 200 && this.yard(st)?.core(s, d, m)) return true; return false; }
+  // does a house stand here?
+  built(x, z, m = 0.8) { const cx = Math.floor(x / 500), cz = Math.floor(z / 500); for (const S of this.secs.values()) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const c = this.cells.get(S.D.k + ':' + (cx + i) + ',' + (cz + j)); if (c) for (const h of c.list) { const dx = x - h.x, dz = z - h.z; if (Math.abs(dx) + Math.abs(dz) > h.l + h.w + 4) continue; const p = Math.cos(h.a), q = Math.sin(h.a); if (Math.abs(dx * p + dz * q) < h.l / 2 + m && Math.abs(dz * p - dx * q) < h.w / 2 + m) return true; } } return false; }
+  // is this place taken by a level crossing: its barriers, its guard house?
+  gate(s, d, m) {
+    if (Math.abs(d) > 40 || !this.route.real) return false; for (const lc of this.layout.crossings) if (Math.abs(s - lc.s) < 26) return gateHas(gatePlan({ path: this.path, net: this.net, yards: this.yards, land: this, ground: this.flat ||= { height: (a, b) => { const w = this.path.world(a, b, 0); return this.surface(w.x, w.z); } } }, lc), s, d, m); return false;
+  }
   bare(s, d, small) {
+    if (small && this.gate(s, d, 0.3)) return true;
     if (this.inYard(s, d, small ? 1 : 5)) return true;
     if (!small && Math.abs(d - this.mid) < 22 && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
@@ -254,6 +262,7 @@ export class RealLand {
       if (q) {
         const half = this.corridor ? crossTrackRadius(l, w, a - this.path.at(q.s, SP).h) : Math.max(w, l) * 0.5;
         const margin = this.corridor ? 6 + this.mid + half : 9 + half * 0.8;
+        if (Math.abs(q.d) < 40 + half && this.gate(q.s, q.d, half)) continue; // room for the guard house of a gate
         if (Math.abs(q.d - this.mid) < margin + 14) { const L = this.levels({ x, z, l, w, a }); if (L[1] - L[0] > 2.4) continue; } // nobody builds into the railway's bank
         if (Math.abs(q.d - this.mid) < margin && !this.route.tunnels.some((t) => q.s > t.s0 + 12 && q.s < t.s1 - 12)) continue; if (this.layout.stations.some((st) => officeAt(st,q.s,q.d,half+2) || q.s > st.s0 - 70 && q.s < st.s1 + 70 && q.d > stationLand(st)[0] - 4 - half && q.d < stationLand(st)[1] - 2 + half || (st.size === 'major' || st.size === 'medium') && Math.abs(q.s - st.s) < 75 + half && (st.side ? q.d > 0 && q.d < stationLand(st)[1] + 28 + half : q.d < 0 && q.d > stationLand(st)[0] - 28 - half) /* the forecourt */)) continue; }
       // Allow a small setback for overhangs and the road shoulder. Keep
@@ -412,12 +421,6 @@ function farMat() {
 }
 const GREY = new THREE.Color('#a29d93'), DARK = new THREE.Color('#26282a'), FARM = {};
 
-// gates across a road of the map, set square to it; the same calls as buildCrossing in features.js
-export function realCrossing(path, lc, double) {
-  const M = featureMats(), g = new THREE.Group(), mid = double ? 2.65 : 0, p = path.at(lc.s, {}), x = p.x - Math.sin(p.h) * mid, z = p.z + Math.cos(p.h) * mid, a = lc.a ?? p.h + Math.PI / 2, w = (HALF[lc.k] || 2.6) + 0.7, reach = (double ? 2.65 : 0) + 4.6, skew = Math.max(0.5, Math.abs(Math.sin(a - p.h))), off = reach / skew + 1.2, booms = [], put = (geo, mat, u, y, v, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(u, y, v); parent.add(m); m.castShadow = true; return m; }; // u along the road, v across it
-  g.position.set(x, p.y, z); g.rotation.y = -a; for (const side of [-1, 1]) { put(new THREE.BoxGeometry(0.5, 1.2, 0.5), M.steel, side * off, 0.6, -side * w); const pv = new THREE.Group(); pv.position.set(side * off, 1.1, -side * w); g.add(pv); const L = w * 2 + 0.6; for (let i = 0; i < 6; i++) put(new THREE.BoxGeometry(0.14, 0.14, L / 6), i % 2 ? M.white : M.red, 0, 0, side * (i + 0.5) * L / 6, pv); put(new THREE.BoxGeometry(0.3, 0.5, 0.9), M.steel, 0, 0, -side * 0.7, pv); booms.push({ pv, side }); put(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 7), M.steel, side * (off + 5), 1.35, -side * (w + 0.9)); const t = put(new THREE.CircleGeometry(0.5, 3), M.red, side * (off + 5.06), 2.5, -side * (w + 0.9)); t.rotation.y = side * Math.PI / 2; }
-  put(new THREE.BoxGeometry(3, 2.7, 3.2), M.white, off + 3, 1.3, w + 4.2); put(new THREE.BoxGeometry(3.5, 0.2, 3.7), M.red, off + 3, 2.75, w + 4.2); const api = { group: g, lc, down: false, angle: 1 }; api.update = (dt, head, tail, other = false) => { api.down = (head > lc.s - 900 && tail < lc.s + 25) || other; const t = api.down ? 0 : 1; api.angle += Math.sign(t - api.angle) * Math.min(Math.abs(t - api.angle), dt * 0.5); for (const b of booms) b.pv.rotation.x = -b.side * api.angle * Math.PI * 0.46; }; api.update(0, -1e9, -1e9); return api;
-}
 export class RealGround extends Ground {
   constructor(route, path, layout, net, land) { super(route, path, layout, net); this.land = land; }
   height(s, d) { const L = this.land; if (!L) return this.path.at(s, {}).y - 0.64; const p = this.path.at(s, {}), x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d; return Math.abs(d) <= STRIP ? L.beside(L.base(x, z), x, z, s, d, 8) : L.surface(x, z); }

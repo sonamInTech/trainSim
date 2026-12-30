@@ -78,51 +78,7 @@ export function buildBoard(path, bd, yards = null) {
   const p = new THREE.Mesh(geo, m); p.position.set(-0.05, 2.5, 0); p.rotation.y = -PI / 2; f.add(p);
   return f;
 }
-/* ---------- level crossing with booms, lodge, road and bell ---------- */
-export function buildCrossing(path, lc, ground = null) {
-  const M = fm(), g = new THREE.Group();
-  const road = new THREE.Mesh(ribbonGeometry(crossingRows(path,ground,lc.s)), M.road); road.receiveShadow = true; g.add(road);
-  const isDbl = !!(ground && ground.net && ground.net.double);
-  const trackDs = isDbl ? [0, 5.3] : [0];
-  const f = frameAt(path, lc.s, 0, 0); g.add(f);
-  const b = new Batch();
-  // Level crossing concrete apron + visible shiny running rails & flangeway check-rails across the full road width
-  for (const td of trackDs) {
-    b.add(box(3.2, 0.08, 7.2), stationMaterials().plain, td, -0.085, 0, 0, 0, 0, 1, 1, 1, C('#4a4c50'));
-    for (const rg of [-0.874, 0.874]) {
-      b.add(box(0.065, 0.06, 7.25), M.steel, td + rg, -0.024, 0);
-      b.add(box(0.045, 0.055, 7.25), M.steel, td + rg + (rg < 0 ? 0.095 : -0.095), -0.026, 0);
-    }
-  }
-  const lodge = new Batch();
-  lodge.add(box(3, 2.6, 2.6), stationMaterials().plain, 0, 1.3, 0, 0, 0, 0, 1, 1, 1, C('#efe2c2')); lodge.add(box(3.4, 0.2, 3.0), stationMaterials().plain, 0, 2.7, 0, 0, 0, 0, 1, 1, 1, C('#9c3b25'));
-  lodge.add(box(0.05, 0.9, 1.0), stationMaterials().glass, 1.52, 1.6, 0);
-  const lf = new THREE.Group(); lf.position.set(-9, 0, -7); lodge.build(lf); f.add(lf);
-  const booms = [];
-  const offR = isDbl ? 5.3 : 0;
-  for (const [side, bx] of [[-1, -4.3], [1, 4.3 + offR]]) {
-    const pz = side * 5.6;
-    b.add(box(0.5, 1.2, 0.5), M.steel, bx, 0.6, pz);
-    const pivot = new THREE.Group(); pivot.position.set(bx, 1.1, pz); f.add(pivot);
-    const armLen = isDbl ? 10.6 : 8.2;
-    const arm = new THREE.Mesh(box(armLen, 0.14, 0.14), M.white); arm.position.x = -side * (armLen / 2); pivot.add(arm);
-    for (let i = 0; i < 4; i++) { const st = new THREE.Mesh(box(0.8, 0.15, 0.15), M.red); st.position.x = -side * (0.9 + i * (armLen / 4.3)); pivot.add(st); }
-    booms.push({ pivot, side });
-    b.add(cyl(0.04, 2.6, 8), M.steel, bx + side * 0.7, 1.3, side * 7.5);
-    b.add(new THREE.CircleGeometry(0.4, 3), M.red, bx + side * 0.7, 2.4, side * 7.5 + side * 0.05, 0, side > 0 ? 0 : PI, 0);
-  }
-  b.build(f);
-  const api = { group: g, lc, booms, angle: 1, down: false };
-  api.update = (dt, head, tail, other = false) => {
-    const want = (head > lc.s - 900 && tail < lc.s + 25) || other;
-    api.down = want;
-    const target = want ? 0 : 1;
-    api.angle += Math.sign(target - api.angle) * Math.min(Math.abs(target - api.angle), dt * 0.5);
-    for (const bm of booms) bm.pivot.rotation.z = -bm.side * api.angle * PI / 2;
-  };
-  api.update(0, -1e9, -1e9);
-  return api;
-}
+/* ---------- the road of a level crossing (its gates: gates.js) ---------- */
 // a highway crossing the track at s, spanning out into the distant hills (-580..580 m) following terrain & bend
 function crossingSample(path, ground, s, d) {
   const p = path.at(s, {}), sr = s + crossBend(d);
@@ -134,7 +90,7 @@ function crossingSample(path, ground, s, d) {
   // Road sits slightly below rail running top (-0.045) inside the track zone so gleaming rails cut clearly through the asphalt
   return { sr, y: inTrack ? p.y - 0.045 : lerp(p.y - 0.045, ty, smooth(0, 24, edgeD)) };
 }
-function crossingRows(path,ground,s) {
+export function crossingRows(path,ground,s) {
   const cache=ground && (ground.crossingRows ||= new Map());
   if (cache?.has(s)) return cache.get(s);
   const rows=[];

@@ -234,7 +234,7 @@ export function buildLayout(route, path) {
     // one that ends up right before or behind another is left out: yellow and red must stand a braking distance apart
     let last = a; for (let k = 1; k <= n; k++) { const s = clear(a + (b - a) * k / (n + 1)); if (s - last < 700 || b - s < 700) continue; signals.push({ s, type: 'auto', name: 'A' }); last = s; }
   }
-  for (const sg of signals) { const m = ((sg.s % 45) + 45) % 45; if (m < 3) sg.s += 3 - m; else if (m > 42) sg.s += 48 - m; } // clear of the OHE masts
+  for (const sg of signals) { const m = ((sg.s % 45) + 45) % 45; if (m < 3) sg.s += 3 - m; else if (m > 42) sg.s += 48 - m; for (const c of route.crossings) if (Math.abs(sg.s - c) < 9) for (let u = 10; u < 18; u++) { const q = (((c - u) % 45) + 45) % 45; if (q >= 3 && q <= 42) { sg.s = c - u; break; } } } // clear of the OHE masts and of the road of a level crossing
   signals.sort((p, q) => p.s - q.s);
   signals.forEach((sg, i) => { sg.id = i; sg.number = (sg.type === 'auto' ? 'A' : sg.type === 'home' ? 'H' : 'S') + (100 + i); });
   const limits = route.limits.map((l) => ({ ...l }));

@@ -26,7 +26,10 @@ so a run that broke off goes on where it stopped.
    Then `node frame.mjs <line> > frame.json` (the finished track with gates, bridges, stations) and
    `python roads.py <line> frame.json segments.parquet skip/<line>.json`: only roads that lead somewhere, each one smooth curve ending
    on the road it meets. Check with `node ../audit-roads.mjs <line>`: loose ends, pinched bends and steps within 600 m of the
-   track. What it finds can be added to `skip/<line>.json` ([class, x, z]). Run steps 5 and 6 in this order: `finish.py` writes the
+   track. What it finds can be added to `skip/<line>.json` ([class, x, z]).
+   Then `node frame.mjs <line> > frame.json` once more and `python gates.py <line> frame.json`: every road runs straight and nearly
+   square over the tracks and under the bridges, clear of masts and signals; a second time with a new frame and `--again` for the few
+   that slant. One line after the other, they all write `lines.js`. Check with `node ../audit-gates.mjs`. Run steps 5 and 6 in this order: `finish.py` writes the
    raw roads and stations again.
 
 Reading a satellite picture: Esri allows drawing from World Imagery inside its own apps and sharing the drawing, never the picture

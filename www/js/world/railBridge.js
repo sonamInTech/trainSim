@@ -10,7 +10,7 @@ import { THREE, V3, lerp, clamp, smooth, hash2, canvasTex, FONT } from '../lib/u
 import { Kit, civil, STONES, BRICK, CONC, OLDCONC, PAINTS, BAND, LACE, mul, blend, lin } from './civil.js';
 import { bridgeLayout } from './bridgeLayout.js';
 
-const YEL = lin('#c79a2c'), RUST = lin('#4a3024'), DARK = lin('#2f2c29'), WHITE = lin('#cfccc2'), BLACK = lin('#262523'), RED = lin('#96302a'), BROWN = lin('#5d3022');
+const RUST = lin('#4a3024'), DARK = lin('#2f2c29'), WHITE = lin('#cfccc2'), RED = lin('#96302a'), BROWN = lin('#5d3022');
 const SEAT = -0.375; // where the sleepers lie on steel
 const KEEP = new Map(); // finished shapes of spans, shared by all bridges of the same make
 const spanGeo = (key, f) => { let q = KEEP.get(key); if (!q) { const K = new Kit(); f(K); q = [...K.parts.keys()].map((m) => { const g = K.geometry(m); g.userData.shared = true; return [m, g]; }); if (KEEP.size > 24) { const [k, old] = KEEP.entries().next().value; for (const [, g] of old) g.dispose(); KEEP.delete(k); } KEEP.set(key, q); } return q; };
@@ -164,8 +164,6 @@ export function* railBridgeGen(path, ground, br, { net = null, electrified = tru
 
   /* refuges for the track gang on long steel decks */
   if (kind === 'plate' || kind === 'deck') for (let i = 1; i < n; i++) if ((cuts[i] - a) % 90 < Lm || n < 5) { K.at(frame(cuts[i])); const e = i & 1 ? -1 : 1, w = kind === 'deck' ? 2.85 : 2.4, d = e < 0 ? lo - w : hi + w, o = d + e * 1.5; K.box(Q.steel, -0.9, 0.9, -0.27, -0.2, Math.min(d, o), Math.max(d, o), mul(P, 0.9)); railing(K, -0.9, 0.9, o, -0.2, rail, 1); for (const x of [-0.85, 0.85]) { K.bar([x, -0.3, d - e * 0.4], [x, -0.3, o], 0.1, 0.1, P); K.bar([x, -1.4, d - e * 1.1], [x, -0.34, o], 0.08, 0.08, P); for (const h of [0.3, 0.8]) K.bar([x, h, d], [x, h, o], 0.035, 0.035, rail); } }
-  // striped beam before the girder over a road: it catches lorries that are too high
-  if (br.road) for (const [d, e] of [[lo - EDGE - 0.35, -1], [hi + EDGE + 0.35, 1]]) { K.along(path, a); const L = z - a, m = Math.max(4, Math.round(L / 0.9)); for (let i = 0; i < m; i++) K.box(Q.render, L * i / m, L * (i + 1) / m, y1 - 0.32, y1 + 0.14, d - 0.12, d + 0.12, i & 1 ? BLACK : YEL, 'xX'); }
   flush(); yield;
   // number plate at each end, name board of the great ones
   for (const side of [-1, 1]) { const e = side < 0 ? a : z, d = side < 0 ? lo - 3.45 : hi + 3.45, yaw = side < 0 ? -Math.PI / 2 : Math.PI / 2, put = (w, h, y, d, s, mat, post) => { const p = path.at(s, {}), m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(p.x - Math.sin(p.h) * d, p.y + y, p.z + Math.cos(p.h) * d); m.rotation.y = -p.h + yaw; m.receiveShadow = true; m.userData.nearOnly = 230; m.userData.nearAt = m.position; g.add(m); K.at(frame(s)); const o = side * -0.035; K.box(Q.render, Math.min(o * 0.2, o), Math.max(o * 0.2, o), y - h / 2 - 0.02, y + h / 2 + 0.02, d - w / 2 - 0.02, d + w / 2 + 0.02, DARK); for (const q of post) K.bar([o * 2.2, -1.3, d + q], [o * 2.2, y + h / 2, d + q], 0.07, 0.07, RUST, { up: [1, 0, 0] }); };
