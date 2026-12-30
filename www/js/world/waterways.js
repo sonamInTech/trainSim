@@ -7,7 +7,14 @@ export function crossing(br,d) {
   const canal = br.type === 'canal', t = smooth(18,180,Math.abs(d));
   const bend = canal ? 0 : t*(Math.sin(d/88)*.16 + Math.sin(d/46)*.045)*Math.min(255,br.len);
   const width = canal ? 9 : br.len*(.31 + t*(.055*Math.sin(d/67)+.024*Math.cos(d/23)));
-  return {center:br.s+bend,width};
+  return {center:br.s+bend,width:br.fall ? width*(1-.6*smooth(8,70,br.fall[0]-fallAt(br,d))) : width};
+}
+// The bed of a river that crosses the line in the hills goes down with its valley (br.fall, absolute heights every 20 m, made by Ground.fall):
+// [level at the bridge, 31 values to the left, 31 to the right]. Where it runs down it is a narrower stream.
+export const FALL = 31;
+export function fallAt(br,d) {
+  const F = br.fall, u = Math.min(Math.abs(d)/20,FALL-1.001), i = Math.floor(u), o = d<0 ? 1 : 1+FALL;
+  return lerp(F[o+i],F[o+i+1],u-i);
 }
 
 // Find open land between towns and crossings. Use one bank of the railway
@@ -146,11 +153,11 @@ export function riverChunk(path,reach,a,b,material) {
   return water;
 }
 export function crossingWater(path,br,material) {
-  const y = path.at(br.s,{}).y-br.depth+(br.type==='canal'?1.3:2.1);
+  const y = path.at(br.s,{}).y-br.depth+(br.type==='canal'?1.3:2.1), y1 = (d) => br.fall ? y+fallAt(br,d)-br.fall[0] : y;
   return waterStrip(-620,620,8,Math.ceil(br.len/11),(d,t)=>{
     const {center,width}=crossing(br,d);
     const p=path.world(center+(width+8)*(1-2*t),d);
-    p.y=y;
+    p.y=y1(d);
     return p;
   },material);
 }

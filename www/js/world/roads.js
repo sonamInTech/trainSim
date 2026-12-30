@@ -133,10 +133,11 @@ export class Roads {
   }
   // The land at (x, z) once the roads are built. c: how far apart the points of the land's mesh are. Every point whose triangles can touch a
   // road stays under it, also where it runs over a bridge; uphill a cutting, downhill a bank. k: how much roads may change here (nothing on the railway's own ground)
-  apply(h, x, z, c, k = 1) {
-    const l = this.around(x, z); if (!l || k <= 0) return h; const C = Math.min(c * 1.25, 22), max = c > 40 ? 3 : 5; let low = 1e9, up = 1e9, fill = -1e9;
-    for (const [R, a, b] of l) { if (!R.ready || R.k >= max) continue; for (let i = a; i < b; i++) { if ((R.F[i] | R.F[i + 1]) & GONE) continue; const air = (R.F[i] | R.F[i + 1]) & (HIGH | DECK), X = R.X, Z = R.Z, ux = X[i + 1] - X[i], uz = Z[i + 1] - Z[i], t = clamp(((x - X[i]) * ux + (z - Z[i]) * uz) / (ux * ux + uz * uz || 1), 0, 1), e = Math.hypot(x - X[i] - ux * t, z - Z[i] - uz * t) - lerp(R.W[i], R.W[i + 1], t); if (e > REACH - 6) continue; const y = lerp(R.Y[i], R.Y[i + 1], t) - 0.16; if (air) { if (e < C) low = Math.min(low, y); continue; } if (e < C) low = Math.min(low, y); else up = Math.min(up, y + (e - C) * 0.85); fill = Math.max(fill, y - Math.max(0, e - (this.land.hilly ? c * 0.4 : C)) * 0.6); } }
-    const o = Math.min(Math.max(h, fill), low, up); return k < 1 ? lerp(h, o, k) : o;
+  // soft: on a hillside the bank and the cutting run out into the slope, so no step is left where the road's reach ends
+  apply(h, x, z, c, k = 1, soft = false) {
+    const l = this.around(x, z); if (!l || k <= 0) return h; const C = Math.min(c * 1.25, 22), max = c > 40 ? 3 : 5; let low = 1e9, up = 1e9, fill = -1e9, near = 1e9;
+    for (const [R, a, b] of l) { if (!R.ready || R.k >= max) continue; for (let i = a; i < b; i++) { if ((R.F[i] | R.F[i + 1]) & GONE) continue; const air = (R.F[i] | R.F[i + 1]) & (HIGH | DECK), X = R.X, Z = R.Z, ux = X[i + 1] - X[i], uz = Z[i + 1] - Z[i], t = clamp(((x - X[i]) * ux + (z - Z[i]) * uz) / (ux * ux + uz * uz || 1), 0, 1), e = Math.hypot(x - X[i] - ux * t, z - Z[i] - uz * t) - lerp(R.W[i], R.W[i + 1], t); if (e > REACH - 6) continue; if (e < near) near = e; const y = lerp(R.Y[i], R.Y[i + 1], t) - 0.16; if (air) { if (e < C) low = Math.min(low, y); continue; } if (e < C) low = Math.min(low, y); else up = Math.min(up, y + (e - C) * 0.85); fill = Math.max(fill, y - Math.max(0, e - (this.land.hilly ? c * 0.4 : C)) * 0.6); } }
+    let o = Math.min(Math.max(h, fill), low, up); if (soft && near < 1e8) o = lerp(o, h, smooth(C, REACH - 6, near)); return k < 1 ? lerp(h, o, k) : o;
   }
   // distance to the nearest railway track, far away where the line is in a tunnel
   rail(x, z) { const L = this.land, q = L.near(x, z); if (!q || Math.abs(q.d) > 170) return 1e9; const { s, d } = q; if (L.route.tunnels.some((t) => s > t.s0 + 9 && s < t.s1 - 9)) return 1e9; return Math.min(L.net.nearTrack(s, d), Math.abs(d)); }

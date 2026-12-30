@@ -7,8 +7,14 @@ import { THREE, V3, lerp, clamp, smooth, rng } from '../lib/util.js';
 
 // Height-aware exponential fog for every built-in material: haze settles in low ground and thins with
 // altitude above the viewer, so ridges and mountain tops stand out of the valley haze.
+// AIR: what else the fog must know of the place, the same for all materials (an array is handed on, not copied, when three makes a material).
+// [0] height of the railway, [1] how much valley fog there is (0 = none), [4..7] a point of the line here and its direction (x, z).
+// Valley fog lies on everything far off that is lower than the railway, and closes before the strip of land of the invented lines ends, 620 m
+// to each side: land, trees and houses go into it together, so no tree floats and no edge of the land is seen.
+export const AIR = new Float32Array(8);
 if (!THREE.ShaderChunk.__irFog) {
   THREE.ShaderChunk.__irFog = true;
+  const land = { value: AIR.subarray(0, 4) }, line = { value: AIR.subarray(4, 8) }; for (const u of [THREE.UniformsLib.fog, ...Object.values(THREE.ShaderLib).map((l) => l.uniforms)]) if (u && u.fogColor) { u.fogLand = land; u.fogLine = line; }
   THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
   varying float vFogDepth; varying vec3 vFogWorld;
 #endif`;
@@ -17,7 +23,7 @@ if (!THREE.ShaderChunk.__irFog) {
   vFogWorld = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;
 #endif`;
   THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
-  uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogWorld;
+  uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogWorld; uniform vec4 fogLand, fogLine;
   #ifdef FOG_EXP2
     uniform float fogDensity;
   #else
@@ -28,11 +34,18 @@ if (!THREE.ShaderChunk.__irFog) {
   #ifdef FOG_EXP2
     float fogH = clamp(exp(-max(0.0, vFogWorld.y - cameraPosition.y + 25.0) / 140.0), 0.35, 1.0);
     float fd = fogDensity * fogH;
-    float fogFactor = 1.0 - exp(- fd * fd * vFogDepth * vFogDepth);
+    float fogA = fd * fd * vFogDepth * vFogDepth;
+    if (fogLand.y > 0.0) { float dn = fogLand.x - vFogWorld.y, off = abs((vFogWorld.x - fogLine.x) * fogLine.w - (vFogWorld.z - fogLine.y) * fogLine.z);
+      fogA += fogA * fogA * fogA * 0.3 + fogLand.y * (3.4 * smoothstep(12.0, 120.0, dn) * smoothstep(110.0, 460.0, vFogDepth) + 5.0 * smoothstep(400.0, 600.0, off) * smoothstep(200.0, 420.0, vFogDepth) * smoothstep(-45.0, 15.0, dn) + 4.0 * smoothstep(612.0, 700.0, off) * smoothstep(200.0, 420.0, vFogDepth)); }
+    float fogFactor = 1.0 - exp(-fogA);
   #else
     float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
   #endif
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+  vec3 fogC = fogColor; /* without effects (Low, Medium) three draws straight to the screen, gives the fog colour ready for it and lays it on last, past the film curve: taken back and led through the curve like the sky, or fogged land has another colour than the air behind it */
+  #ifdef TONE_MAPPING
+    fogC = mix(pow((fogC + 0.055) / 1.055, vec3(2.4)), fogC / 12.92, vec3(lessThanEqual(fogC, vec3(0.04045)))); fogC = linearToOutputTexel(vec4(toneMapping(fogC), 1.0)).rgb;
+  #endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogC, fogFactor);
 #endif`;
 }
 // Physically based sky: Preetham-style single scattering (Rayleigh + Mie with turbidity) for the blue dome,
@@ -110,8 +123,8 @@ void main(){
     // haze and fog: the sky goes over into the colour of the distance, and in thick fog only a pale disc of the sun is left
     float vl = veil * (1.0 - 0.45 * smoothstep(0.0, 0.9, d.y) * (1.0 - veil)); vl = max(vl, clamp(veil * 1.6, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.16, d.y)));
     vec3 fogc = cHor * (1.0 + 0.16 * d.y) + cSun * (1.0 - night) * (0.10 * pow(sd, 6.0) + 0.35 * smoothstep(0.9988, 0.9993, sd)) * veil; col = mix(col, fogc, vl);
-  } else col = mix(col, cGround, envMode * smoothstep(0.0, -0.2, d.y));
-  col += vec3(0.75, 0.8, 1.0) * flash * 0.45;
+  } else col = mix(mix(col, cHor, (1.0 - envMode) * smoothstep(0.0, -0.07, d.y)), cGround, envMode * smoothstep(0.0, -0.2, d.y)); // below the horizon the same colour as the fog
+  col += vec3(0.75, 0.8, 1.0) * flash * 0.45 * smoothstep(-0.02, 0.06, d.y); // lightning lights the sky, not the valley below the horizon
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

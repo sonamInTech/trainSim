@@ -17,7 +17,7 @@ import { TREES, initTrees, treeMesh, treeVariants, NearSet, woodsMesh, plantTree
 import { crowd, dressAnimal, MODE } from './creatures.js';
 import { NIGHT } from './life.js';
 import { biomeWeightsAt, dominantRegionAt } from './route.js';
-import { forestAt, forestGen, farMix, snowy } from './forest.js';
+import { forestAt, forestGen, farMix, snowy, SNOW } from './forest.js';
 import { WOOD_LOD } from './foliage.js';
 import { Builder, wl } from './buildings.js';
 import { villageHouse, villageLook, SHRINES } from './landmarks.js';
@@ -209,7 +209,7 @@ export function* buildVillageGen(path, ground, region, s, d, seed, { n: nOpt, sp
   if (n >= 6) { // the village shrine, in the manner of the region
     const [sh, k0, rad] = look.shrine || ['nagara', 0.5, 5]; for (let k = 0; k < 14; k++) { const ss = s + (r() - 0.5) * 130 * spread, dd = d + (r() - 0.5) * 100 * spread; if (!free(ss, dd, rad) || nearHighway(ground,ss,dd,rad+2)) continue; houses.push({ s: ss, d: dd, r: rad }); const p = P(ss, dd); B.num = 5; B.lod = lite ? 1 : 0; B.at(p.x, p.z, p.y + 0.05, -p.h + (dd > 0 ? PI : 0), k0); SHRINES[sh](B, r); break; } }
   B.build(g); yield;
-  { const kinds = look.trees || (kind === 'snow' ? ['snowpine'] : kind === 'hill' ? ['pine', 'oak'] : ['neem', 'mango', 'neem']), list = []; for (let k = 0; k < n * (lite ? 0.35 : 1.1); k++) { const ss = s + (r() - 0.5) * 150 * spread, dd = d + (r() - 0.5) * 118 * spread; if (!free(ss, dd, 1.6)) continue; houses.push({ s: ss, d: dd, r: 1.2 }); const t = kinds[Math.floor(r() * kinds.length)], p = P(ss, dd); list.push([p.x, p.y, p.z, t, 0.55 + r() * 0.35, r() * 6]); }
+  { const kinds = look.trees || (kind === 'snow' ? ['pine', 'chir', 'oak'] : kind === 'hill' ? ['pine', 'oak'] : ['neem', 'mango', 'neem']), list = []; for (let k = 0; k < n * (lite ? 0.35 : 1.1); k++) { const ss = s + (r() - 0.5) * 150 * spread, dd = d + (r() - 0.5) * 118 * spread; if (!free(ss, dd, 1.6)) continue; houses.push({ s: ss, d: dd, r: 1.2 }); const t = kinds[Math.floor(r() * kinds.length)], p = P(ss, dd); list.push([p.x, p.y, p.z, t, 0.55 + r() * 0.35, r() * 6]); }
     if (list.length) plantTrees(g, list, treeTint); yield; }
   b.build(g); yield;
   // small shop with a bright shutter and board
@@ -410,7 +410,7 @@ const WOODS = { // trees per 200 m, how much of the land stays open (-1..1), and
 export function* farWoods(path, ground, region, s0, s1, seed, avoid, density, out) {
   const r = rng(seed), reg0 = ground.route?.biomes?.length ? dominantRegionAt(ground.route, (s0 + s1) / 2) : region, [count0, open, mix] = WOODS[reg0] || WOODS.gangetic, real = !!(ground.route && ground.route.land), count = real ? Math.max(count0, 560) : count0, lists = {}, forest = farMix(reg0, real);
   const farm = !real && (reg0 === 'punjab' || reg0 === 'gangetic'), n = Math.round((count * (s1 - s0) / 200) * clampN(0.35 + 0.65 * density, 0.4, 1.2)), P = {}, eu = new THREE.Euler(), qt = new THREE.Quaternion(), sc = new V3(), at = new V3(), add = (s, d, kind) => {
-    if (avoid(s, d)) return; const y = ground.height(s, d); path.at(s, P); if (reg0 === 'himalaya' && y - P.y > 84) return; if (kind === 'snowpine' && !snowy(ground.route, y - P.y, r())) kind = 'pine';
+    if (avoid(s, d)) return; const y = ground.height(s, d); path.at(s, P); if (reg0 === 'himalaya' && y - P.y > SNOW[1]) return; if (kind === 'snowpine' && !snowy(ground.route, y - P.y, r())) kind = 'pine';
     const k = 0.78 + r() * 0.6; eu.set(0, r() * PI * 2, 0); (lists[kind] ||= []).push(new THREE.Matrix4().compose(at.set(P.x - Math.sin(P.h) * d, y - 0.25, P.z + Math.cos(P.h) * d), qt.setFromEuler(eu), sc.set(k * (0.9 + r() * 0.25), k, k * (0.9 + r() * 0.25)))); };
   for (let i = 0; i < n; i++) {
     if ((i & 63) === 63) yield;
@@ -480,9 +480,9 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
       const y = ground.height(s, d), p = path.world(s, d, 0);
       if (effReg === 'himalaya') {
         const rel = y - p.y;
-        if (rel > 84 && r() < 0.92) continue; // keep bare snow & granite crags visible above timberline
+        if (rel > SNOW[1] && r() < 0.92) continue; // keep bare snow & granite crags visible above timberline
         if (kind === 'snowpine' && !snowy(ground.route, rel, r())) { plant('pine', s, d, k, r() * 6.283, true); continue; }
-        if (kind === 'pine' && rel > 36 && r() < 0.72) continue;
+        if (kind === 'pine' && rel > SNOW[0] && r() < 0.72) continue;
       }
       e.set(0, r() * PI * 2, 0); q.setFromEuler(e); m4.compose(v.set(p.x, y - 0.15, p.z), q, sc.set(k, k, k));
       mats.push(m4.clone()); dists.push([Math.abs(d), p.x, p.z]);

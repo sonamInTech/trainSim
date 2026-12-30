@@ -44,12 +44,23 @@ export async function loadTowns(route, reader = read) {
 // The land beside the real track between two stations (scripts/real/film.py): a few dozen cuts across the line, evenly spread over the
 // shorter way the game has between them. d: metres to the right of the train.
 const LAT = [-620, -500, -380, -280, -200, -140, -90, -50, -20, 20, 50, 90, 140, 200, 280, 380, 500, 620];
+// No hill stands beside the track like a wall: the land climbs or falls away from the railway's own ground about as steeply as earth and trees hold
+export function lean(h, s, d) {
+  const x = Math.max(0.01, Math.abs(d) - 12), m = 0.74 * x + 0.16 * Math.min(x, 70) * noise2(s / 64 + 9.3, d / 48), k = Math.abs(h) / m; return k < 0.7 ? h : Math.sign(h) * m * (0.7 + 0.3 * Math.tanh((k - 0.7) / 0.3));
+}
+// a rock face in the model of heights is one step between two points 40 m apart: spread over the points round it
+function gentle(R) { if (R.done) return; R.done = true; const max = 42; for (let go = 0; go < 80; go++) { let n = 0; const fix = (A, i, B, j) => { const o = A[i] - B[j], e = Math.abs(o) - max; if (e > 0.5) { const t = Math.sign(o) * e / 2; A[i] -= t; B[j] += t; n++; } }; for (let j = 0; j < R.length; j++) for (let i = 0; i < R[j].length; i++) { if (i) fix(R[j], i, R[j], i - 1); if (j) fix(R[j], i, R[j - 1], i); } if (!n) break; } }
+// the same across the line for the land between two stations: from the track outwards no step steeper than 1 in 1
+function soften(F) {
+  if (F.soft) return F; F.soft = true; for (let q = 0; q < F.n; q++) for (const e of [1, -1]) for (let j = e > 0 ? 9 : 8; j >= 0 && j < 18; j += e) { const i = q * 18 + j, o = i - e, m = Math.abs(LAT[j] - LAT[j - e]) / 2; F.h[i] = clamp(F.h[i], Math.ceil(F.h[o] - m), Math.floor(F.h[o] + m)); }
+  return F;
+}
 export class Film {
-  constructor(route, stations) { this.parts = []; for (let i = 1; i < stations.length; i++) { const a = stations[i - 1], b = stations[i], F = route._frames && route._frames[codeOf(a) + '-' + codeOf(b)]; if (F) this.parts.push({ ...F, s0: a.s, s1: b.s }); } }
+  constructor(route, stations) { this.parts = []; for (let i = 1; i < stations.length; i++) { const a = stations[i - 1], b = stations[i], F = route._frames && route._frames[codeOf(a) + '-' + codeOf(b)]; if (F) this.parts.push({ ...soften(F), s0: a.s, s1: b.s }); } }
   at(s) { const L = this.last; if (L && s >= L.s0 && s < L.s1) return L; for (const p of this.parts) if (s >= p.s0 && s < p.s1) return (this.last = p); return null; }
   slot(d) { let i = 0; while (i < 16 && LAT[i + 1] < d) i++; return i; }
   relief(s, d) {
-    const p = this.at(s); if (!p) return null; if (p.back) d = -d; d = clamp(d, -620, 620); let t = (s - p.s0) / (p.s1 - p.s0); if (p.back) t = 1 - t; const x = clamp(t * p.n - 0.5, 0, p.n - 1.001), i = Math.floor(x), a = smooth(0, 1, x - i), j = this.slot(d), b = (d - LAT[j]) / (LAT[j + 1] - LAT[j]), H = p.h, q = i * 18 + j; return 2 * lerp(lerp(H[q], H[q + 1], b), lerp(H[q + 18], H[q + 19], b), a);
+    const p = this.at(s); if (!p) return null; if (p.back) d = -d; d = clamp(d, -620, 620); let t = (s - p.s0) / (p.s1 - p.s0); if (p.back) t = 1 - t; const x = clamp(t * p.n - 0.5, 0, p.n - 1.001), i = Math.floor(x), a = smooth(0, 1, x - i), j = this.slot(d), b = (d - LAT[j]) / (LAT[j + 1] - LAT[j]), H = p.h, q = i * 18 + j; return lean(2 * lerp(lerp(H[q], H[q + 1], b), lerp(H[q + 18], H[q + 19], b), a), s, d);
   }
   cover(s, d) { // the borders between two samples wander, so no field or wood is a rectangle
     const p = this.at(s); if (!p) return 0; const e = noise2(s / 90 + 3.1, d / 70) * 0.8; d += noise2(s / 60, d / 45 + 7.7) * (10 + Math.abs(d) * 0.12); if (p.back) d = -d; let t = (s - p.s0) / (p.s1 - p.s0); if (p.back) t = 1 - t; const i = clamp(Math.floor(t * p.n + e), 0, p.n - 1); let j = this.slot(clamp(d, -620, 620)); if (d - LAT[j] > (LAT[j + 1] - LAT[j]) / 2) j++; return p.c[i * 18 + j];
@@ -89,7 +100,7 @@ export class TownFrame {
     this.sh = this.flip ? T[8] + W - (st.side ? W - w : 0) - main : T[8] + (st.side ? W - w : 0) + main; // the side of the building stays where it is when tracks are left out
     this.nu = D.nc[0]; this.nv = D.nc[1]; this.big = 0; for (const r of D.rel) for (const v of r) this.big = Math.max(this.big, Math.abs(v));
     const all = D.rel.flat().sort((a, b) => a - b); this.hills = all[Math.floor(all.length * 0.97)] - all[Math.floor(all.length * 0.03)] > 26; // else the model sees no more than roofs and trees
-    this.house(); this.wetN = Math.ceil(2 * this.U / 10); this.wet = null; this.water = this.rings(); if (this.water.length) this.soak(); this.fine = this.hills || !!this.wet;
+    if (this.hills) gentle(this.D.rel); this.house(); this.wetN = Math.ceil(2 * this.U / 10); this.wet = null; this.water = this.rings(); if (this.water.length) this.soak(); this.fine = this.hills || !!this.wet;
   }
   // where the building of the station really stands: st.bx = its middle along the line, st.bl = its length, st.bd = its depth. It is the largest one the map has
   // along platform 1, with what touches it; without one in the map the middle stays the middle
@@ -129,20 +140,24 @@ export class TownFrame {
   // height of the land over the railway; only the hill stations keep it, elsewhere the model of heights shows roofs and trees
   relief(s, d) {
     if (!this.hills) return 1.2 * smooth(24, 240, Math.abs(d)); const [u, v] = this.uv(s, d), R = this.D.rel, x = clamp((u + this.U) / 40 - 0.5, 0, R[0].length - 1.001), y = clamp((v + EDGE) / 40 - 0.5, 0, R.length - 1.001), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
-    return lerp(lerp(R[j][i], R[j][i + 1], a), lerp(R[j + 1][i], R[j + 1][i + 1], a), b) * smooth(8, 60, Math.abs(d));
+    return lean(lerp(lerp(R[j][i], R[j][i + 1], a), lerp(R[j + 1][i], R[j + 1][i + 1], a), b) * smooth(8, 60, Math.abs(d)), s, d);
   }
   rings() {
     const z = this.zone, out = []; for (const [t, name, ...R] of this.D.water) {
       const L = R.map((r) => { const o = []; for (let i = 0; i < r.length; i += 2) { let [s, d] = this.sd(r[i], r[i + 1]); o.push([clamp(s, z.s0 + 4, z.s1 - 4), d]); } return o; });
       let a = 0, lo = 1e9, hi = -1e9; const r = L[0]; r.forEach(([s, d], i) => { const q = r[(i + 1) % r.length]; a += s * q[1] - q[0] * d; lo = Math.min(lo, Math.abs(d)); hi = Math.max(hi, Math.abs(d)); }); a = Math.abs(a) / 2;
-      if (a > (lo > 250 ? 1100 : 420)) out.push({ t, name, L, a });
+      if (a <= (lo > 250 ? 1100 : 420)) continue;
+      if (this.hills) { // water lies level: a stream that runs down a slope would cut a gorge into it, so only what has nearly level ground under it is drawn
+        const h = L[0].filter(([, d]) => Math.abs(d) < 620).map(([s, d]) => this.relief(s, d)).sort((x, y) => x - y); if (h.length < 3 || h[Math.floor(h.length * 0.9)] - h[Math.floor(h.length * 0.1)] > 9) continue; out.push({ t, name, L, a, y: h[Math.floor(h.length * 0.3)] }); continue;
+      }
+      out.push({ t, name, L, a });
     } return out;
   }
   // water on a grid of 10 m, soft at the edges, for the bed cut into the ground
   soak() {
     const N = this.wetN, M = EDGE / 5, A = new Float32Array(N * M), z = this.zone, id = new Uint8Array(N * M); this.levels = [];
     this.water.forEach((w, k) => {
-      let low = 1e9; for (const [s, d] of w.L[0]) low = Math.min(low, this.relief(s, d)); w.y = (this.hills ? low : 0.4) - 1.1; this.levels.push(w.y);
+      w.y = (this.hills ? w.y : 0.4) - 1.1; this.levels.push(w.y);
       for (let j = 0; j < M; j++) { const v = -EDGE + 5 + j * 10, X = []; for (const r of w.L) for (let i = 0; i < r.length; i++) { const p = this.uv(...r[i]), q = this.uv(...r[(i + 1) % r.length]); if ((p[1] > v) !== (q[1] > v)) X.push(p[0] + (v - p[1]) / (q[1] - p[1]) * (q[0] - p[0])); } X.sort((a, b) => a - b);
         for (let e = 0; e + 1 < X.length; e += 2) for (let i = Math.max(0, Math.ceil((X[e] + this.U) / 10 - 0.5)); i < N && (i + 0.5) * 10 - this.U <= X[e + 1]; i++) { A[j * N + i] = 1; id[j * N + i] = k + 1; } }
     });
@@ -151,7 +166,7 @@ export class TownFrame {
   }
   wetAt(s, d) { if (!this.wet) return 0; const [u, v] = this.uv(s, d), N = this.wetN, M = EDGE / 5, x = clamp((u + this.U) / 10 - 0.5, 0, N - 1.001), y = clamp((v + EDGE) / 10 - 0.5, 0, M - 1.001), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, W = this.wet, q = j * N + i; this.wi = this.wetId[(b > 0.5 ? q + N : q) + (a > 0.5 ? 1 : 0)] || this.wetId[q]; return lerp(lerp(W[q], W[q + 1], a), lerp(W[q + N], W[q + N + 1], a), b); }
   // the land's height h with the ponds and rivers cut into it; form = level of the railway's own ground
-  bed(h, form, s, d) { const w = this.wetAt(s, d); if (w < 0.12 || !this.wi) return h; const y = form + this.levels[this.wi - 1]; return lerp(h, Math.min(h, y - 1.6), smooth(0.3, 0.75, w)); }
+  bed(h, form, s, d) { const w = this.wetAt(s, d); if (w < 0.12 || !this.wi) return h; const y = form + this.levels[this.wi - 1]; return lerp(this.hills ? Math.max(h, lerp(h, y + 0.5, smooth(0.12, 0.3, w))) : h, this.hills ? y - 1.6 : Math.min(h, y - 1.6), smooth(0.3, 0.75, w)); } // the banks stand a little over the water
 }
 export const mapped = (route) => route._maps || null;
 export function townMapAt(route, s, m = 0) { const L = route && route._maps; if (L) for (const f of L) if (s > f.zone.s0 - m && s < f.zone.s1 + m) return f; return null; }

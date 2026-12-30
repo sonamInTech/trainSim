@@ -2,10 +2,10 @@ import { groundWalls } from './cull.js';
 import { crossBend } from './roadShape.js';
 import { townExtent } from './cityStyles.js';
 import { section, cutSlope, CREST } from './tunnel.js';
-import { forestAt } from './forest.js';
-import { crossing, riverSection, waterwayHeight } from './waterways.js';
+import { forestAt, SNOW } from './forest.js';
+import { crossing, riverSection, waterwayHeight, fallAt, FALL } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
-import { townMapAt, townNear, CROP } from './townMap.js';
+import { townMapAt, townNear, lean, CROP } from './townMap.js';
 // Procedural terrain in a track-aligned frame (s along the line, d across it).
 // Natural relief is region noise around the line's own level; near the line it blends into
 // the formation (cuttings and embankments), flattened around stations and opened under bridges.
@@ -84,10 +84,17 @@ export function coastalInfoAt(route, region, s, stations = null) {
   return { region: maxReg, weight: cw, side, shoreD: side * bayD, open };
 }
 
+// Metres from the shore, over water positive, measured square to it: where the shore runs away from the line, beach and bank would else shrink
+// to a step. The shore of a route is worked out once, every 10 m.
+const SHORES = new WeakMap(), DRY = 1e9;
 export function coastalShoreDist(route, region, s, d, stations = null) {
-  const ci = coastalInfoAt(route, region, s, stations);
-  if (!ci) return -1e9;
-  return (d - ci.shoreD) * ci.side;
+  if (route && route.real) return -1e9; const key = stations || route && route.stations; if (!key) { const c = coastalInfoAt(route, region, s, stations); return c ? (d - c.shoreD) * c.side : -1e9; }
+  let T = SHORES.get(key); if (!T) SHORES.set(key, (T = new Map()));
+  const at = (i) => { let v = T.get(i); if (v === undefined) { const c = coastalInfoAt(route, region, i * 10, stations); T.set(i, (v = c ? c.shoreD : DRY)); } return v; };
+  const i0 = Math.floor(s / 10), a = at(i0), b = at(i0 + 1); if (a === DRY || b === DRY) return -1e9;
+  const side = Math.sign(a), o = (d - lerp(a, b, s / 10 - i0)) * side; if (o > 700 || o < -700) return o; let m = Math.abs(o);
+  for (let k = 0; k * 10 < m; k++) for (const i of k ? [i0 + k, i0 - k] : [i0]) { const p = at(i), q = at(i + 1); if (p === DRY || q === DRY) continue; const v = q - p, x = s - i * 10, y = d - p, t = clamp((x * 10 + y * v) / (100 + v * v), 0, 1); m = Math.min(m, Math.hypot(x - t * 10, y - t * v)); }
+  return o < 0 ? -m : m;
 }
 // A station in the hills sits on a short bench cut across the slope.
 // Both the town layout and the terrain generator use these same limits.
@@ -201,9 +208,9 @@ export class Ground {
     return hills + mount;
   }
   natural(x, z, d, s) {
-    const F = this.route && this.route._film, real = F ? F.relief(s, d) : null; if (real === null) return this.invented(x, z, d, s);
+    const F = this.route && this.route._film, real = F ? F.relief(s, d) : null; if (real === null) return lean(this.invented(x, z, d, s), s, d);
     // the true lie of the land, with small unevenness; where a coast is drawn the shore keeps its own shape
-    const sea = coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations), w = smooth(-60, -170, sea), h = real * smooth(8, 26, Math.abs(d)) + (0.5 + Math.min(4, Math.abs(real) * 0.07)) * fbm(x / 90, z / 90, 3) * smooth(18, 60, Math.abs(d)); return w >= 1 ? h : lerp(this.invented(x, z, d, s), h, w);
+    const sea = coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations), w = smooth(-60, -170, sea), h = real * smooth(8, 26, Math.abs(d)) + (0.5 + Math.min(4, Math.abs(real) * 0.07)) * fbm(x / 90, z / 90, 3) * smooth(18, 60, Math.abs(d)); return w >= 1 ? h : lerp(lean(this.invented(x, z, d, s), s, d), h, w);
   }
   invented(x, z, d, s) {
     if (!this.route || !this.route.biomes || !this.route.biomes.length) return this.naturalReg(this.region, x, z, d, s);
@@ -211,6 +218,15 @@ export class Ground {
     let h = 0;
     for (const k in w) h += w[k] * this.naturalReg(k, x, z, d, s);
     return h;
+  }
+  // a road beside the line, which swings away from it over its first and last 220 m: [metres to its middle, how far from the track it is there]
+  roadAt(r, s, d) {
+    const L = r.swing ||= [0, 1].map((k) => { const o = [], g = Math.sign(r[2] || 1) * 440; for (let i = -1; i <= 24; i++) { const a = smooth(24, 0, i); o.push(k ? r[1] - i * 220 / 24 : r[0] + i * 220 / 24, r[2] + g * a * a); } return o; });
+    let b = s > r[0] + 220 && s < r[1] - 220 ? Math.abs(d - r[2]) : 1e9, rd = r[2]; for (const P of [s < r[0] + 420 && L[0], s > r[1] - 420 && L[1]]) if (P) for (let i = 0; i + 3 < P.length; i += 2) { const u = P[i + 2] - P[i], v = P[i + 3] - P[i + 1], t = clamp(((s - P[i]) * u + (d - P[i + 1]) * v) / (u * u + v * v), 0, 1), e = Math.hypot(s - P[i] - u * t, d - P[i + 1] - v * t); if (e < b) { b = e; rd = P[i + 1] + v * t; } } return [b, rd];
+  }
+  // the way a river takes down its valley on both sides of the bridge: never up again, first gently and nowhere steeper than one in four and a half, or the water ends in a brow
+  fall(br) {
+    const y = this.path.at(br.s, {}).y - br.depth, F = new Float32Array(1 + 2 * FALL).fill(y); this.bare = true; for (const g of [0, 1]) for (let i = 4; i < FALL; i++) { const d = (g ? 1 : -1) * i * 20, a = F[g * FALL + i]; F[g * FALL + i + 1] = Math.max(a - Math.min(4.5, (i - 4) * 0.35), Math.min(a, this.height(crossing(br, d).center, d) - 2)); } this.bare = false; br.fall = F;
   }
   // height of the ground at track frame (s, d)
   height(s, d) {
@@ -220,29 +236,25 @@ export class Ground {
     let pin = 1 - smooth(4.5, 24, Math.abs(d));
     // formation under the other network tracks (second main, loops, sidings, branch)
     if (this.net) { const nd = this.net.graph.nearest(s, d, true); if (nd < 24) pin = Math.max(pin, 1 - smooth(4.5, 24, nd)); const off = Math.max(this.net.lo - s, s - this.net.hi); if (off > 14) pin *= 1 - smooth(14, 46, off); /* behind the buffers of a terminus there is no bank */ }
-    for (const [a, b, r] of this.flat) if (s > a && s < b) { const k = Math.min(smooth(a, a + 100, s), 1 - smooth(b - 100, b, s)); pin = Math.max(pin, k * (1 - smooth(d < 0 ? r : 55, (d < 0 ? r : 55) + 65, Math.abs(d)))); }
-    for (const r of this.roads) if (s > r[0] - 20 && s < r[1] + 20) {
-      const tA = smooth(r[0] + 220, r[0], s), tB = smooth(r[1] - 220, r[1], s);
-      const rd = r[2] + Math.sign(r[2] || 1) * (tA * tA + tB * tB) * 440;
-      const hill = this.hilly;
+    for (const r of this.roads) if (s > r[0] - 150 && s < r[1] + 150) {
+      const [e, rd] = this.roadAt(r, s, d), hill = this.hilly, ry = hill ? p.y-.3+.065*Math.max(0,Math.abs(rd)-110) : lerp(p.y - 0.3, nat, smooth(240, 520, Math.abs(rd)));
       const edge = hill ? 12+Math.max(0,Math.abs(rd)-110)*.14 : 6;
-      const k = 1 - smooth(edge, edge+(hill ? 50 : 24), Math.abs(d-rd));
-      const ryTarget = lerp(p.y - 0.3, nat, smooth(240, 520, Math.abs(rd)));
-      nat = hill ? lerp(nat,p.y-.3+.065*Math.max(0,Math.abs(rd)-110),k) : lerp(nat, ryTarget, k * 0.9);
+      const k = 1 - smooth(edge, edge+Math.max(hill ? 50 : 24, Math.abs(nat-ry)*2), e); // the higher the hill it passes, the wider the valley it lies in
+      nat = lerp(nat, ry, hill ? k : k * 0.9);
     }
     // level-crossing roads extend out toward the horizon along a gentle bend so they never chop abruptly into a hillside
     for (const c of this.crossings) if (Math.abs(d) < 620) {
       const sRoad = c + crossBend(d);
-      if (Math.abs(s - sRoad) < 58) {
-        const k = (1 - smooth(10, 52, Math.abs(s - sRoad))) * (1 - smooth(540, 620, Math.abs(d)));
-        const crossY = lerp(p.y - 0.3, nat, smooth(25, 220, Math.abs(d)));
-        nat = this.hilly ? lerp(nat,p.y-.3+.068*Math.max(0,Math.abs(d)-110),k) : lerp(nat, crossY, k * 0.92);
+      if (Math.abs(s - sRoad) < 260) {
+        const hy = this.hilly ? p.y-.3+.068*Math.max(0,Math.abs(d)-110) : lerp(p.y - 0.3, nat, smooth(25, 220, Math.abs(d)));
+        const k = (1 - smooth(10, 10 + clamp(Math.abs(nat - hy) * 2, 42, 250), Math.abs(s - sRoad))) * (1 - smooth(540, 620, Math.abs(d)));
+        nat = lerp(nat, hy, this.hilly ? k : k * 0.92);
       }
     }
     const town = this.route._maps && townNear(this.route, s, this.hilly ? 520 : 108); // in the hills the level ground of a town runs out in a long slope, not in a wall
-    if (town) { // the surroundings of a station after the map
-      const z = town.zone, ds = Math.max(z.s0 - s, s - z.s1);
-      nat = lerp(nat, form + town.relief(s, d), 1 - smooth(8, this.hilly ? 520 : 108, ds));
+    if (town) { // the surroundings of a station after the map; between two towns both have their share, so nothing steps where one hands over to the other
+      const far = this.hilly ? 520 : 108; let a = 0, sum = 0, rest = 1; for (const f of this.route._maps) { const ds = Math.max(f.zone.s0 - s, s - f.zone.s1); if (ds >= far) continue; const w = 1 - smooth(8, far, ds); if (w > 0.999) { a = 1; sum = f.relief(s, d); rest = 0; break; } const o = w / (1 - w); a += o; sum += o * f.relief(s, d); rest *= 1 - w; }
+      if (a) nat = lerp(form + sum / a, nat, rest);
     }
     for (const bench of this.benches) {
       if (bench.map) continue;
@@ -252,6 +264,10 @@ export class Ground {
       const terrace = form + (bench.city ? 1.2 * smooth(24, 240, Math.abs(d)) : 1.55*smooth(54,86,Math.abs(d))); // gentle enough for the ground mesh to follow, so streets never sink into it
       nat = lerp(nat,terrace,blend);
     }
+    // the level ground of a station; the higher the land behind it, the longer its foot
+    for (const [a, b, r] of this.flat) if (s > a && s < b) { const k = Math.min(smooth(a, a + 100, s), 1 - smooth(b - 100, b, s)), r0 = d < 0 ? r : 55; pin = Math.max(pin, k * (1 - smooth(r0, r0 + Math.max(65, Math.abs(nat - form) * 2), Math.abs(d)))); }
+    // towards the end of the strip a hill comes down again, so it ends in a ridge with trees on it and not in a cut
+    if (nat > p.y + 8 && Math.abs(d) > 360) nat = lerp(nat, p.y + 8 + (nat - p.y - 8) * 0.45, smooth(360, 640, Math.abs(d)));
     // tunnels: the hillside itself rises over the bore (clear of the crown) and runs on past each portal, where the
     // formation cuts a rock cutting through it up to the portal face
     let inTunnel = false;
@@ -259,7 +275,7 @@ export class Ground {
       const out = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0; if (out > 130) continue;
       const dc = d - this.bore.c, ad = Math.abs(dc), lat = ad < 70 ? 14 + 16 * Math.cos(ad / 70 * HALF_PI) : 14 * (1 - smooth(70, 170, ad));
       const rough = 1 + 0.16 * noise2(x / 23, z / 23) + 0.1 * noise2(x / 9, z / 9);
-      const hill = Math.max(nat, p.y + lat * rough * (out > 0 ? 1 - smooth(0, 120, out) : 1) - (Math.max(0, ad - 62) * 0.62 + Math.max(0, out - 46) * 0.7) * rough); // and it comes down again on all sides, as steep as earth and trees hold
+      const hill = Math.max(nat, p.y + lat * rough * (out > 0 ? 1 - smooth(0, 120, out) : 1) - (Math.max(0, ad - 62) * 0.62 + Math.max(0, out - 46) * 0.7) * (1 + 0.1 * noise2(x / 90, z / 90)) + (rough - 1) * 12 * smooth(62, 110, ad)); // and it comes down again on all sides, as steep as earth and trees hold
       // the hill dips to the crest of the portal and climbs again behind it
       const dip = (out > 0 ? 1 - smooth(40, 130, out) : 1 - smooth(4, 52, Math.min(s - t.s0, t.s1 - s))) * (1 - smooth(this.bore.R + 6, 58, ad));
       nat = lerp(hill, p.y + CREST * (1 - 0.75 * smooth(4, 90, out)) * (out > 0 ? 0.85 + 0.15 * rough : 1), dip);
@@ -270,12 +286,12 @@ export class Ground {
     }
     if (!inTunnel) {
       for (const br of this.bridges) {
-        if (Math.abs(s-br.s)>br.len*.78+108) continue;
+        if (Math.abs(s-br.s)>br.len*.78+(this.hilly?330:108)) continue;
         const {center,width} = crossing(br,d);
         const bank = Math.abs(s-center)-width;
-        const slope = Math.min(55, Math.max(10,br.len*.17)) + 48*smooth(70,260,Math.abs(d));
+        if (this.bare) break; if (!br.fall && br.type!=='canal') this.fall(br); const level = br.fall ? fallAt(br,d) : this.path.at(br.s,{}).y-br.depth;
+        const slope = Math.max(Math.min(55, Math.max(10,br.len*.17)) + 48*smooth(70,260,Math.abs(d)), this.hilly ? Math.min(260, Math.abs(nat-level)*1.8) * smooth(14,60,Math.abs(d)) : 0); // a deep valley is a wide one
         if (bank>8+slope) continue;
-        const level = this.path.at(br.s,{}).y-br.depth;
         const bed = level + (br.type==='canal'?2.25:3.6)*smooth(-7,5,bank);
         const cut = 1-smooth(5,8+slope,bank);
         nat = lerp(nat,bed,cut);
@@ -285,12 +301,13 @@ export class Ground {
     let h = pin > 0 ? lerp(nat, form, clamp(pin, 0, 1)) : nat;
     if (town && s > town.zone.s0 && s < town.zone.s1) {
       if (this.yards && pin < 1 && Math.abs(d) > 5) h = lerp(this.yards.level(h, x, z), h, clamp(pin, 0, 1)); // the sidings lie level
-      if (town.wet && pin < 1) h = lerp(town.bed(h, form, s, d), h, clamp(pin, 0, 1));
-      if (town.ready && (town.hills || Math.abs(d) > 40)) h = town.roads.apply(h, x, z, 24, smooth(9, 16, Math.abs(d))); // no street lies under the grass
+      if (town.wet && pin < 1) h = lerp(town.bed(h, form, s, d), h, Math.max(clamp(pin, 0, 1), 1 - smooth(4, 60, Math.min(s - town.zone.s0, town.zone.s1 - s)))); // the bank closes before the map ends
+      if (town.ready && (town.hills || Math.abs(d) > 40)) h = town.roads.apply(h, x, z, town.hills ? wide(d) : 24, smooth(9, 16, Math.abs(d)), town.hills); // no street lies under the grass
     }
     // Smooth coastal beach profile: berm (-64..-34) -> sunlit golden sand (-34..0) -> sloping seabed (>0)
     if (!inTunnel) {
       const sdCoast = coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations);
+      if (sdCoast > -420) { const y = p.y + SEA_DEPTH + 2.2, m = 1 + Math.max(0, -64 - sdCoast) * 0.7; h = lerp(clamp(h, y - m, y + m), h, clamp(pin, 0, 1)); } // the land comes down to the beach in a slope
       if (sdCoast > -64) {
         const seaY = p.y + SEA_DEPTH;
         const berm = seaY + 2.2;
@@ -321,6 +338,8 @@ export class Ground {
 // Close columns resolve the 5 m channel, sloping banks and station benches.
 const OFF = [0,3,6,10,15,22,28,32,35.4,38,40.6,43,46,52,59,66,73,80,87,94,101,108,115,122,129,136,145,155,173,195,250,320,400,500,620];
 const FINE = [...OFF.slice(0, 30), 213, 231, 250, 273, 297, 320, 346, 373, 400, 425, 450, 475, 500, 530, 560, 590, 620]; // has every column of OFF
+// how far apart the columns of the fine strip are at the distance d, with a little to spare
+export const wide = (d) => { const a = Math.abs(d); return a < 145 ? 9 : a < 250 ? 9 + (a - 145) * 0.13 : 28; };
 export const D_FINE = [...FINE.slice(1).reverse().map((v) => -v), ...FINE];
 export const D_OFFS = [...OFF.slice(1).reverse().map((v) => -v), ...OFF];
 export function terrainChunk(...a) { const it = terrainChunkGen(...a); let r; while (!(r = it.next()).done); return r.value; }
@@ -334,8 +353,8 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
     for (const e of [a,b]) if (e>s0 && e<s1 && !rowS.includes(e)) rowS.push(e);
   }
   rowS.sort((a, b) => a - b); const rows = rowS.length;
-  const beach=new Float32Array(rows*cols), town = (ground.route._maps || []).some((f) => f.zone.s1 > s0 && f.zone.s0 < s1) ? new Float32Array(rows * cols * 4) : null, tone = [0, 0, 0, 1];
-  const pos = new Float32Array(rows * cols * 3), uv = new Float32Array(rows * cols * 2), col = new Float32Array(rows * cols * 3);
+  const beach=new Float32Array(rows*cols+rows*2), town = (ground.route._maps || []).some((f) => f.zone.s1 > s0 && f.zone.s0 < s1) ? new Float32Array((rows * cols + rows * 2) * 4) : null, tone = [0, 0, 0, 1];
+  const back = rows * 2, pos = new Float32Array((rows * cols + back) * 3), uv = new Float32Array((rows * cols + back) * 2), col = new Float32Array((rows * cols + back) * 3); // back: see below
   const p = {};
   const base = (ground.region === 'ghats' || ground.region === 'konkan') ? [0.82, 0.9, 0.78] : ground.region === 'himalaya' ? [0.76, 0.84, 0.76] : ground.region === 'rajasthan' ? [1, 0.97, 0.92] : [0.92, 0.95, 0.88];
   for (let r = 0; r < rows; r++) {
@@ -377,9 +396,9 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
             rr = lerp(0.32 * n, 0.50, rock); rg = lerp(0.49 * n, 0.51, rock); rb = lerp(0.26 * n, 0.44, rock);
           } else if (reg === 'himalaya') {
             const snowPatch = 0.5 + 0.5 * noise2(wx / 55, wz / 55);
-            const rock = smooth(16, 62, rel);
+            const rock = smooth(60, 170, rel) * 0.8;
             rr = lerp(0.28 * n, 0.52, rock); rg = lerp(0.41 * n, 0.55, rock); rb = lerp(0.27 * n, 0.60, rock);
-            const snow = clamp(smooth(22, 52, rel) * (0.65 + 0.55 * snowPatch) + smooth(16, 40, rel) * snowPatch * 0.4, 0, 1);
+            const snow = clamp(smooth(SNOW[0], SNOW[1], rel) * (0.65 + 0.55 * snowPatch) + smooth(SNOW[0] - 20, SNOW[1] - 30, rel) * snowPatch * 0.4, 0, 1);
             rr = lerp(rr, 0.96, snow); rg = lerp(rg, 0.98, snow); rb = lerp(rb, 1.00, snow);
           } else if (reg === 'ghats') {
             const rock = smooth(40, 90, rel) * (0.5 + 0.5 * noise2(wx / 50, wz / 50));
@@ -421,11 +440,11 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
         if (ground.region === 'ghats') { const rel = y - p.y; const rock = smooth(40, 90, rel) * (0.5 + 0.5 * noise2(wx / 50, wz / 50)); cr = lerp(cr, 0.62, rock); cg = lerp(cg, 0.6, rock); cb = lerp(cb, 0.58, rock); }
         if (ground.region === 'konkan') { const rel = y - p.y; const lat = smooth(8, 38, rel) * (0.5 + 0.5 * noise2(wx / 40, wz / 40)); cr = lerp(cr, 0.76, lat); cg = lerp(cg, 0.45, lat); cb = lerp(cb, 0.34, lat); }
         if (ground.region === 'himalaya') {
-          const rel = y - p.y, elevT = smooth(3000, 15000, s);
+          const rel = y - p.y;
           const snowPatch = 0.5 + 0.5 * noise2(wx / 55, wz / 55);
-          const rock = smooth(16, 62, rel);
+          const rock = smooth(60, 170, rel) * 0.8;
           cr = lerp(cr, 0.52, rock); cg = lerp(cg, 0.55, rock); cb = lerp(cb, 0.60, rock);
-          const snow = clamp(smooth(lerp(52, 18, elevT), lerp(92, 46, elevT), rel) * (0.65 + 0.55 * snowPatch) + smooth(18, 42, rel) * snowPatch * 0.45 * elevT, 0, 1);
+          const snow = clamp(smooth(SNOW[0], SNOW[1], rel) * (0.65 + 0.55 * snowPatch) + smooth(SNOW[0] - 20, SNOW[1] - 30, rel) * snowPatch * 0.4, 0, 1);
           cr = lerp(cr, 0.96, snow); cg = lerp(cg, 0.98, snow); cb = lerp(cb, 1.00, snow);
         }
         if (ground.region === 'kerala' || ground.region === 'coastal_tn' || ground.region === 'coastal_ap') { const rel = y - p.y; const sand = smooth(-0.8, -5.0, rel); cr = lerp(cr, 0.84 * n, sand); cg = lerp(cg, 0.75 * n, sand); cb = lerp(cb, 0.54 * n, sand); }
@@ -463,6 +482,13 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
   // the opening of a portal: no ground between the cutting floor and the crest of the hill (the portal wall stands there)
   const T = ground.tunnels || [], holed = (s) => T.some((t) => s >= t.s0 && s <= t.s1), [dl, dr] = ground.bore.top;
   for (let r = 0; r < rows - 1; r++) for (let c = 0, gate = T.length && holed(rowS[r]) !== holed(rowS[r + 1]); c < cols - 1; c++) { if (gate && D[c] >= dl && D[c + 1] <= dr) continue; const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  // behind the last column the land goes down again, so a hill that stands higher than the line ends in a ridge and not in a cut
+  for (let r = 0; r < rows; r++) for (const e of [0, 1]) {
+    const a = r * cols + (e ? cols - 1 : 0), b = r * cols + (e ? cols - 2 : 1), i = rows * cols + r * 2 + e, k = 170 / Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 2] - pos[b * 3 + 2]); ground.path.at(rowS[r], p);
+    pos[i * 3] = pos[a * 3] + (pos[a * 3] - pos[b * 3]) * k; pos[i * 3 + 2] = pos[a * 3 + 2] + (pos[a * 3 + 2] - pos[b * 3 + 2]) * k; pos[i * 3 + 1] = pos[a * 3 + 1] - 2 - Math.max(90, pos[a * 3 + 1] - p.y + 25) * smooth(6, 60, Math.abs(pos[a * 3 + 1] - p.y));
+    for (let q = 0; q < 3; q++) col[i * 3 + q] = col[a * 3 + q]; uv[i * 2] = uv[a * 2]; uv[i * 2 + 1] = uv[a * 2 + 1]; if (town) for (let q = 0; q < 4; q++) town[i * 4 + q] = town[a * 4 + q];
+    if (r) { const u = i - 2, v = a - cols; if (e) idx.push(v, u, a, a, u, i); else idx.push(u, v, i, i, v, a); }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('aBeach',new THREE.BufferAttribute(beach,1)); if (town) g.setAttribute('aTown', new THREE.BufferAttribute(town, 4));

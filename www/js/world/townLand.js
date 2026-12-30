@@ -3,6 +3,7 @@
 // roads and yards here are the very same as on the real lines.
 import { THREE, clamp, lerp, rng, hash2, smooth } from '../lib/util.js';
 import { TownFrame, townMapAt, TREES, SHRUB, BUILT, WATER } from './townMap.js';
+import { wide } from './terrain.js';
 import { RealLand } from './real.js';
 import { Roads, HALF } from './roads.js';
 import { stationHalf, stationBridges } from './station.js';
@@ -22,6 +23,7 @@ import { yardOf, BLOCK } from './sidings.js';
 import { RoadMap } from './way.js';
 
 const SEE = 3000, SP = {};
+const GRADE = 0.12, DAM = 3.6, FLANK = 9; // streets in the hills: steepest grade, highest dam or cutting, how far the land may rise or fall beside it before its bank ends
 class TownRoads extends Roads { // laid by scripts/real/roads.py, so they come smooth and end on one another
   aside() {}
   rail(x, z) { const q = this.land.near(x, z); return q ? Math.min(this.land.net.nearTrack(q.s, q.d), Math.abs(q.d)) : 1e9; }
@@ -37,7 +39,7 @@ function onto(P, s, d, max = 1e9) {
 }
 // The streets of one station in the track frame: where they cross the line a flyover takes over, towards the ends of the map they swing
 // away, and whatever then leads nowhere is taken back to the last junction.
-export function* streets(f, cut, open = () => false) { let work = 0;
+export function* streets(f, cut, open = () => false, climbs = null) { let work = 0;
   const z = f.zone, R = []; let L = [...f.D.roads, ...(f.D.w ? [f.D.w] : [])].map(([k, ...p], q) => { const o = [], door = q === f.D.roads.length; /* w: the road to the station's door, 0 = none was found (access.py) */ for (let i = 0; i < p.length; i += 2) { const [s, d] = f.sd(p[i], p[i + 1]); const n = o.length, l = n ? Math.hypot(s - o[n - 2], d - o[n - 1]) : 0, c = Math.ceil(l / (door && i < 8 ? 4 : 22)), s0 = o[n - 2], d0 = o[n - 1]; for (let e = 1; e < c; e++) o.push(lerp(s0, s, e / c), lerp(d0, d, e / c)); o.push(s, d); } return { k, P: o, a: 0, b: 0 }; });
   const split = (r, keep) => { const out = []; let c = []; for (let i = 0; i < r.P.length; i += 2) { if (keep(r.P[i], r.P[i + 1])) c.push(r.P[i], r.P[i + 1]); else { if (c.length > 3) out.push({ ...r, P: c }); c = []; } } if (c.length > 3) out.push({ ...r, P: c }); return out; };
   L = L.flatMap((r) => split(r, (s) => s > z.s0 + 2 && s < z.s1 - 2));
@@ -51,7 +53,10 @@ export function* streets(f, cut, open = () => false) { let work = 0;
   }
   yield; for (const r of feet) { L.push(r); const s = r.P.at(-2), d = r.P.at(-1); if (Math.abs(d) < 640 && !L.some((q) => q !== r && onto(q.P, s, d, 5)[1] >= 0)) onward(r); }
   for (const r of L) for (let i = 0; i < r.P.length; i += 2) { r.P[i + 1] = f.warp(r.P[i], r.P[i + 1]); r.P.box = null; }
-  L = L.flatMap((r) => split(r, (s, d) => Math.abs(d) < 676 && !cut(s, d, HALF[r.k])));
+  // asked every 4 m, not only at the points of the map: a road could step right over the railway between two of them
+  const part = (r, keep) => { const P = r.P, out = []; let c = [], ok = false, ps = P[0], pd = P[1]; const close = () => { if (c.length > 3) out.push({ ...r, P: c }); c = []; }; for (let i = 0; i < P.length; i += 2) { const n = i ? Math.max(1, Math.ceil(Math.hypot(P[i] - P[i - 2], P[i + 1] - P[i - 1]) / 4)) : 1; for (let e = i ? 1 : n; e <= n; e++) { const s = i ? lerp(P[i - 2], P[i], e / n) : P[0], d = i ? lerp(P[i - 1], P[i + 1], e / n) : P[1], g = keep(s, d); if (g) { if (!ok || e === n) c.push(s, d); } else if (ok) { if (c.at(-2) !== ps || c.at(-1) !== pd) c.push(ps, pd); close(); } ok = g; ps = s; pd = d; } } close(); return out; };
+  L = L.flatMap((r) => part(r, (s, d) => Math.abs(d) < 676 && !cut(s, d, HALF[r.k])));
+  if (climbs) { const N = []; for (const r of L) { N.push(...climbs(r)); yield; } L = N; } // in the hills only what a road can really follow
   const free = (r, e) => { const s = r.P[e ? r.P.length - 2 : 0], d = r.P[e ? r.P.length - 1 : 1]; return Math.abs(d) > 585 || r.foot && !e || open(s, d); };
   for (let go = 0; go < 12; go++) { let ch = false; // take loose ends back
     const N = []; L.forEach((r, i) => { r.J = [0, 1].map(() => false); }); const touch = L.map(() => []);
@@ -141,10 +146,10 @@ export class TownLand {
     yield* this.own(f, W); const pre = f.pre; let back = f.back; const core = (s, d, w) => pre.core(s, d, w) || !!back && Math.abs(s - back.s) < back.half + 90 && (([x, z]) => back.claimed(x, z, w))(W(s, d));
     // streets
     const T = this.route.tunnels || [], cut = (s, d, w) => net.nearTrack(s, d) < w + 5.2 || Y.at(s, d, w + 3.6) < w + 3.6 || Math.abs(d) < w + 6 && s > net.lo - 6 - w && s < net.hi + 6 + w || core(s, d, w + 0.4) || T.some((t) => s > t.s0 - 60 && s < t.s1 + 60) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 30);
-    const list = yield* streets(f, cut, (s, d) => { const [x, z] = W(s, d); return pre.open(x, z) || !!back && back.open(x, z); }); if (f.st.code === 'HWH') straightOver(f, list); yield; let id = 0;
+    const list = yield* streets(f, cut, (s, d) => { const [x, z] = W(s, d); return pre.open(x, z) || !!back && back.open(x, z); }, f.hills ? (r) => this.climbs(r) : null); if (f.st.code === 'HWH') straightOver(f, list); yield; let id = 0;
     // the finished streets as lines of the world, for the side roads of yards and car parks: ends of a flyover's ramp are no place to join
     const xz = (Q) => { const o = []; for (let i = 0; i < Q.length; i += 2) o.push(...W(Q[i], Q[i + 1])); return o; }, back2 = (Q) => { const o = []; for (let i = 0; i < Q.length; i += 2) { const q = this.near(Q[i], Q[i + 1]); o.push(q.s, q.d); } return o; }, hut = pre.G.hut, lot = (q, x, z) => q.lots.some((l) => { const [X, e] = l.inv(x, z); return X > l.a - 1 && X < l.b + 1 && e > l.foot(X) - 1 && e < l.top(X) + 1; });
-    const ground = (x, z) => { const q = this.near(x, z), s = q.s, d = q.d; return Math.abs(d) > 600 || s < zone.s0 + 12 || s > zone.s1 - 12 || cut(s, d, 2) || f.wetAt(s, d) > 0.12 || zone.flyovers.some((e) => Math.abs(s - e) < 16 && Math.abs(d) < flyoverFoot(zone, Math.sign(d) || 1, e) + 10) ? 0 : hut(x, z) ? 5 : 1; }, open = (x, z) => (lot(pre, x, z) ? 0 : ground(x, z)); let map = null; const edge = () => { const o = [], a = Math.max(zone.s0 + 30, st.s - 600), b = Math.min(zone.s1 - 30, st.s + 600); for (let s = a; s <= b; s += 20) o.push(...W(s, (st.side ? 1 : -1) * 632)); return new RoadMap([{ k: 3, P: o }]); }, parks = () => new RoadMap(pre.lots.filter((l) => 'PMCB'.includes(l.kind)).map((l) => { const o = []; for (let X = l.a; X < l.b; X += 3) o.push(...l.at(X, l.top(X))); o.push(...l.at(l.b, l.top(l.b))); for (let X = l.b; X > l.a; X -= 3) o.push(...l.at(X, l.foot(X))); o.push(...l.at(l.a, l.foot(l.a)), o[0], o[1]); return { k: 4, P: o }; })), roads = () => (map ||= new RoadMap(list.filter((r) => !r.foot).map((r) => ({ k: r.k, P: xz(r.P) })))), lay = (L) => { list.push({ k: L.k, P: back2(L.P) }); map = null; }, h = (x, z) => this.surface(x, z);
+    const ground = (x, z) => { const q = this.near(x, z), s = q.s, d = q.d; return Math.abs(d) > 600 || s < zone.s0 + 12 || s > zone.s1 - 12 || f.hills && this.steep(s, d, 2.2) || cut(s, d, 2) || f.wetAt(s, d) > 0.12 || zone.flyovers.some((e) => Math.abs(s - e) < 16 && Math.abs(d) < flyoverFoot(zone, Math.sign(d) || 1, e) + 10) ? 0 : hut(x, z) ? 5 : 1; }, open = (x, z) => (lot(pre, x, z) ? 0 : ground(x, z)); let map = null; const edge = () => { const o = [], a = Math.max(zone.s0 + 30, st.s - 600), b = Math.min(zone.s1 - 30, st.s + 600); for (let s = a; s <= b; s += 20) o.push(...W(s, (st.side ? 1 : -1) * 632)); return new RoadMap([{ k: 3, P: o }]); }, parks = () => new RoadMap(pre.lots.filter((l) => 'PMCB'.includes(l.kind)).map((l) => { const o = []; for (let X = l.a; X < l.b; X += 3) o.push(...l.at(X, l.top(X))); o.push(...l.at(l.b, l.top(l.b))); for (let X = l.b; X > l.a; X -= 3) o.push(...l.at(X, l.foot(X))); o.push(...l.at(l.a, l.foot(l.a)), o[0], o[1]); return { k: 4, P: o }; })), roads = () => (map ||= new RoadMap(list.filter((r) => !r.foot).map((r) => ({ k: r.k, P: xz(r.P) })))), lay = (L) => { list.push({ k: L.k, P: back2(L.P) }); map = null; }, h = (x, z) => this.surface(x, z);
     for (const q of [pre, back]) if (q && q.front) { // streets end in the yard, and a yard without one gets a way out
       const sd = (x, z) => { const o = this.near(x, z); return [o.s, o.d]; }; for (const r of list) for (const e of [0, 1]) { const n = r.P.length, i = e ? n - 2 : 0, [x, z] = W(r.P[i], r.P[i + 1]); if (Math.abs(r.P[i + 1]) < 200 && q.open(x, z)) { const m = sd(...q.meet(x, z)); if (Math.hypot(m[0] - r.P[i], m[1] - r.P[i + 1]) < 1) continue; if (e) r.P.push(...m); else r.P.unshift(...m); r.P.box = null; } } yield;
       const L = q.link(list.filter((r) => !r.foot).map((r) => { const o = []; for (let i = 0; i < r.P.length; i += 2) o.push(...W(r.P[i], r.P[i + 1])); return { k: r.k, P: o }; }), (x, z) => { const [s, d] = sd(x, z); return !cut(s, d, 2) && f.wetAt(s, d) < 0.2; }); if (L) lay(L); else if (!q.linked && q === pre && f.D.w === 0) q.front.bare = true; else if (!q.linked) { const e = (yield* q.way(roads(), open, { h, reach: q === back ? 260 : 700 })) || (q === back ? null : yield* q.way(edge(), (x, z) => (Math.abs(this.near(x, z).d) > 600 ? 1 : open(x, z)), { h, reach: 1100, step: 9 })); /* or away over the land, out of sight */ if (e) lay(e); else if (q !== back) q.front.bare = true; /* nothing stands parked there */ } if (q === back && !back.linked) back = f.back = null; /* no way to it: no second entrance */ yield;
@@ -152,7 +157,7 @@ export class TownLand {
     for (const e of yield* pre.join(roads(), ground, { h })) list.push({ k: e.k, P: back2(e.P) }); yield; if (pre.front?.bare && f.D.w !== 0) { const e = yield* pre.way(parks(), open, { h, reach: 300, step: 5 }); if (e) { lay(e); pre.front.bare = false; } } /* into a car park that has a street */ yield;
     st.pre = [pre, back];
     for (const r of list) {
-      const Q = []; for (let i = 0; i < r.P.length; i += 2) { const [x, z] = W(r.P[i], r.P[i + 1]); Q.push(x, z); } const R = f.roads.make(Q, r.k, 't' + st.index + ':' + id++); if (!R) continue; R.sd = r.P; f.roads.enter(R); (f.list ||= []).push(R); if (id % 6 === 0) yield;
+      const Q = []; for (let i = 0; i < r.P.length; i += 2) { const [x, z] = W(r.P[i], r.P[i + 1]); Q.push(x, z); } const R = f.roads.make(Q, r.k, 't' + st.index + ':' + id++); if (!R) continue; R.sd = r.P; R.town = f; f.roads.enter(R); (f.list ||= []).push(R); if (id % 6 === 0) yield;
     }
     // houses: as many as the map has, clear of roads, rails and the railway's own land
     const H = D.h; for (let i = 0; i < H.length / 5; i++) {
@@ -164,15 +169,33 @@ export class TownLand {
       this.cellAt(f, x, z).list.push({ i: st.index * 4001 + i, x, z, l, w, a, k: H[j + 4] & 31, f: H[j + 4] >> 5, off: Math.abs(d), s }); const st_ = Math.max(4, l / 6); for (let u = -l / 2; u <= l / 2 + 0.1; u += st_) for (const v of [-w / 2 - 0.5, 0, w / 2 + 0.5]) { const k = this.slot(f, s + u * Math.cos(a0) - v * Math.sin(a0), d + u * Math.sin(a0) + v * Math.cos(a0)); if (k >= 0) f.taken[k] = 1; }
     }
     // the level of every street: over the ground on both sides, evened out along its way
-    for (const R of f.list || []) {
-      const lo = new Float32Array(R.n), up = new Float32Array(R.n).fill(1e9); for (let i = 0; i < R.n; i++) { if (i % 24 === 23) yield; let m = -1e9; for (const u of [-1, 0, 1]) { const q = this.near(R.X[i] + R.NX[i] * u * R.W[i], R.Z[i] + R.NZ[i] * u * R.W[i]); m = Math.max(m, this.level(q.s, q.d)); } R.G[i] = m; R.Y[i] = m + (f.hills ? 0.1 : 0.2); lo[i] = f.hills ? R.Y[i] - 3.5 : R.Y[i]; if (f.wet && f.wetAt(this.q.s, this.q.d) > 0.15) lo[i] = Math.max(lo[i], P.at(this.q.s, SP).y - 0.4); }
-      const y = Array.from(R.Y); levelProfile(y, R.cum, 0.12, lo, up); for (let i = 0; i < R.n; i++) R.Y[i] = y[i];
+    for (const R of f.hills ? (f.list || []).slice().sort((a, b) => a.k - b.k) : f.list || []) {
+      const lo = new Float32Array(R.n), up = new Float32Array(R.n).fill(1e9); for (let i = 0; i < R.n; i++) { if (i % 24 === 23) yield; let m = -1e9; for (const u of [-1, 0, 1]) { const q = this.near(R.X[i] + R.NX[i] * u * R.W[i], R.Z[i] + R.NZ[i] * u * R.W[i]); m = Math.max(m, this.level(q.s, q.d)); } R.G[i] = m; R.Y[i] = m + (f.hills ? 0.1 : 0.2); lo[i] = f.hills ? -1e9 : R.Y[i]; if (f.wet && f.wetAt(this.q.s, this.q.d) > 0.15) lo[i] = Math.max(lo[i], P.at(this.q.s, SP).y - 0.4 + (f.hills && f.wi ? f.levels[f.wi - 1] + 0.7 : 0)); }
+      const y = Array.from(R.Y); if (f.hills) yield* this.slope(R, y, lo, up); levelProfile(y, R.cum, 0.12, lo, up); for (let i = 0; i < R.n; i++) R.Y[i] = y[i];
       if (f.wet) { let run = []; for (let i = 0; i <= R.n; i++) { const wet = i < R.n && (() => { const q = this.near(R.X[i], R.Z[i]); return f.wetAt(q.s, q.d) > 0.4; })(); if (wet) { run.push(i); continue; } if (run.length > 1 && R.cum[run.at(-1)] - R.cum[run[0]] > 14) this.bridge(f, R, Math.max(0, run[0] - 1), Math.min(R.n - 1, i)); run = []; } }
       R.ready = true; for (const p of R.piers) this.cellAt(f, p.x, p.z).piers.push(p);
       for (let i = 0; i < R.n - 1; i += 31) { const j = Math.min(R.n - 1, i + 31), m = (i + j) >> 1; this.cellAt(f, R.X[m], R.Z[m]).roads.push([R, i, j]); } if (R.k < 3 && R.cum[R.n - 1] > 160) { R.lane = { kind: 'real', id: R.id, road: R, k: R.k === 2 ? 1 : 0, a: 0, b: R.cum[R.n - 1], d: 0, roads: this.roads, town: f }; this.lanes.push(R.lane); }
     }
     for (const q of [pre, back]) if (q) for (const L of [...(q.front ? [q.front] : []), ...q.lots]) for (let X = L.a; X <= L.b; X += 3.5) for (let e = L.foot(X); e <= L.top(X); e += 3.5) this.mark(...L.at(X, e)); for (const m of pre.marks) this.mark(m.x, m.z); yield;
     yield* this.scatter(f); f.ready = true;
+  }
+  // The level of a street in the hills. Between the highest and the lowest line a road of this grade can take over the ground lies the one that needs
+  // the least digging and heaping; where it meets a street that is there already it takes the level of that one.
+  *slope(R, y, lo, up) {
+    const n = R.n, C = R.cum, g = GRADE, hi = y.slice(), lw = y.slice(), pin = []; for (let i = 1; i < n; i++) { const e = (C[i] - C[i - 1]) * g; hi[i] = Math.max(hi[i], hi[i - 1] - e); lw[i] = Math.min(lw[i], lw[i - 1] + e); } for (let i = n - 2; i >= 0; i--) { const e = (C[i + 1] - C[i]) * g; hi[i] = Math.max(hi[i], hi[i + 1] - e); lw[i] = Math.min(lw[i], lw[i + 1] + e); }
+    for (let i = 0; i < n; i++) y[i] = (hi[i] + lw[i]) / 2; yield;
+    for (let i = 0; i < n; i++) { if (i % 24 === 23) yield; const h = R.town.roads.level(R.X[i], R.Z[i], R); if (h !== null && Math.abs(h - y[i]) < 14) pin.push([i, h]); }
+    for (const [j, h] of pin) for (let i = 0; i < n; i++) { const e = Math.abs(C[i] - C[j]) * g; up[i] = Math.min(up[i], h + e); lo[i] = Math.max(lo[i], h - e); } for (let i = 0; i < n; i++) if (lo[i] > up[i]) lo[i] = up[i] = (lo[i] + up[i]) / 2;
+  }
+  // on such a flank a road of half width w has no room for its banks
+  steep(s, d, w) { const r = w + wide(d) * 1.25; return Math.hypot(this.level(s + r, d) - this.level(s - r, d), this.level(s, d + r) - this.level(s, d - r)) / 2 > FLANK; }
+  // the pieces of a street in the hills that lie on ground a road can follow: no long dam or cutting on the way, no steep flank under it
+  climbs(r) {
+    const out = [], P = []; { const Q = r.P; P.push(Q[0], Q[1]); for (let i = 2; i < Q.length; i += 2) { const n = Math.max(1, Math.ceil(Math.hypot(Q[i] - Q[i - 2], Q[i + 1] - Q[i - 1]) / 12)); for (let e = 1; e <= n; e++) P.push(lerp(Q[i - 2], Q[i], e / n), lerp(Q[i - 1], Q[i + 1], e / n)); } }
+    const n = P.length / 2, G = [], C = [0], bad = []; for (let i = 0; i < n; i++) { const s = P[i * 2], d = P[i * 2 + 1], a = Math.max(0, i - 1) * 2, b = Math.min(n - 1, i + 1) * 2, l = Math.hypot(P[b] - P[a], P[b + 1] - P[a + 1]) || 1, us = -(P[b + 1] - P[a + 1]) / l, ud = (P[b] - P[a]) / l, w = HALF[r.k] + wide(d) * 1.25; G.push(this.level(s, d)); if (i) C.push(C[i - 1] + Math.hypot(s - P[i * 2 - 2], d - P[i * 2 - 1])); bad.push(Math.max(Math.abs(this.level(s + us * w, d + ud * w) - G[i]), Math.abs(this.level(s - us * w, d - ud * w) - G[i])) > FLANK); }
+    const take = (a, b) => { if (b - a < 1 || C[b] - C[a] < 24) return; const h = G.slice(a, b + 1), l = h.slice(), m = b - a; for (let i = 1; i <= m; i++) { const e = (C[a + i] - C[a + i - 1]) * GRADE; h[i] = Math.max(h[i], h[i - 1] - e); l[i] = Math.min(l[i], l[i - 1] + e); } for (let i = m - 1; i >= 0; i--) { const e = (C[a + i + 1] - C[a + i]) * GRADE; h[i] = Math.max(h[i], h[i + 1] - e); l[i] = Math.min(l[i], l[i + 1] + e); }
+      let top = 0; for (let i = 0; i <= m; i++) top = Math.max(top, (h[i] - l[i]) / 2); if (top <= DAM) { out.push({ ...r, P: P.slice(a * 2, b * 2 + 2) }); return; } const lim = Math.max(DAM, top * 0.7); for (let i = 0, q = -1; i <= m + 1; i++) { const ok = i <= m && (h[i] - l[i]) / 2 < lim; if (ok && q < 0) q = i; else if (!ok && q >= 0) { take(a + q, a + i - 1); q = -1; } } };
+    for (let i = 0, q = -1; i <= n; i++) { const ok = i < n && !bad[i]; if (ok && q < 0) q = i; else if (!ok && q >= 0) { take(q, i - 1); q = -1; } } return out;
   }
   // a road over water stands on piers: DECK | HIGH in roads.js draws parapets and the underside
   bridge(f, R, a, b) {

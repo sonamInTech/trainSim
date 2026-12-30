@@ -52,7 +52,8 @@ export function forestAt(route, region, s, d) {
 // Calls plant(kind, s, d, size, yaw, near) for every forest tree of the stretch. Trees near the line are real ones;
 // those further in are seen behind them and are drawn as light stand-ins only.
 // Snow lies on the firs only high above the line, more and more of them the higher one looks; the real lines have no snow on the ground at all
-export const snowy = (route, rel, h) => !(route && route.land) && rel > 14 + 24 * h;
+export const SNOW = [120, 190]; // metres above the line where the ground turns white; above it no tree grows
+export const snowy = (route, rel, h) => !(route && route.land) && rel > SNOW[0] - 15 + 50 * h;
 export function* forestGen(ground, region, s0, s1, avoid, density, plant) {
   const route = ground.route, P = {}, NEAR = 38, FAR = 116, q = clamp(0.5 + 0.5 * density, 0.6, 1.1); let steps = 0;
   const regs = new Set(); for (const s of [s0, (s0 + s1) / 2, s1]) for (const k in weights(route, region, s)) regs.add(k);
@@ -71,7 +72,7 @@ export function* forestGen(ground, region, s0, s1, avoid, density, plant) {
         else { steps += 4; pick = clamp(0.5 + 0.78 * noise2(s / 170 + 31.7, d / 110 + 5.3), 0, 0.999); if (forestAt(route, region, s, d) < 0.35 + 0.4 * h3) continue; }
         if (pick < lo || pick >= hi) continue; steps += 12; if (avoid(s, d)) continue;
         steps += 24; let rel = 0;
-        if (reg === 'himalaya') { route && ground.path.at(s, P); rel = ground.height(s, d) - P.y; if (rel > 84) continue; }
+        if (reg === 'himalaya') { route && ground.path.at(s, P); rel = ground.height(s, d) - P.y; if (rel > SNOW[1]) continue; }
         let t = hash2(i * 3 + 11, j * 19 + si) * sum, kind = kinds[0]; for (const k of kinds) { t -= mix[k]; if (t < 0) { kind = k; break; } }
         if (kind === 'snowpine' || (kind === 'pine' && rel > 34)) kind = snowy(route, rel, h3) ? 'snowpine' : 'pine';
         const edge = smooth(0.35, 0.8, forestAt(route, region, s, d)); // lower at the margin of the wood

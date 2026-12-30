@@ -29,7 +29,7 @@ import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehi
 import { setMode , setCreatureLite } from './creatures.js';
 import { View, NearTies, Panorama } from './cull.js';
 import { buildSignal, buildBoard, crossingRows, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
-import { SkySystem } from './sky.js';
+import { SkySystem, AIR } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
 import { blendedFogDensityFor } from './env/WeatherManager.js';
 import { STATION_GEO, enu, distKm } from '../data/geo.js';
@@ -213,7 +213,7 @@ export class World {
     for (const lc of this.layout.crossings) if (inside(lc.s)) { yield; const api = levelCrossing(this, lc); if (!this.land) { const road = new THREE.Mesh(ribbonGeometry(crossingRows(P, this.ground, lc.s)), featureMats().road); road.receiveShadow = true; api.group.add(road); } api.group.name = 'level crossing'; this.nearParts(api.group, i); g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
     yield;
     for (const [k, br] of R.bridges.entries()) if (inside(br.s)) { // see railBridge.js; the greatest ones are in greatBridges.js
-      const G = R.real && buildGreatBridge(P, this.ground, br); if (G) { g.add(G); continue; } const own = !R.real, y = P.at(br.s, {}).y - br.depth; if (own) g.add(crossingWater(P, br, featureMats().river));
+      const G = R.real && buildGreatBridge(P, this.ground, br); if (G) { g.add(G); continue; } const own = !R.real, y = P.at(br.s, {}).y - br.depth; if (own && br.type !== 'canal' && !br.fall) this.ground.fall(br); if (own) g.add(crossingWater(P, br, featureMats().river));
       const wet = own && !/viaduct/.test(br.type) ? y + (br.type === 'canal' ? 1.3 : 2.1) : null, rd = this.land && this.land.roads, onRoad = rd && br.road ? (s, lo, hi) => { for (let d = lo - 3; d <= hi + 3; d += 1.5) { const w = P.world(s, d, 0); if (rd.hit(w.x, w.z) < 1.2) return true; } return false; } : null;
       { const bg = yield* railBridgeGen(P, this.ground, br, { net: this.net, electrified: R.electrified !== false, water: wet, road: onRoad, number: k + 1, free: (s, d) => Math.min(this.net.nearTrack(s, d), this.yards ? this.yards.at(s, d, 6) : 99) }); this.nearParts(bg, i); g.add(bg); } yield;
     }
@@ -250,6 +250,13 @@ export class World {
     return false;
   }
   onFlyover(s, d) { const ad = Math.abs(d); if (ad > 460 || !this.townZones) return false; for (const z of this.townZones) if (s > z.s0 - 20 && s < z.s1 + 20) for (const f of z.flyovers) if (Math.abs(s - f) < 11) return true; return false; }
+  // The valley fog (AIR in sky.js) of an invented line: as much as the land rises and falls here, none on a plain. Real lines have land as far as one can see
+  valley(dt, s) {
+    const L = this.path.length, p = this.path.at(clamp(s, 0, L), {}), jump = !(Math.abs(s - this.airS) < 400); AIR[0] = p.y; AIR[4] = p.x; AIR[5] = p.z; AIR[6] = Math.cos(p.h); AIR[7] = Math.sin(p.h);
+    if (this.land) { AIR[1] = 0; return; } if (jump) this.airT = 0; this.airS = s;
+    if ((this.airT -= dt) <= 0) { this.airT = 0.8; let m = 0; for (const e of [-300, 0, 300, 600]) for (const d of [-600, -300, 300, 600]) m = Math.max(m, Math.abs(this.ground.height(clamp(s + e, 0, L), d) - p.y)); this.airK = smooth(18, 50, m); }
+    AIR[1] = jump ? this.airK : AIR[1] + (this.airK - AIR[1]) * Math.min(1, dt * 0.6);
+  }
   dryAt(s, d, z) { return coastalShoreDist(this.route, this.region, clamp(s, z.s0, z.s1), d, this.layout.stations) < -46; }
   // on ground known from a map: whether a house, road, siding or pond is in the way there
   townHas(s, d, small) { const f = this.townLand && townMapAt(this.route, s); return !!f && this.townLand.blocks(f, s, d, small); }
@@ -418,6 +425,7 @@ export class World {
       for(const h of Object.values(this.horizons)) if(h.userData.coastal)h.rotation.y=facing;
     } else if(this.horizon?.userData.coastal) this.horizon.rotation.y=facing;
     this.scene.fog.density=(this.horizons?this.scene.fog.density:this.sky.baseFogDensity)*climate.haze*(this.land?.22:1); // over real country one sees as far as in nature
+    this.valley(dt, focusS);
     const t = shared.time.value;
     for (const st of this.stations.values()) {
       if (this.view) st.show(this.view);
