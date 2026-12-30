@@ -1006,4 +1006,11 @@ if (mine(2)) {
   }
   console.log(`23. ${all - bad} of ${all} supports of the overhead line stand, none of them in a track.`);
 }
+// 24. No road hangs in the air or lies under the grass: highways beside the line and roads over gates of the classic lines (Sona saw one in the sky at Koti).
+// All other lines: node scripts/audit-highways.mjs
+if (mine(0)) {
+  const { spawnSync } = await import('node:child_process'), { ROUTES } = await import(pathToFileURL(path.join(wwwDir, 'js/world/route.js')).href);
+  const r = spawnSync(process.execPath, ['--no-warnings', fileURLToPath(new URL('./audit-highways.mjs', import.meta.url)), ...Object.keys(ROUTES)], { encoding: 'utf8' }); if (r.status !== 0) throw new Error('a road is not on the land: ' + r.stdout + r.stderr);
+  console.log('24. ' + r.stdout.trim().split('\n').at(-1) + '.');
+}
 if (PART === undefined) console.log('ALL TESTS PASSED!');

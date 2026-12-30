@@ -104,3 +104,12 @@ export function levelProfile(y,dist,grade,lower,upper) {
 
 // How far the side road of a level crossing swings along the line at the distance d from it: straight over the rails, then one long easy curve
 export const crossBend = (d) => 13 * (1 - Math.cos(Math.min(Math.PI, Math.max(0, Math.abs(d) - 60) / 165)));
+
+// Distance from the track of the road (a, b, d) beside the line at s: its two ends swing away from the line. The land is shaped along the same curve
+// (Ground.roadAt): two different ones once left the road in the air.
+export const EXIT = 360;
+export function roadDAt(a, b, d, s) {
+  // a true arc of 140 m, then straight away from the line at 62 degrees: the shape of a built road, never a hook
+  const L = Math.min(EXIT, (b - a) / 2), u = Math.max(0, a + L - s, s - b + L), R = 140, m = R * 0.883;
+  return d + Math.sign(d || 1) * (u < m ? R - Math.sqrt(R * R - u * u) : R * 0.5305 + (u - m) * 1.8807);
+}

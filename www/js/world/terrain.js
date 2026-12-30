@@ -1,5 +1,5 @@
 import { groundWalls } from './cull.js';
-import { crossBend } from './roadShape.js';
+import { crossBend, roadDAt, EXIT } from './roadShape.js';
 import { townExtent } from './cityStyles.js';
 import { section, cutSlope, CREST } from './tunnel.js';
 import { forestAt, SNOW } from './forest.js';
@@ -112,6 +112,9 @@ export function hillBench(route, st) {
   if (e) return { s: st.s, half: Math.max(90, half), width: Math.max(e.maxD, Math.max(st.rightMax || 0, leftReach(st)) + 94), city: true };
   return {s:st.s,half:Math.max(90,half),width:Math.max(118,Math.max(st.rightMax||0,leftReach(st))+94)};
 }
+// height of the bed of a road that leaves the line, at the distance d: level beside the track, then with the land, but never steeper than a road climbs or falls.
+// Where the land is gentler nothing is cut or filled
+const bed = (y, nat, d) => { const r = 0.068 * Math.max(0, d - 90); return y + clamp(nat - y, -r, r); };
 export class Ground {
   constructor(route, path, layout, net = null) {
     this.route = route; this.path = path; this.layout = layout; this.region = route.region; this.net = net;
@@ -219,10 +222,10 @@ export class Ground {
     for (const k in w) h += w[k] * this.naturalReg(k, x, z, d, s);
     return h;
   }
-  // a road beside the line, which swings away from it over its first and last 220 m: [metres to its middle, how far from the track it is there]
+  // a road beside the line, which swings away from it at both ends: [metres to its middle, how far from the track it is there]
   roadAt(r, s, d) {
-    const L = r.swing ||= [0, 1].map((k) => { const o = [], g = Math.sign(r[2] || 1) * 440; for (let i = -1; i <= 24; i++) { const a = smooth(24, 0, i); o.push(k ? r[1] - i * 220 / 24 : r[0] + i * 220 / 24, r[2] + g * a * a); } return o; });
-    let b = s > r[0] + 220 && s < r[1] - 220 ? Math.abs(d - r[2]) : 1e9, rd = r[2]; for (const P of [s < r[0] + 420 && L[0], s > r[1] - 420 && L[1]]) if (P) for (let i = 0; i + 3 < P.length; i += 2) { const u = P[i + 2] - P[i], v = P[i + 3] - P[i + 1], t = clamp(((s - P[i]) * u + (d - P[i + 1]) * v) / (u * u + v * v), 0, 1), e = Math.hypot(s - P[i] - u * t, d - P[i + 1] - v * t); if (e < b) { b = e; rd = P[i + 1] + v * t; } } return [b, rd];
+    const E = Math.min(EXIT, (r[1] - r[0]) / 2), L = r.swing ||= [0, 1].map((k) => { const o = []; for (const i of [-1, 5, 10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24]) { const u = k ? r[1] - i * E / 24 : r[0] + i * E / 24; o.push(u, roadDAt(r[0], r[1], r[2], u)); } return o; });
+    let b = s > r[0] + E && s < r[1] - E ? Math.abs(d - r[2]) : 1e9, rd = r[2]; for (const P of [s < r[0] + E + 200 && L[0], s > r[1] - E - 200 && L[1]]) if (P) for (let i = 0; i + 3 < P.length; i += 2) { const u = P[i + 2] - P[i], v = P[i + 3] - P[i + 1], t = clamp(((s - P[i]) * u + (d - P[i + 1]) * v) / (u * u + v * v), 0, 1), e = Math.hypot(s - P[i] - u * t, d - P[i + 1] - v * t); if (e < b) { b = e; rd = P[i + 1] + v * t; } } return [b, rd];
   }
   // the way a river takes down its valley on both sides of the bridge: never up again, first gently and nowhere steeper than one in four and a half, or the water ends in a brow
   fall(br) {
@@ -236,19 +239,19 @@ export class Ground {
     let pin = 1 - smooth(4.5, 24, Math.abs(d));
     // formation under the other network tracks (second main, loops, sidings, branch)
     if (this.net) { const nd = this.net.graph.nearest(s, d, true); if (nd < 24) pin = Math.max(pin, 1 - smooth(4.5, 24, nd)); const off = Math.max(this.net.lo - s, s - this.net.hi); if (off > 14) pin *= 1 - smooth(14, 46, off); /* behind the buffers of a terminus there is no bank */ }
-    for (const r of this.roads) if (s > r[0] - 150 && s < r[1] + 150) {
-      const [e, rd] = this.roadAt(r, s, d), hill = this.hilly, ry = hill ? p.y-.3+.065*Math.max(0,Math.abs(rd)-110) : lerp(p.y - 0.3, nat, smooth(240, 520, Math.abs(rd)));
-      const edge = hill ? 12+Math.max(0,Math.abs(rd)-110)*.14 : 6;
+    for (const r of this.roads) if (s > r[0] - (this.hilly ? 420 : 150) && s < r[1] + (this.hilly ? 420 : 150)) {
+      const [e, rd] = this.roadAt(r, s, d), hill = this.hilly, ry = bed(p.y - 0.3, nat, Math.abs(rd));
+      const edge = (hill ? 12 : 6)+Math.max(0,Math.abs(rd)-110)*.14;
       const k = 1 - smooth(edge, edge+Math.max(hill ? 50 : 24, Math.abs(nat-ry)*2), e); // the higher the hill it passes, the wider the valley it lies in
-      nat = lerp(nat, ry, hill ? k : k * 0.9);
+      nat = lerp(nat, ry, k);
     }
     // level-crossing roads extend out toward the horizon along a gentle bend so they never chop abruptly into a hillside
-    for (const c of this.crossings) if (Math.abs(d) < 620) {
+    for (const c of this.crossings) if (Math.abs(d) < 621) {
       const sRoad = c + crossBend(d);
       if (Math.abs(s - sRoad) < 260) {
-        const hy = this.hilly ? p.y-.3+.068*Math.max(0,Math.abs(d)-110) : lerp(p.y - 0.3, nat, smooth(25, 220, Math.abs(d)));
-        const k = (1 - smooth(10, 10 + clamp(Math.abs(nat - hy) * 2, 42, 250), Math.abs(s - sRoad))) * (1 - smooth(540, 620, Math.abs(d)));
-        nat = lerp(nat, hy, this.hilly ? k : k * 0.92);
+        const hy = bed(p.y - 0.3, nat, Math.abs(d)), e0 = 10 + Math.max(0, Math.abs(d) - 110) * 0.14;
+        const k = 1 - smooth(e0, e0 + clamp(Math.abs(nat - hy) * 2, 42, 250), Math.abs(s - sRoad));
+        nat = lerp(nat, hy, k);
       }
     }
     const town = this.route._maps && townNear(this.route, s, this.hilly ? 520 : 108); // in the hills the level ground of a town runs out in a long slope, not in a wall
@@ -325,8 +328,8 @@ export class Ground {
   }
   // the field at a place; round a mapped station only where the satellite saw fields
   field(reg, s, d) { const t = this.route._maps && townMapAt(this.route, s) || this.route._film; if (t) { const c = t.cover(s, d); if (c && c !== CROP) return null; } return fieldAt(reg, s, d); }
-  // the columns of the strip at s: closer together, for a whole chunk, where the map of a station has water or hills away from the line
-  colsAt(s) { const c = Math.floor(s / 200) * 200, L = this.route._maps; return L && L.some((f) => f.fine && f.zone.s1 > c && f.zone.s0 < c + 200) ? D_FINE : D_OFFS; }
+  // the columns of the strip at s: closer together, for a whole chunk, where the map of a station has water or hills away from the line, or where a road leaves through hills
+  colsAt(s) { const c = Math.floor(s / 200) * 200, L = this.route._maps; return this.hilly && this.roads.some((r) => c + 200 > r[0] - 60 && c < r[0] + EXIT || c + 200 > r[1] - EXIT && c < r[1] + 60) || L && L.some((f) => f.fine && f.zone.s1 > c && f.zone.s0 < c + 200) ? D_FINE : D_OFFS; }
   // on the bare rock side of a tunnel's approach cutting?
   onCut(s, d) {
     const e = Math.max(this.bore.lo - d, d - this.bore.hi);

@@ -133,8 +133,10 @@ export function initPrefabs(lite = false) {
 
 // Ground textures per region. u runs along the track (repeat 400 m), v across it (-620..620 m).
 export function groundTexture(region) {
-  const r = rng(region.length * 977);
   const tex = canvasTex(2048, 2048, (g, w, h) => {
+    const r = rng(region.length * 977); // begun anew every time: the picture is drawn again when the graphics card has lost it
+    // a patch of earth or thin grass: three blots with soft edges, so it never shows as an oval laid on the hill
+    const blot = (c, a, x, y, rx, ry, turn) => { for (const [u, v, k] of [[0, 0, 1], [0.55, 0.4, 0.62], [-0.5, -0.45, 0.7]]) { g.save(); g.translate(x, y); g.rotate(turn); g.scale(1, ry / rx); g.translate(u * rx, v * rx); const R = rx * 1.2 * k, G = g.createRadialGradient(0, 0, 0, 0, 0, R); G.addColorStop(0, `rgba(${c},${a * 0.75})`); G.addColorStop(0.4, `rgba(${c},${a * 0.5})`); G.addColorStop(1, `rgba(${c},0)`); g.fillStyle = G; g.fillRect(-R, -R, 2 * R, 2 * R); g.restore(); } };
     const V = (d) => (d + 620) / 1240 * h, U = (s) => (s / FIELD_PERIOD) * w;
     if (region === 'punjab' || region === 'gangetic') {
       g.fillStyle = '#7d6a4d'; g.fillRect(0, 0, w, h);
@@ -170,38 +172,32 @@ export function groundTexture(region) {
       g.fillStyle = '#d4b483'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 26000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(160,120,70,.16)' : 'rgba(250,230,190,.18)'; g.fillRect(r() * w, r() * h, 2 + r() * 14, 1 + r() * 3); }
       for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(${90 + r() * 40},${100 + r() * 30},55,.45)`; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 4, 0, PI * 2); g.fill(); }
-      for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(190,150,100,.25)'; g.beginPath(); g.ellipse(r() * w, r() * h, 40 + r() * 120, 10 + r() * 30, r() * PI, 0, PI * 2); g.fill(); }
+      for (let i = 0; i < 60; i++) { blot('190,150,100', .25, r() * w, r() * h, 40 + r() * 120, 10 + r() * 30, r() * PI); }
       g.fillStyle = '#a89a86'; g.fillRect(0, V(-4.5), w, V(4.5) - V(-4.5));
     } else if (region === 'konkan') {
       g.fillStyle = '#538237'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 20000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(35,75,25,.2)' : 'rgba(130,175,70,.2)'; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 5, 0, PI * 2); g.fill(); }
-      for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(176,78,42,.52)'; g.beginPath(); g.ellipse(r() * w, r() * h, 18 + r() * 70, 8 + r() * 22, r() * PI, 0, PI * 2); g.fill(); }
+      for (let i = 0; i < 160; i++) { blot('176,78,42', .52, r() * w, r() * h, 18 + r() * 70, 8 + r() * 22, r() * PI); }
       g.fillStyle = '#9a5436'; g.fillRect(0, V(-4.5), w, V(4.5) - V(-4.5));
     } else if (region === 'himalaya') {
       g.fillStyle = '#40563c'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 18000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(26,42,28,.24)' : 'rgba(115,128,118,.22)'; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 4, 0, PI * 2); g.fill(); }
-      for (let i = 0; i < 140; i++) { g.fillStyle = 'rgba(128,136,144,.42)'; g.beginPath(); g.ellipse(r() * w, r() * h, 20 + r() * 75, 10 + r() * 24, r() * PI, 0, PI * 2); g.fill(); }
-      // crisp alpine frost & snow drifts on upper mountain banks
-      for (let i = 0; i < 160; i++) {
-        const yy = r() < 0.72 ? (r() < 0.5 ? r() * h * 0.36 : h - r() * h * 0.36) : r() * h;
-        g.fillStyle = `rgba(232,240,248,${0.32 + r() * 0.42})`;
-        g.beginPath(); g.ellipse(r() * w, yy, 18 + r() * 70, 8 + r() * 26, r() * PI, 0, PI * 2); g.fill();
-      }
+      for (let i = 0; i < 140; i++) { blot('128,136,144', .42, r() * w, r() * h, 20 + r() * 75, 10 + r() * 24, r() * PI); }
       g.fillStyle = '#7c8288'; g.fillRect(0, V(-4.5), w, V(4.5) - V(-4.5));
     } else if (region === 'grand') {
       g.fillStyle = '#e7eae4'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 20000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.07)'; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 4.5, 0, PI * 2); g.fill(); }
-      for (let i = 0; i < 100; i++) { g.fillStyle = r() > 0.5 ? 'rgba(90,92,86,.08)' : 'rgba(220,218,208,.08)'; g.beginPath(); g.ellipse(r() * w, r() * h, 18 + r() * 75, 8 + r() * 24, r() * PI, 0, PI * 2); g.fill(); }
+      for (let i = 0; i < 100; i++) { blot(r() > 0.5 ? '90,92,86' : '220,218,208', .1, r() * w, r() * h, 18 + r() * 75, 8 + r() * 24, r() * PI); }
       g.fillStyle = '#928e85'; g.fillRect(0, V(-4.5), w, V(4.5) - V(-4.5));
     } else if (region === 'deccan') {
       g.fillStyle = '#5c7838'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 22000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(110,85,48,.16)' : 'rgba(130,165,70,.2)'; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 4, 0, PI * 2); g.fill(); }
-      for (let i = 0; i < 120; i++) { g.fillStyle = 'rgba(124,104,76,.32)'; g.beginPath(); g.ellipse(r() * w, r() * h, 16 + r() * 64, 8 + r() * 22, r() * PI, 0, PI * 2); g.fill(); }
+      for (let i = 0; i < 120; i++) { blot('124,104,76', .32, r() * w, r() * h, 16 + r() * 64, 8 + r() * 22, r() * PI); }
       g.fillStyle = '#7e664b'; g.fillRect(0, V(-4.5), w, V(4.5) - V(-4.5));
     } else if (region === 'coalbelt') {
       g.fillStyle = '#5c574b'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 20000; i++) { g.fillStyle = r() > 0.45 ? 'rgba(25,25,28,.28)' : 'rgba(110,104,92,.2)'; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 4.5, 0, PI * 2); g.fill(); }
-      for (let i = 0; i < 110; i++) { g.fillStyle = 'rgba(30,30,34,.45)'; g.beginPath(); g.ellipse(r() * w, r() * h, 14 + r() * 55, 7 + r() * 18, r() * PI, 0, PI * 2); g.fill(); }
+      for (let i = 0; i < 110; i++) { blot('30,30,34', .45, r() * w, r() * h, 14 + r() * 55, 7 + r() * 18, r() * PI); }
       g.fillStyle = '#4e4b47'; g.fillRect(0, V(-4.5), w, V(4.5) - V(-4.5));
     } else if (region === 'assam') {
       g.fillStyle = '#3f7d2f'; g.fillRect(0, 0, w, h);
@@ -210,8 +206,8 @@ export function groundTexture(region) {
     } else {
       g.fillStyle = '#4f8a34'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 24000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(30,70,20,.22)' : 'rgba(120,170,70,.2)'; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 5, 0, PI * 2); g.fill(); }
-      for (let i = 0; i < 90; i++) { g.fillStyle = 'rgba(150,75,40,.45)'; g.beginPath(); g.ellipse(r() * w, r() * h, 16 + r() * 60, 6 + r() * 18, r() * PI, 0, PI * 2); g.fill(); }
-      for (let i = 0; i < 50; i++) { g.fillStyle = 'rgba(160,190,80,.3)'; g.beginPath(); g.ellipse(r() * w, r() * h, 40 + r() * 100, 20 + r() * 40, r() * PI, 0, PI * 2); g.fill(); }
+      for (let i = 0; i < 90; i++) { blot('150,75,40', .45, r() * w, r() * h, 16 + r() * 60, 6 + r() * 18, r() * PI); }
+      for (let i = 0; i < 50; i++) { blot('160,190,80', .3, r() * w, r() * h, 40 + r() * 100, 20 + r() * 40, r() * PI); }
       g.fillStyle = '#8a5a3e'; g.fillRect(0, V(-4.5), w, V(4.5) - V(-4.5));
     }
   });

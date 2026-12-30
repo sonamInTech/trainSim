@@ -1,4 +1,4 @@
-import { crossBend } from './roadShape.js';
+import { crossBend, roadDAt } from './roadShape.js';
 import { roadRows, sampleRoad, ribbonGeometry } from './roadRibbon.js';
 import { photo, weather } from './photo.js';
 import { waterStrip } from './waterways.js';
@@ -108,11 +108,7 @@ export function crossRoadY(path,ground,s,d) {
   return sampleRoad(crossingRows(path,ground,s),d);
 }
 /* ---------- parallel road segment with smooth curved horizon exits at both ends ---------- */
-export function roadDAt(a, b, d, s) {
-  // a true arc of 140 m, then straight away from the line at 62 degrees: the shape of a built road, never a hook
-  const L = Math.min(360, (b - a) / 2), u = Math.max(0, a + L - s, s - b + L), R = 140, m = R * 0.883;
-  return d + Math.sign(d || 1) * (u < m ? R - Math.sqrt(R * R - u * u) : R * 0.5305 + (u - m) * 1.8807);
-}
+export { roadDAt };
 // Test the actual curved exits and crossings, not just the main highway
 // offset. Houses in classic villages are scattered on both sides of them.
 export function nearHighway(ground,s,d,radius) {
@@ -143,10 +139,10 @@ export function highwayRows(path,ground,a,b,d) {
     let y=(deck ? ground.roadY(s,d) : Math.max(ground.height(s,dc-4),ground.height(s,dc),
       ground.height(s,dc+4)))+.1;
     for (const c of ground.crossings || []) if (Math.abs(s-c)<12 && Math.abs(dc-d)<12)
-      y=Math.max(y,p.y-.06-.1*smooth(5,12,Math.abs(s-c)));
+      y=Math.max(y,crossRoadY(path,ground,c,dc).y-.04-.1*smooth(5,12,Math.abs(s-c)));
     rows.push({s,x:p.x,z:p.z,y,deck,fixed:deck});
   }
-  roadRows(rows,3.6);
+  roadRows(rows,3.6,.17);
   cache.set(key,rows);
   return rows;
 }
