@@ -131,7 +131,7 @@ export class Session {
   }
   faceAt(i) {
     const {player,stations} = this.traffic;
-    const pf = stations.platformOf(player,i) || Number(player.stationLines.get(i)?.slice(1));
+    const st = this.stations[i], ln = player.stationLines.get(i), pf = stations.platformOf(player,i) || st.lines?.pf[ln] || Number(ln?.slice(1));
     return platformFace(this.stations[i], pf);
   }
   updateGuidance(dt, grade, adhesion, limit) {
@@ -151,7 +151,7 @@ export class Session {
       this.signPF = nextFace?.pf;
       this.replacedSigns = stationAPI && nextFace ? [
         stationAPI.stopBoards?.get(nextFace.pf),
-        stationAPI.cgs?.find(f => f.line === 'L'+nextFace.pf)?.group
+        stationAPI.cgs?.find(f => f.pf === nextFace.pf)?.group
       ].filter(Boolean) : [];
       for (const sign of this.replacedSigns) sign.visible = false;
     }
@@ -223,7 +223,7 @@ export class Session {
     W.preload(target.s);
     const net = new RailwayNetworkManager(W.route, W.path, W.layout);
     const speed = this.scheduleSpeed();
-    let seconds = (target.s-before)/speed;
+    let seconds = this.runTime(before, target.s, speed);
     for (let i=this.fromIdx+1; i<index; i++) {
       const ss = this.stopState.get(i);
       if (ss?.done || this.skipped.has(i)) continue;
@@ -276,6 +276,8 @@ export class Session {
     this.flash(target.name+' · Brakes applied. Check the signal.', 'info');
     return true;
   }
+  // seconds from a to b at the average speed v, with the time lost where only a slow run is allowed
+  runTime(a, b, v) { let t = (b - a) / v; for (const l of this.layout.limits) { const w = l.v / 3.6 * 0.85, d = Math.min(b, l.s1) - Math.max(a, l.s0); if (d > 0 && w < v) t += d / w - d / v; } return t; }
   scheduleSpeed() {
     return Math.min(this.world.route.lineSpeed, this.tr.vmax) / 3.6 * (this.consist.formation.category === 'freight' ? .62 : .74);
   }
@@ -283,8 +285,8 @@ export class Session {
     const out = [], vavg = this.scheduleSpeed(); let t = this.clock + this.departAt + 20, s = this.stations[this.fromIdx].stop;
     const stopsSet = new Set(this.required);
     for (let i = this.fromIdx + 1; i <= this.toIdx; i++) {
-      const st = this.stations[i]; const dist = st.stop - s;
-      t += dist / vavg + (stopsSet.has(i) ? 45 : 0);
+      const st = this.stations[i];
+      t += this.runTime(s, st.stop, vavg) + (stopsSet.has(i) ? 45 : 0);
       if (stopsSet.has(i) || i === this.toIdx) out.push({ idx: i, due: t, name: st.name });
       if (stopsSet.has(i)) t += 30;
       s = st.stop;

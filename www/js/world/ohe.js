@@ -40,18 +40,18 @@ export const weightsGeo = (lite) => once('atd' + !!lite, () => merged((b, m) => 
 /* ---- lattice portal ---- */
 // ds: { d, arm } every track under it (arm: it has a contact wire); a, z: where the uprights stand. Returns [frame, bracing]: the bracing is only
 // drawn near by.
-export function portalGeo(ds, a, z, lite) {
+export function portalGeo(ds, a, z, lite, posts = [a, z]) {
   const main = merged((b, m) => {
     const y0 = 8.2, y1 = 8.72, w = 0.24, R = (p, q, r, c = ZINC) => b.rod(new V3(...p), new V3(...q), r, m, 4, c);
     for (const x of [-w, w]) for (const y of [y0, y1]) R([x, y, a - 0.5], [x, y, z + 0.5], 0.031);
-    for (const e of [a, z]) { for (const x of [-w, w]) for (const q of [-w, w]) R([x * 1.25, -0.4, e + q * 1.25], [x, y1, e + q], 0.034); put(b, m, box(0.92, 0.6, 0.92), 0, -0.52, e, CONC); put(b, m, box(0.74, 0.03, 0.74), 0, -0.185, e, ZINC); for (const h of [0.2, 2.8, 5.4, 8.2]) for (const s of [-1, 1]) { const q = w * (1.25 - 0.25 * (h + 0.4) / (y1 + 0.4)); put(b, m, box(q * 2, 0.07, 0.014), 0, h, e + s * q, ZINC); put(b, m, box(0.014, 0.07, q * 2), s * q, h, e, ZINC); } }
+    for (const e of posts) { for (const x of [-w, w]) for (const q of [-w, w]) R([x * 1.25, -0.4, e + q * 1.25], [x, y1, e + q], 0.034); put(b, m, box(0.92, 0.6, 0.92), 0, -0.52, e, CONC); put(b, m, box(0.74, 0.03, 0.74), 0, -0.185, e, ZINC); for (const h of [0.2, 2.8, 5.4, 8.2]) for (const s of [-1, 1]) { const q = w * (1.25 - 0.25 * (h + 0.4) / (y1 + 0.4)); put(b, m, box(q * 2, 0.07, 0.014), 0, h, e + s * q, ZINC); put(b, m, box(0.014, 0.07, q * 2), s * q, h, e, ZINC); } }
     for (const { d, arm, side } of ds) { if (!arm) continue; const q = d + side * 2.65; b.rod(new V3(0, y1, q), new V3(0, 5.62, q), 0.085, m, lite ? 5 : 8, ZINC); put(b, m, box(0.56, 0.09, 0.24), 0, y0 - 0.02, q, ZINC); cantilever(b, m, side * 2.65, 0, d, lite); }
   });
   if (lite) return [main, null];
   const brace = merged((b, m) => {
     const y0 = 8.2, y1 = 8.72, w = 0.24, R = (p, q, r = 0.014) => b.rod(new V3(...p), new V3(...q), r, m, 3, ZINC), n = Math.max(4, Math.round((z - a) / 0.9)), D = (z - a) / n;
     for (let i = 0; i < n; i++) { const p = a + i * D, q = p + D, f = i % 2; for (const x of [-w, w]) R([x, f ? y0 : y1, p], [x, f ? y1 : y0, q]); for (const y of [y0, y1]) R([f ? w : -w, y, p], [f ? -w : w, y, q]); if (i) for (const x of [-w, w]) R([x, y0, p], [x, y1, p], 0.011); }
-    for (const e of [a, z]) for (let k = 0; k < 13; k++) { const u = 0.2 + k * 0.62, v = u + 0.62, f = k % 2 ? 1 : -1, W = (h) => w * (1.25 - 0.25 * (h + 0.4) / (y1 + 0.4)); for (const s of [-1, 1]) { R([-f * W(u), u, e + s * W(u)], [f * W(v), v, e + s * W(v)]); R([s * W(u), u, e - f * W(u)], [s * W(v), v, e + f * W(v)]); } }
+    for (const e of posts) for (let k = 0; k < 13; k++) { const u = 0.2 + k * 0.62, v = u + 0.62, f = k % 2 ? 1 : -1, W = (h) => w * (1.25 - 0.25 * (h + 0.4) / (y1 + 0.4)); for (const s of [-1, 1]) { R([-f * W(u), u, e + s * W(u)], [f * W(v), v, e + s * W(v)]); R([s * W(u), u, e - f * W(u)], [s * W(v), v, e + f * W(v)]); } }
   });
   return [main, brace];
 }

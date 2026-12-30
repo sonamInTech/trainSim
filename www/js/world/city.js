@@ -15,6 +15,7 @@ import { waterMaterial, treeMesh, initTrees, plantTrees } from './nature.js';
 import { getStationIdentity } from './StationIdentityManager.js';
 import { coastalShoreDist } from './terrain.js';
 import { dominantRegionAt } from './route.js';
+import { leftReach } from './stationTracks.js';
 import { Roads } from './roads.js';
 import { treeTint, nearHighway } from './features.js';
 import { Builder, buildHouse, KINDS, wl, L, pick } from './buildings.js';
@@ -97,7 +98,7 @@ export function* buildTown(world, st, roadMat) {
   // streets trimmed cleanly to perimeter intersections + paved station forecourt plaza (no dangling road stubs)
   const parallel = [], cross = [];
   g.userData.turns=new Set(); g.userData.centerS=st.s; g.userData.activity=size*identity.plan.busy;
-  for (const side of [-1, 1]) { const d0 = side < 0 ? 46 : R0; for (let d = d0; d < maxD - (bench ? 21 : 0); d += bench ? 46 : 58 + r() * 20) { if (coastalShoreDist(world.route, region, st.s, side * d, world.layout && world.layout.stations) > -62) break; parallel.push([side, d]); } }
+  for (const side of [-1, 1]) { const d0 = side < 0 ? leftReach(st) + 36.5 : R0; for (let d = d0; d < maxD - (bench ? 21 : 0); d += bench ? 46 : 58 + r() * 20) { if (coastalShoreDist(world.route, region, st.s, side * d, world.layout && world.layout.stations) > -62) break; parallel.push([side, d]); } }
   for (let s = sA; s < sB - 45; s += 70 + r() * 40) cross.push(s); cross.push(sB);
   const sMinR = cross[0], sMaxR = cross[cross.length - 1];
   for (const side of [-1, 1]) {

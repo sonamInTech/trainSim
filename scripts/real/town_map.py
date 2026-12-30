@@ -12,9 +12,11 @@ ST=json.load(open(HERE+'/../../www/js/data/stations.json'))['stations'];PIN=json
 if len(sys.argv)>3:
     if '/' in sys.argv[3]: a,b=map(int,sys.argv[3].split('/'));ST=ST[a::b]
     else: ST=[s for s in ST if s['code'] in sys.argv[3].split(',')]
-DS=[0,5.3,17.3,22.6,34.6,39.9,51.9,57.2,69.2,74.5]
-def plats(n):
+DS=[round(i//2*17.3+i%2*5.3,2) for i in range(26)] # www/js/world/stationTracks.js
+PLAT=json.load(open(HERE+'/platforms.json')) if os.path.exists(HERE+'/platforms.json') else {} # the real number of platforms: [number, where from]
+def plats(n,right=0):
     P=[(-9.5,-1.64)]
+    if right and n>2 and n%2==0: return plats(n)+[(DS[n-1]+1.64,DS[n-1]+9.5)] if plats(n)[-1][1]<DS[n-1] else plats(n)
     if n==2: return P+[(DS[1]+1.64,DS[1]+8.5)]
     for k in range(1,n,2): P.append((DS[k]+1.64,DS[k+1]-1.64) if k+1<n else (DS[k]+1.64,DS[k]+9.5))
     return P
@@ -128,7 +130,7 @@ def one(st):
     fine=lambda p,d:shapely.get_coordinates(shapely.segmentize(shapely.LineString(p),d))
     # ---- tracks and platforms, fitted as in stations.py
     rail=[sd(fine(p,6)) for p in R];rail=[p for p in rail if (np.abs(p[:,1])<300).any()]
-    def across(x,m=170):
+    def across(x,m=260):
         o=[]
         for p in rail:
             s,d=p.T
@@ -138,9 +140,10 @@ def one(st):
         for x in o:
             if not r or x-r[-1]>2.2: r.append(x)
         return r
-    mp=[q for q in map(sd,PF) if abs(np.median(q[:,1]))<110 and min(q[:,0].max(),420)-max(q[:,0].min(),-420)>60 and np.ptp(q[:,1])<48]
+    mp=[q for q in map(sd,PF) if abs(np.median(q[:,1]))<190 and min(q[:,0].max(),420)-max(q[:,0].min(),-420)>60 and np.ptp(q[:,1])<48]
     L=dict(rural_halt=360,small=440,medium=540,suburban=300 if st['zone'] in('CR','WR') else 440,major_junction=600,major_terminal=620)[st['category']];C=0.;main=[(q[:,0].min(),q[:,0].max()) for q in mp if np.ptp(q[:,0])>150]
-    if main: a,e=np.median([q[0] for q in main]),np.median([q[1] for q in main]);L=int(np.clip(round((e-a)/20)*20,280,680));C=float((a+e)/2);C=C if abs(C)<300 else 0.
+    if main: # as long as the long platforms of the station, not the short ones of a local or a branch line
+        ln=np.array([q[1]-q[0] for q in main]);top=float(np.percentile(ln,70));lg=[q for q,l in zip(main,ln) if l>.8*top];a,e=np.median([q[0] for q in lg]),np.median([q[1] for q in lg]);L=int(np.clip(round((e-a)/20)*20,280,1080));C=float((a+e)/2);C=C if abs(C)<300 else 0.
     L=max(L,520 if big and st['category']!='suburban' else 440 if st['category'] in('medium','suburban') else 340) # the trains of the game are long
     X=[across(C+x) for x in(-120,-60,0,60,120)];tr=[]
     for x in X[2]+X[1]+X[3]:
@@ -174,12 +177,17 @@ def one(st):
         else: side=int(lh[1]>lh[0]) if max(lh) else 0;why='-'
     cap={'major_terminal':10,'major_junction':9,'medium':7,'suburban':6,'small':4,'rural_halt':3}[st['category']];cap=max(min(cap,max(4,len(g)+2)),min(10,len(want)+len(want)//2 if len(known)>4 else 0));best=None;pub=max(2,min(cap,max(st.get('platforms') or 2,len(g) if known else 0)))
     least=min(cap,math.ceil(.7*(st.get('platforms') or 2))) if big else 2
+    if code in PLAT: least=cap=pub=PLAT[code][0] # known: only the place of the first line is looked for
     for n in range(least,cap+1):
-        D=np.array(DS[:n]);Q=[(p+q)/2 for p,q in plats(n)]
+        D=np.array(DS[:n]);Q=[(p+q)/2 for p,q in plats(n,side)]
         for o in np.arange(g[0]-12,g[-1]+12.1-(DS[n-1] if len(g)>n else 0)*.5,.5):
             t=D+o;m=sum(min(8,min(abs(x-y) for y in g))*.7 for x in t)+sum(min(8,min(abs(x-y) for y in t))*.9 for x in g)+sum(min(8,min(abs(w-q-o) for q in Q)) for w in want)*1.1+sum(3 if min(abs(w-q-o) for w in want)>8 else 0 for q in Q)+abs(n-pub)*(3 if big else 2)+(1.6*min(14,abs((want[-1]-Q[-1]-o) if side else (want[0]-Q[0]-o))) if why!='-' else 0)
             if best is None or m<best[0]-1e-6: best=(m,n,float(o))
     m,n,o=best;W=DS[n-1]
+    # where platform 1 lies: asked of the names of the platforms on the map, else beside the building
+    nos=[(float(np.median(sd(xy(shapely.get_coordinates(shapely.from_wkb(q['geometry']))))[:,1])),np.mean([int(x) for x in re.findall(r'\d+',(q['names'] or {}).get('primary') or '') if int(x)<30] or [0])) for q in inf if q['class']=='platform' and re.search(r'\d',(q['names'] or {}).get('primary') or '')]
+    nos=[(v,k) for v,k in nos if k and o-14<v<o+W+14];num=int(side)
+    if len({k for _,k in nos})>2: num=int(np.corrcoef([v for v,_ in nos],[k for _,k in nos])[0,1]<0)
     at=[]
     for q in seg:
         if q['subtype']!='road' or q['class'] not in('footway','steps','pedestrian','path') or 'is_bridge' not in flags(q,'road_flags'): continue
@@ -280,9 +288,9 @@ def one(st):
         if r.returncode: print(code,'roads',r.stderr[-300:],flush=True)
         else: z=json.loads(r.stdout.strip().splitlines()[-1]);roads,over=z['roads'],z['over']
         os.remove(f+'.json');os.remove(f+'.parquet')
-    D=dict(code=code,C=C,lat=la,lon=lo,head=round(float(math.atan2(H[i0+int(C//5)][1],H[i0+int(C//5)][0])),4),U=U,n=n,o=o,len=L,side=side,at=at,yard=yard,h=bi.tolist(),water=wat,roads=roads,over=over,axis=np.round(A[max(0,i0+int((C-U)//5)-1):i0+int((C+U)//5)+3:4],1).tolist())
+    D=dict(code=code,C=C,lat=la,lon=lo,head=round(float(math.atan2(H[i0+int(C//5)][1],H[i0+int(C//5)][0])),4),U=U,n=n,o=o,len=L,side=side,num=num,at=at,yard=yard,h=bi.tolist(),water=wat,roads=roads,over=over,axis=np.round(A[max(0,i0+int((C-U)//5)-1):i0+int((C+U)//5)+3:4],1).tolist())
     json.dump(D,open(f'{WK}/{code}.json','w'),separators=(',',':'),ensure_ascii=False)
-    return D,f"{code:5} {st['category'][:9]:9} n {st.get('platforms')}->{n} o {o} len {L} C {C} side {side} {why:6} fob {at} yard {len(yard)} house {len(bi)} of {len(ar)} road {len(roads)} {round(sum(cum(np.array(r[1:]).reshape(-1,2))[-1] for r in roads)/1000,1)}km over {len(over)} water {len(wat)} tracks {[round(x) for x in g]} plats {[round(x) for x in want]}{'' if known else '?'}"
+    return D,f"{code:5} {st['category'][:9]:9} n {st.get('platforms')}->{n} o {o} len {L} C {C} side {side} num {num} {why:6} fob {at} yard {len(yard)} house {len(bi)} of {len(ar)} road {len(roads)} {round(sum(cum(np.array(r[1:]).reshape(-1,2))[-1] for r in roads)/1000,1)}km over {len(over)} water {len(wat)} tracks {[round(x) for x in g]} plats {[round(x) for x in want]}{'' if known else '?'}"
 for st in ST:
     try:
         D,t=one(st)

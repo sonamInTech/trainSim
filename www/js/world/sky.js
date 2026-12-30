@@ -256,6 +256,7 @@ export class SkySystem {
               : this.region === 'himalaya' ? 0x7b8c98
                 : 0x6e7a4c
     );
+    { const l = groundC.r * 0.25 + groundC.g * 0.55 + groundC.b * 0.2; groundC.lerp(new THREE.Color(l * 1.06, l, l * 0.9), 0.7); } // light from grass, earth and floors together is nearly without colour: a green one made ceilings look mouldy
     this.hemi.color.copy(top).lerp(new THREE.Color(1, 1, 1), lerp(0.3, 0.6, day)); this.hemi.groundColor.copy(groundC).lerp(new THREE.Color(0.42, 0.38, 0.32), 0.35 * day).multiplyScalar(lerp(0.15, 0.85, day)); // light thrown back by a sunlit land fills the shade
     (this.hemi0 ||= { c: new THREE.Color(), g: new THREE.Color(), k: 0 }).c.copy(this.hemi.color); this.hemi0.g.copy(this.hemi.groundColor); this.hemi0.k = this.hemi.intensity; this.lit = -1;
     this.uni.cGround.value.copy(groundC).multiplyScalar(lerp(0.04, 0.55, day) * lerp(1, 0.7, w.dark));

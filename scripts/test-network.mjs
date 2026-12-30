@@ -5,6 +5,14 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const wwwDir = path.resolve(__dirname, '../www');
+// The checks run in four processes at the same time (TEST_PART = 0 ... 3 runs one of them alone); TEST_PART=all runs everything in one.
+const PART = process.env.TEST_PART === 'all' ? undefined : process.env.TEST_PART, mine = (k) => PART === undefined || +PART === k;
+if (process.env.TEST_PART === undefined) {
+  const { spawn } = await import('node:child_process');
+  const runs = await Promise.all([0, 1, 2, 3].map((k) => new Promise((done) => { let out = ''; const c = spawn(process.execPath, [...process.execArgv, '--no-warnings', fileURLToPath(import.meta.url)], { env: { ...process.env, TEST_PART: String(k) } }); c.stdout.on('data', (d) => (out += d)); c.stderr.on('data', (d) => (out += d)); c.on('close', (code) => done({ code, out })); })));
+  for (const r of runs) process.stdout.write(r.out); if (runs.some((r) => r.code !== 0)) { console.error('TESTS FAILED'); process.exit(1); }
+  console.log('ALL TESTS PASSED!'); process.exit(0);
+}
 const threeUrl = pathToFileURL(path.join(wwwDir, 'vendor/three/build/three.module.js')).href;
 const addonsBase = pathToFileURL(path.join(wwwDir, 'vendor/three/examples/jsm')).href + '/';
 
@@ -42,21 +50,21 @@ const { RailwayNetworkManager } = await import(pathToFileURL(path.join(wwwDir, '
 const { TrainTrafficManager } = await import(pathToFileURL(path.join(wwwDir, 'js/rail/traffic.js')).href);
 const { buildStation } = await import(pathToFileURL(path.join(wwwDir, 'js/world/station.js')).href);
 
-console.log(`1. StationDatabase: ${STATIONS.length} stations loaded, connected components = ${INDIA_RAIL_GRAPH.connectedComponentsCount()}`);
+if (mine(0)) console.log(`1. StationDatabase: ${STATIONS.length} stations loaded, connected components = ${INDIA_RAIL_GRAPH.connectedComponentsCount()}`);
 if (INDIA_RAIL_GRAPH.connectedComponentsCount() !== 1) throw new Error('Rail network graph is disconnected');
 
 const required = ['NDLS','NZM','ANVT','SINA','JAT','SVDK','CDG','ASR','LKO','CNB','AGC','JP','PRYJ','SDAH','HWH','KOAA','PNBE','DNR','GAYA','DHN','ASN','DGR','RNC','BBS','CSMT','MMCT','LTT','BVI','PUNE','ST','BH','BRC','ADI','GNC','RJT','NGP','KOTA','GHY','KYQ','RNY','NBQ','NJP','SGUJ','DBRG','KIR','MAS','MS','SBC','MYS','HYB','SC','BZA','VSKP','CBE','MDU','TVC'];
 for (const c of required) if (!STATION_MAP.has(c)) throw new Error('Missing required station: ' + c);
-console.log(`2. Verified all ${required.length} named Indian railway hubs.`);
+if (mine(0)) console.log(`2. Verified all ${required.length} named Indian railway hubs.`);
 
-for (const [a, b, expectDirect] of [['NDLS', 'SDAH', true], ['MMCT', 'ADI', true], ['GHY', 'ADI', true], ['SINA', 'MAS', false], ['MMCT', 'NDLS', true], ['HWH', 'PNBE', true]]) {
+if (mine(0)) for (const [a, b, expectDirect] of [['NDLS', 'SDAH', true], ['MMCT', 'ADI', true], ['GHY', 'ADI', true], ['SINA', 'MAS', false], ['MMCT', 'NDLS', true], ['HWH', 'PNBE', true]]) {
   const j = planJourney(a, b);
   if (expectDirect && !j.direct.length) throw new Error(`Expected direct train for ${a}->${b}`);
   if (!expectDirect && !j.connecting.length) throw new Error(`Expected connecting journey for ${a}->${b}`);
 }
-console.log('3. Verified direct & multi-leg connecting Journey Planner queries (NDLS-SDAH, MMCT-ADI, GHY-ADI, SINA-MAS, MMCT-NDLS, HWH-PNBE).');
+if (mine(0)) console.log('3. Verified direct & multi-leg connecting Journey Planner queries (NDLS-SDAH, MMCT-ADI, GHY-ADI, SINA-MAS, MMCT-NDLS, HWH-PNBE).');
 
-for (const num of ['12314', '82901', '26401', '12951', '22347']) {
+if (mine(0)) for (const num of ['12314', '82901', '26401', '12951', '22347']) {
   const s = TRAIN_SERVICES.find((x) => x.number === num);
   const route = synthesizeCorridorRoute({ serviceNumber: num });
   const path = new Path(route);
@@ -76,12 +84,12 @@ for (const num of ['12314', '82901', '26401', '12951', '22347']) {
   const audit = tm.fastForward(1200, 0.25, true);
   if (audit.overlaps || audit.spads) throw new Error(`Safety failure on ${num}: ${audit.log.join('; ')}`);
 }
-console.log('4. Passed dispatcher safety audits (0 overlaps, 0 SPADs) on 5 real trunk corridors.');
+if (mine(0)) console.log('4. Passed dispatcher safety audits (0 overlaps, 0 SPADs) on 5 real trunk corridors.');
 
 const am = new AnnouncementManager(null);
 const msg = am.compose('arrive', { number: '12314', name: 'Sealdah Rajdhani Express', category: 'Rajdhani Express', platform: 3, station: 'Sealdah', stationHi: 'सियालदह' });
 if (!msg.en.includes('1 2 3 1 4') || !msg.hi.includes('सियालदह')) throw new Error('Announcement composition failed');
-{
+if (mine(0)) {
   const { existsSync } = await import('node:fs');
   const { serviceVoice } = await import('../www/js/game/paServices.js');
   const checkClips = (kind, data) => {
@@ -111,7 +119,7 @@ if (!msg.en.includes('1 2 3 1 4') || !msg.hi.includes('सियालदह')) 
   }
   for (const kind of ['delay','cancelled','diverted','safety']) checkClips(kind, { number: '22347' });
 }
-console.log('5. Verified bilingual announcements, offline service clips and platforms 1–12.');
+if (mine(0)) console.log('5. Verified bilingual announcements, offline service clips and platforms 1–12.');
 
 const hubRoute = synthesizeCorridorRoute({ stopCodes: ['NDLS', 'SDAH', 'HWH', 'PNBE', 'CSMT', 'MMCT', 'MAS', 'GHY', 'ADI', 'LKO', 'JP', 'SINA', 'SBC', 'BZA', 'BBS', 'CNB'] });
 const hp = new Path(hubRoute), hlay = buildLayout(hubRoute, hp);
@@ -124,8 +132,8 @@ for (const code of MAJOR_STATION_CODES) {
     throw new Error('Missing or generic major station identity for ' + code);
   }
 }
-for (const st of hlay.stations) buildStation(hp, st, st.region, st.index + 1, {});
-console.log(`6. Built distinct 3D meshes & identities for all ${MAJOR_STATION_CODES.length} major hubs.`);
+for (const st of hlay.stations) if (mine(st.index % 4 === 3 ? 1 : st.index % 4)) buildStation(hp, st, st.region, st.index + 1, {});
+if (mine(0)) console.log(`6. Built distinct 3D meshes & identities for all ${MAJOR_STATION_CODES.length} major hubs.`);
 
 const { listBiomeProfiles } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/RegionalBiomeManager.js')).href);
 const { Ground, terrainChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/TerrainGenerator.js')).href);
@@ -139,7 +147,7 @@ const { SkySystem } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env
 const profiles = listBiomeProfiles();
 if (profiles.length < 14) throw new Error('Expected at least 14 regional biome profiles');
 
-for (const [label, from, to, expectRegions] of [
+if (mine(0)) for (const [label, from, to, expectRegions] of [
   ['JAT->SINA', 'JAT', 'SINA', ['foothill', 'himalaya']],
   ['NDLS->SDAH', 'NDLS', 'SDAH', ['gangetic', 'coalbelt', 'bengal']],
   ['CSMT->MAO', 'CSMT', 'MAO', ['konkan']],
@@ -160,7 +168,7 @@ for (const [label, from, to, expectRegions] of [
     if (Object.keys(bw).length < 2) throw new Error(`${label} expected blended transition weights at s=${transS}`);
   }
 }
-console.log('7. Verified all 14 regional biome profiles, Ground terrain chunks & multi-biome smooth transitions.');
+if (mine(0)) console.log('7. Verified all 14 regional biome profiles, Ground terrain chunks & multi-biome smooth transitions.');
 
 // Verify coastal oceans, Kerala backwaters, Assam tea gardens, Dhanbad-Asansol coal belt & Deccan tors
 const testFeature = (fromCode, toCode, fn, tag) => {
@@ -173,16 +181,16 @@ const testFeature = (fromCode, toCode, fn, tag) => {
   }
   if (!hits) throw new Error(`Feature generator ${tag} produced 0 chunks on ${fromCode}->${toCode}`);
 };
-testFeature('RN', 'MAO', buildCoastalChunk, 'Konkan Arabian Sea Coast');
-testFeature('ERS', 'TVC', buildCoastalChunk, 'Kerala Backwaters');
-testFeature('GHY', 'NJP', buildTeaEstateChunk, 'Assam Tea Estates');
-testFeature('GAYA', 'ASN', buildCoalIndustryChunk, 'Dhanbad-Asansol Coal Belt');
-testFeature('SBC', 'MYS', buildPlateauTorsChunk, 'Deccan Granite Tors');
+if (mine(0)) testFeature('RN', 'MAO', buildCoastalChunk, 'Konkan Arabian Sea Coast');
+if (mine(0)) testFeature('ERS', 'TVC', buildCoastalChunk, 'Kerala Backwaters');
+if (mine(0)) testFeature('GHY', 'NJP', buildTeaEstateChunk, 'Assam Tea Estates');
+if (mine(0)) testFeature('GAYA', 'ASN', buildCoalIndustryChunk, 'Dhanbad-Asansol Coal Belt');
+if (mine(0)) testFeature('SBC', 'MYS', buildPlateauTorsChunk, 'Deccan Granite Tors');
 if (!SkySystem) throw new Error('WeatherManager SkySystem missing');
-console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal Industry & Deccan Tor generators.');
+if (mine(0)) console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal Industry & Deccan Tor generators.');
 
 // Verify live Red Signal Clearance Timer (clearEta) + AI deadlock auto-recovery
-{
+if (mine(0)) {
   const r = synthesizeCorridorRoute({ fromCode: 'VSKP', toCode: 'HWH' });
   const p = new Path(r), lay = buildLayout(r, p), net = new RailwayNetworkManager(r, p, lay);
   const s0 = lay.stations[0];
@@ -222,7 +230,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   console.log(`9. Verified Red Signal Clearance Timer (initial ETA ~${info1.clearEta}s <= 60s: "${info1.clearLabel}") & <=60s route clearance (-> aspect ${ns2.sig.aspect}).`);
 }
 // Scenery in alignment coordinates. Sample adjacent 200 m chunks independently.
-{
+if (mine(0)) {
   const { ROUTES } = await import('../www/js/world/route.js');
   const { canalChunk, featureMats } = await import('../www/js/world/features.js');
   const { riverChunk, riverSection, nearWater, crossing } = await import('../www/js/world/waterways.js');
@@ -259,7 +267,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   }
   console.log('10. Verified water seams, river clearance, channel beds and hill streets.');
 }
-{
+if (mine(0)) {
   const { buildWDG4, WDG4_LIVERIES } = await import('../www/js/trains/wdg4.js');
   for (const livery of Object.keys(WDG4_LIVERIES)) {
     const loco = buildWDG4(livery);
@@ -274,7 +282,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   }
   console.log('11. Verified WDG-4 bogies and live cab instruments for all liveries.');
 }
-{
+if (mine(0)) {
   const { TRAINS } = await import('../www/js/trains/database.js');
   const type = TRAINS.wdm3a;
   if (type.liveries[type.defaultLivery].number !== '16556') throw Error('Unexpected WDM-3A livery');
@@ -297,7 +305,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   console.log('12. Verified WDM-3A liveries, six axles, cab gauges and clearance.');
 }
 
-{
+if (mine(0)) {
   const { default: assert } = await import('node:assert/strict');
   const { ROUTES } = await import('../www/js/world/route.js');
   const codes = route => route.stations.map(st => st.code);
@@ -325,7 +333,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   assert.deepEqual(planJourney('JAT','CNB').physicalPath.stations.slice(0,4), ['JAT','VJPJ','SMBX','HRNR']);
   console.log('13. Checked every service for ordered calls and backtracking, both Mumbai corridors and northern connections.');
 }
-{
+if (mine(0)) {
   const { default: assert } = await import('node:assert/strict');
   // Run two real controllers through the Godhra turnout and back onto the main.
   const r = synthesizeCorridorRoute({serviceNumber:'12951'}), p = new Path(r);
@@ -345,19 +353,20 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
     const path = net.graph.sections.filter(x => x.line === 'L1' && x.s1 > head-tm.lengthOf(cat)-1 && x.s0 < head+1).sort((a,b)=>a.s0-b.s0);
     return tm.addAI({no:cat,title:cat,cat,dir:1,stops:new Set(stops),entry:'start',exit:'end'},head,1,path,v);
   }
-  const slow = train('passenger',rec.a0-1450,[i],16), fast = train('rajdhani',rec.a0-3100,[],27);
-  tm.fastForward(100);
-  assert.equal(slow.line, 'L3');
+  // the fast train starts in the signal section behind the slow one; the sections of the open line are of different length
+  const slow = train('passenger',rec.a0-1450,[i],16), behind = Math.min(...[...slow.occ].map(x => x.s0)), fast = train('rajdhani',Math.min(rec.a0-3100,behind-1000),[],27);
+  const until = (ok, most, what) => { let k = 0; while (!ok() && k++ < most) tm.fastForward(1); assert.ok(ok(), what); };
+  until(() => slow.line && slow.line !== 'L1', 160, 'the slow train reaches a loop');
+  const loop = slow.line; assert.ok(loop !== 'L1' && rec.dnLines.includes(loop), 'the slow train waits on a loop: ' + loop);
   assert.equal(slow.holdFor.until, null, 'Timer started during approach');
-  tm.fastForward(95); // Godhra has its seven real lines: the ladder is longer, the train stands ten seconds later
+  until(() => slow.holdFor?.until != null, 160, 'it waits for the fast one'); // Godhra has its seven real lines: long points, slow running
   assert.equal(slow.holdsTaken,1);
   assert.equal(slow.holdFor.train,fast);
   assert.ok(slow.holdFor.until > S.elapsed && slow.holdFor.until <= S.elapsed+90);
-  tm.fastForward(55);
-  assert.equal(slow.holdFor,null);
-  assert.ok(fast.tail > slow.head && tm.has(fast) && tm.has(slow));
-  tm.fastForward(90);
-  assert.equal(slow.line,'L1');
+  until(() => slow.holdFor == null, 90, 'the hold ends within 90 seconds');
+  // the hold ends after 52 seconds at the latest (halts stay under a minute); at a station with long points the fast one is just passing then
+  assert.ok(fast.head > slow.head && tm.has(fast) && tm.has(slow), 'the fast train is past or passing');
+  until(() => slow.line === 'L1', 160, 'back on the main line'); assert.ok(fast.tail > slow.head && tm.has(fast), 'behind the fast train');
   assert.equal(tm.audit.overlaps + tm.audit.spads,0);
 
   // Isolate the player's hold budget from ordinary signal protection.
@@ -366,7 +375,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   fast.head = pl.head-1100; fast.v = 25;
   assert.equal(tm.dispatcher.shouldLoop(pl,rec,true),fast);
   pl.loopFor = fast;
-  tm.dispatcher.afterSet(pl,{kind:'home',station:i},{line:'L3',platform:3});
+  tm.dispatcher.afterSet(pl,{kind:'home',station:i},{line:loop,platform:rec.st.lines.pf[loop]});
   pl.head = rec.st.stop; pl.v = 0;
   tm.dispatcher.updateHold(pl);
   assert.equal(pl.holdFor.until,S.elapsed+30);
@@ -378,7 +387,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   assert.equal(tm.dispatcher.shouldLoop(pl,rec,true),null);
   console.log('14. Verified a live main–loop–main overtake, release, timeout, Vande Bharat cap and Rajdhani priority.');
 }
-{
+if (mine(0)) {
   const { default: assert } = await import('node:assert/strict');
   const { buildLHB, buildICF } = await import('../www/js/trains/coaches.js');
   const { setDestination, disposeDestination } = await import('../www/js/trains/coachBoards.js');
@@ -417,7 +426,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   [a,b,c].forEach(disposeDestination);
   console.log('15. Verified LHB and ICF coach clearance, door layout, route plates, reversed AI clones and partial journeys.');
 }
-{
+if (mine(1)) {
   const {default:assert} = await import('node:assert/strict');
   const {buildConsist, FORMATIONS} = await import('../www/js/trains/database.js');
   const {planStop, readFormation, evaluateStop, platformFace, approach, formationChanged, STOP_CONFIG} = await import('../www/js/game/stopping.js');
@@ -521,7 +530,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   assert.equal(scene.children.length,0);
   console.log('16. Verified live vehicle order, physical markers, door alignment, short platforms, approach speeds and accuracy in both directions across 12 consists.');
 }
-{
+if (mine(1)) {
   const {default:assert} = await import('node:assert/strict');
   const {prepareTrack,railBridges,contacts,wheelEnvironment,makeRailHit} = await import('../www/js/game/railSound.js');
   const track = prepareTrack({
@@ -565,7 +574,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   assert.ok(samples('truss').length>samples('canal').length);
   console.log('17. Verified axle contacts, turnouts, bridge timing and resonance in both directions.');
 }
-{
+if (mine(1)) {
   const {default:assert} = await import('node:assert/strict');
   const {Session} = await import('../www/js/game/session.js');
   const {ROUTES} = await import('../www/js/world/route.js');
@@ -631,7 +640,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   console.log('18. Verified repeated station jumps, single-line tokens, dwell, schedule and traffic on final approach.');
 }
 // real lines from map data: track, stations, bridges and an hour of traffic on every one of them
-{
+if (mine(2)) {
   const { readFileSync } = await import('node:fs'), { REAL } = await import(pathToFileURL(path.join(wwwDir, 'js/data/real/lines.js')).href);
   const { decodeLine } = await import('../www/js/world/corridor.js');
   let trains = 0; for (const route of Object.values(REAL)) {
@@ -650,7 +659,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   console.log(`19. Verified ${Object.keys(REAL).length} real lines: stations, bridges and an hour of busy traffic without a conflict (${trains} trains besides the player's).`);
 }
 // Route indication, signal orientation and track assembly regression checks.
-{
+if (mine(2)) {
   const assert = (await import('node:assert/strict')).default;
   const { buildSignal } = await import('../www/js/world/features.js');
   const { initTrackMaterials,trackChunk,netTrackChunk } = await import('../www/js/world/track.js');
@@ -747,7 +756,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
 
 // Regression checks for open platform ends and folded roads. Use the actual
 // station cross sections and classic highway cut points, including curves.
-{
+if (mine(3)) {
   const assert = (await import('node:assert/strict')).default;
   const { ROUTES } = await import('../www/js/world/route.js');
   const { Ground } = await import('../www/js/world/terrain.js');
@@ -837,7 +846,7 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   console.log('Verified',decks,'classic platforms, their floors and faces, and',roadsChecked,'continuous highway meshes.');
 }
 // Build every Bihar station with the same platform layout as the drive.
-{
+if (mine(2)) {
   const { REAL } = await import('../www/js/data/real/lines.js');
   const { stationBridges, stationMaterials, turnShift, frameAt } = await import('../www/js/world/station.js');
   const { turnedPath } = await import('../www/js/rail/network.js');
@@ -921,4 +930,4 @@ console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal
   }
   console.log('Verified',count,'Bihar station builds, yard clearance and both directions at Samastipur.');
 }
-console.log('ALL TESTS PASSED!');
+if (PART === undefined) console.log('ALL TESTS PASSED!');

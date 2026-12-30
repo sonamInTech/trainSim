@@ -35,7 +35,8 @@ Reading a satellite picture: Esri allows drawing from World Imagery inside its o
 
 # Stations of the classic lines and the All-India network
 
-`pins.json` holds the position of all 371 stations. `fetch_india.py` and `fetch_rail.py` fetch the map tables, `town_map.py` lays the map
+`pins.json` holds the position of all 392 stations, `platforms.json` the real number of platforms with its source (`platforms.py` writes it into
+`www/js/data/stations.json`). `fetch_india.py` and `fetch_rail.py` fetch the map tables, `town_map.py` lays the map
 round each station out along its railway, `town_land.py` adds heights, land cover and colours, `pack_towns.py` writes
 `assets/real/towns/p*.json` and `data/real/towns.js`. `edges.mjs` lists the pairs of neighbours and `film.py` writes `film.json`: the land beside
 the true railway between them. Changed a pin? Make that station's map again, then `pack_towns.py` and `film.py`. Check with

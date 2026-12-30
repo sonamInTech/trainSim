@@ -246,10 +246,13 @@ export class PlayerTrain extends NetTrain {
 
 /* ---------------- timetable ---------------- */
 export class TrainTimetableManager {
-  constructor(tm, routeId, clock, density, seed) {
+  constructor(tm, routeId, clock, density, seed, at = 0) {
     this.tm = tm; this.list = []; const net = tm.net, r = rng(seed);
-    const sts = net.stations, L = net.L, hasBranch = net.stations.some((x) => x.junction);
-    const stationCodes = new Set(sts.map((x) => x.st.code || x.st.id));
+    // on a long line only the stretch round the player has trains: from lo to hi, which moves on with him. Beyond it nobody sees them
+    const long = net.L > 52000, cut = (s) => { for (const x of net.stations) if (s > x.a0 - 900 && s < x.b0 + 900) return s < x.st.s ? x.a0 - 900 : x.b0 + 900; return s; };
+    this.at = at; this.lo = long && at > 17000 ? Math.max(0, cut(at - 13000)) : 0; this.hi = long && at < net.L - 29000 ? Math.min(net.L, cut(at + 25000)) : net.L;
+    const sts = net.stations.filter((x) => x.st.s >= this.lo && x.st.s <= this.hi), L = net.L, hasBranch = this.hi === L && net.stations.some((x) => x.junction);
+    const whole = net.stations, stationCodes = new Set(whole.map((x) => x.st.code || x.st.id)), w0 = whole.indexOf(sts[0]), w1 = whole.indexOf(sts[sts.length - 1]);
     let pool = SERVICES[routeId];
     const stopMaps = new Map();
     if (!pool) {
@@ -258,8 +261,9 @@ export class TrainTimetableManager {
       for (const s of TRAIN_SERVICES) {
         const hit = s.stops.filter((st) => stationCodes.has(st.code));
         if (hit.length >= 2) {
-          const iA = sts.findIndex((x) => (x.st.code || x.st.id) === hit[0].code);
-          const iB = sts.findIndex((x) => (x.st.code || x.st.id) === hit[hit.length - 1].code);
+          const iA = whole.findIndex((x) => (x.st.code || x.st.id) === hit[0].code);
+          const iB = whole.findIndex((x) => (x.st.code || x.st.id) === hit[hit.length - 1].code);
+          if (sts.length && (Math.max(iA, iB) < w0 + 1 || Math.min(iA, iB) > w1 - 1)) continue; // it does not come through this stretch
           const dir = iB >= iA ? 1 : -1;
           matched.push({ dir, def: [s.number, s.name, s.catKey in CATS ? s.catKey : 'express', s.stopSet, s.category] });
           stopMaps.set(s.number, s.stopSet);
@@ -267,9 +271,9 @@ export class TrainTimetableManager {
       }
       const dn = matched.filter((m) => m.dir > 0).map((m) => m.def);
       const up = matched.filter((m) => m.dir < 0).map((m) => m.def);
-      const firstSt = sts[0]?.st.name || 'Origin', lastSt = sts[sts.length - 1]?.st.name || 'Destination';
-      if (!dn.length) dn.push(['12314', `${firstSt}–${lastSt} Express`, 'superfast'], ['63234', `${firstSt}–${lastSt} MEMU`, 'memu']);
-      if (!up.length) up.push(['12313', `${lastSt}–${firstSt} Express`, 'superfast'], ['63233', `${lastSt}–${firstSt} MEMU`, 'memu']);
+      const firstSt = sts[0]?.st.name || whole[0]?.st.name || 'Origin', lastSt = sts[sts.length - 1]?.st.name || whole[whole.length - 1]?.st.name || 'Destination', own = 6 * (Math.floor(at / 9000) % 40);
+      if (!dn.length) dn.push(...[0, 2, 4].flatMap((q) => [[String(12314 + own + q), `${firstSt}–${lastSt} Express`, 'superfast'], [String(63234 + own + q), `${firstSt}–${lastSt} MEMU`, 'memu']]));
+      if (!up.length) up.push(...[0, 2, 4].flatMap((q) => [[String(12313 + own + q), `${lastSt}–${firstSt} Express`, 'superfast'], [String(63233 + own + q), `${lastSt}–${firstSt} MEMU`, 'memu']]));
       pool = { dn, up, branch: [] };
     }
     const per = DENSITY[density] || DENSITY.normal, gap = 3600 / (per.perHour * (net.double ? 1 : 0.6)); // single line carries fewer trains
@@ -293,7 +297,7 @@ export class TrainTimetableManager {
       const exit = branch ? (bdir < 0 ? 'start' : 'branch') : dir > 0 ? 'end' : 'start';
       const forcedStops = def[3] || stopMaps.get(no);
       const stops = new Set();
-      for (const s of sts) {
+      for (const s of whole) {
         const code = s.st.code || s.st.id, sz = s.st.size;
         if (forcedStops) { if (forcedStops.has(code)) stops.add(s.index); }
         else if (c.stops === 'all' || (c.stops === 'medium' && sz !== 'small') || (c.stops === 'major' && sz === 'major') || (branch && s.junction)) stops.add(s.index);
@@ -306,19 +310,19 @@ export class TrainTimetableManager {
   }
   // planned times at each station from cruise running plus dwell (what "late" is measured against)
   schedule(svc) {
-    const net = this.tm.net, c = CATS[svc.cat], L = net.L, v = Math.min(c.vmax, net.route.lineSpeed) / 3.6 * 0.82, out = [];
-    const startS = svc.entry === 'end' ? L : svc.entry === 'branch' ? L : 0;
+    const net = this.tm.net, c = CATS[svc.cat], L = this.hi, v = Math.min(c.vmax, net.route.lineSpeed) / 3.6 * 0.82, out = [];
+    const startS = svc.entry === 'end' ? L : svc.entry === 'branch' ? L : this.lo;
     let t = svc.tEntry, s = startS;
-    const order = [...net.stations].sort((a, b) => (a.st.s - b.st.s) * svc.dir);
+    const order = net.stations.filter((x) => x.st.s >= this.lo && x.st.s <= L).sort((a, b) => (a.st.s - b.st.s) * svc.dir);
     for (const r of order) { const d = Math.abs(r.st.s - s); t += d / v; const stop = svc.stops.has(r.index); out.push({ i: r.index, arr: t, dep: t + (stop ? c.dwell : 0), stop }); t += stop ? c.dwell + 25 : 0; s = r.st.s; }
-    out.exit = t + Math.abs((svc.exit === 'end' || svc.exit === 'branch' ? L : 0) - s) / v;
+    out.exit = t + Math.abs((svc.exit === 'end' || svc.exit === 'branch' ? L : this.lo) - s) / v;
     return out;
   }
   // where the service should be at clock time t, from its plan
   planned(svc, t) {
-    const net = this.tm.net, c = CATS[svc.cat], v = Math.min(c.vmax, net.route.lineSpeed) / 3.6 * 0.82, L = net.L, sc = svc.sched;
+    const net = this.tm.net, c = CATS[svc.cat], v = Math.min(c.vmax, net.route.lineSpeed) / 3.6 * 0.82, L = this.hi, sc = svc.sched;
     if (t < svc.tEntry || t > sc.exit) return null;
-    let s = svc.entry === 'start' ? 0 : L, tt = svc.tEntry;
+    let s = svc.entry === 'start' ? this.lo : L, tt = svc.tEntry;
     for (const e of sc) { const st = net.stations[e.i].st; if (t <= e.arr) return { s: s + svc.dir * v * (t - tt), at: null }; if (t <= e.dep) return { s: st.s, at: e.i }; s = st.s; tt = e.dep; }
     return { s: s + svc.dir * v * (t - tt), at: null };
   }
@@ -330,7 +334,7 @@ export class StationManager {
   platformOf(train, i) { for (const sec of train.path) if (sec.station === i && sec.platform) return sec.platform; for (const sec of train.occ) if (sec.station === i && sec.platform) return sec.platform; return null; }
   occupants(i) { const out = {}; for (const sec of this.net.graph.sections) if (sec.station === i && sec.platform) { const h = sec.holder(); if (h) out[sec.platform] = h; } return out; }
   lineFree(i, line, train) {
-    for (const sec of this.net.graph.sections) if (sec.station === i && sec.line === line && sec.platform && !sec.freeFor(train.id)) return false;
+    const M = (this.secs ||= new Map()), key = i + line; let L = M.get(key); if (!L) M.set(key, L = this.net.graph.sections.filter((sec) => sec.station === i && sec.line === line && sec.platform)); for (const sec of L) if (!sec.freeFor(train.id)) return false;
     const pr = this.net.stations[i].promises.get(line); return !pr || pr === train.id;
   }
   // single line "line clear": the next station reserves a line for an approaching train, always keeping one line
@@ -521,10 +525,13 @@ export class TrainSpawnManager {
   canPlace(path, head, len, dir, id) {
     const lo = Math.min(head, head - dir * len), hi = Math.max(head, head - dir * len);
     for (const sec of path) if (sec.s1 > lo && sec.s0 < hi && !sec.freeFor(id)) return false;
-    for (const o of this.tm.all()) { const a = Math.min(o.head, o.tail), b = Math.max(o.head, o.tail); if (o.path.some((s) => path.includes(s)) && b > lo - 1200 && a < hi + 1200) return false; }
+    for (const o of this.tm.all()) { const a = Math.min(o.head, o.tail), b = Math.max(o.head, o.tail); if (o.path.some((s) => path.includes(s)) && b > lo - 2800 && a < hi + 2800) return false; }
     return true;
   }
   tryEntry(svc) {
+    const T = this.tm.timetable; if (svc.entry === 'start' ? T.lo > 0 : T.hi < this.net.L) { // out on the line, where nobody looks
+      for (let k = 0; k < 6; k++) { const s = svc.dir > 0 ? T.lo + 400 + k * 650 : T.hi - 400 - k * 650; if (this.placeOnLine(svc, s)) return true; } return false;
+    }
     const e = this.entryPath(svc); if (!e) return false;
     const cam = this.tm.session.app.camera.position, p = this.net.path.world(e.head, e.path[0].d(e.head), 0);
     if (Math.hypot(p.x - cam.x, p.z - cam.z) < 700) return false;
@@ -556,7 +563,7 @@ export class TrainSpawnManager {
     const secs = net.graph.sections.filter((sec) => (sec.line === line || (line === 'B' && sec.kind === 'branch')) && sec.s1 > Math.min(head, head - dir * len) - 1 && sec.s0 < Math.max(head, head - dir * len) + 1).sort((a, b) => (a.s0 - b.s0) * dir);
     if (!secs.length || !this.canPlace(secs, head, len, dir, null)) return false;
     for (let k = 0; k < secs.length - 1; k++) if (net.sigAtExit(secs[k], dir)) return false;
-    { const last = secs[secs.length - 1], end = dir > 0 ? last.s1 : last.s0; if (net.sigAtExit(last, dir) && (end - head) * dir < 300) return false; }
+    let halt = 1e9; { const last = secs[secs.length - 1], end = dir > 0 ? last.s1 : last.s0; if (net.sigAtExit(last, dir) && (halt = (end - head) * dir) < 300) return false; } // no faster than it can stop at the next signal
     const pl = this.tm.player;
     if (pl) {
       const sameTrack = secs.some((x) => pl.path.includes(x)) || (line === 'L1' && dir > 0);
@@ -565,7 +572,7 @@ export class TrainSpawnManager {
     }
     const toks = new Set(secs.map((x) => x.token).filter(Boolean)); for (const tok of toks) if (tok.dir !== 0 && tok.dir !== dir) return false;
     // a single-line train between stations must also have its next station able to receive it
-    const t = this.tm.addAI(svc, head, dir, secs, Math.min(CATS[svc.cat].vmax, speedLimitAt(net.route, net.layout, head)) / 3.6 * 0.85);
+    const t = this.tm.addAI(svc, head, dir, secs, Math.min(Math.min(CATS[svc.cat].vmax, speedLimitAt(net.route, net.layout, head)) / 3.6 * 0.85, Math.sqrt(0.6 * Math.max(1, halt - 90))));
     for (const tok of toks) { tok.dir = dir; tok.holders.add(t.id); t.tokens.add(tok); }
     if (toks.size) { const tok = [...toks][0], j = dir > 0 ? tok.to : tok.from; if (j !== null && j !== undefined && !this.tm.stations.promise(t, j)) { this.tm.removeAI(t); return false; } }
     return true;
@@ -616,7 +623,7 @@ export class TrainTrafficManager {
       if (!this.net.double) this.stations.promise(this.player, opts.approachIndex);
     }
     this.enabled = !session.attract || this.net.double;
-    this.timetable = new TrainTimetableManager(this, this.net.route.id, session.clock, this.density, Math.floor(session.clock / 900) * 31 + this.net.route.id.length * 7);
+    this.timetable = new TrainTimetableManager(this, this.net.route.id, session.clock, this.density, Math.floor(session.clock / 900) * 31 + this.net.route.id.length * 7, session.s);
     if (session.attract) this.timetable.list = this.timetable.list.filter((s) => s.dir < 0 && !s.fromBranch && !s.toBranch);
     this.job = null; this.built = 0; this.templates = new Map(); this.lite = !!session.world.lite;
     // one model per train type, cloned for every train of that type (shared geometry and textures). On phones the two
@@ -749,6 +756,11 @@ export class TrainTrafficManager {
           }
         }
       }
+      // the stretch with trains moves on with the player; those left far behind or gone far ahead are out of the game
+      { const T = this.timetable; if ((T.lo > 0 || T.hi < net.L) && Math.abs(S.s - T.at) > 9000) {
+        const N = new TrainTimetableManager(this, net.route.id, S.clock, this.density, Math.floor(S.s / 1000) * 31 + net.route.id.length * 7, S.s); N.list = N.list.filter((x) => x.tEntry > S.clock && !this.ai.some((t) => t.no === x.no)); this.timetable = N;
+        for (const t of [...this.ai]) if (t.state === 'stabled' ? false : t.head < N.lo - 4000 && t.tail < N.lo - 4000 || t.head > N.hi + 4000 && t.tail > N.hi + 4000) this.removeAI(t);
+      } }
       // boundary entries from the timetable
       for (const svc of this.timetable.list) if (!svc.spawned && svc.tEntry <= S.clock && this.ai.filter((x) => x.state !== 'stabled').length < this.cap) { if (this.spawner.tryEntry(svc)) svc.spawned = true; else if (S.clock - svc.tEntry > 1800) svc.spawned = svc.done = true; }
       if ((this.dispT = (this.dispT || 0) + dt) > 0.25) { this.dispT = 0; this.dispatcher.tick(); }
@@ -811,16 +823,17 @@ export class TrainTrafficManager {
   // booked onto that line will stop (the board nearest each coach's centre shows its code). Blank if none is due.
   updateCoachBoards() {
     const S = this.session, W = S.world; if (!W || !W.stations || S.attract) return;
-    const lineAt = (t, i) => { for (const sec of t.path) if (sec.station === i && sec.platform) return sec.line; for (const sec of t.occ) if (sec.station === i && sec.platform) return sec.line; return null; };
+    const lineAt = (t, i) => this.stations.platformOf(t, i);
     const halts = (t, i) => t.isPlayer ? (!(S.mission || S.scheduledMode) || S.required.includes(i) || i === S.fromIdx || i === S.toIdx) : t.state !== 'stabled' && t.stopsAt(i) && !t.served.has(i);
     for (const [i, api] of W.stations) {
+      api.clock?.(S.clock); // the clocks on its platforms
       if (!api.cgs || !api.cgs.length) continue;
       const rec = this.net.stations[i]; if (!rec || Math.abs(rec.st.s - S.s) > 2500) continue;
       for (const face of api.cgs) {
         if (face.group?.visible === false) continue;
         let best = null;
         for (const t of this.all()) {
-          if (!halts(t, i) || lineAt(t, i) !== face.line) continue;
+          if (!halts(t, i) || lineAt(t, i) !== face.pf) continue;
           const stop = t.isPlayer ? S.stations[i].stop : t.stopPoint(rec), d = (stop - t.head) * t.dir;
           if (d < -40) continue;
           if (!best || d < best.d) best = { t, d, stop };

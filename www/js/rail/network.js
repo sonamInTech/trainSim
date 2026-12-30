@@ -9,9 +9,10 @@
 //   RouteReservationManager  finds signal-to-signal routes and reserves them
 //   InterlockingManager  switch locks, fouling zones, single-line tokens, conflicting-route checks
 //   SignalSystem  aspects (R / Y / G) and junction route indicators from occupancy + routes
-import { LINE_DS, LADDER } from '../world/route.js';
+import { LINE_DS, LADDER, LEFT_LADDER } from '../world/stationTracks.js';
 import { HANG } from '../world/bridgeLayout.js';
-export const LINE_D = { L1: LINE_DS[0], L2: LINE_DS[1], L3: LINE_DS[2], L4: LINE_DS[3], L5: LINE_DS[4], L6: LINE_DS[5], L7: LINE_DS[6], L8: LINE_DS[7], L9: LINE_DS[8], L10: LINE_DS[9], G1: LINE_DS[5] };
+// lateral place of every line: L1, L2 ... from the main line to the right, K1, K2 ... to the left (only big stations have those)
+export const LINE_D = { ...Object.fromEntries(LINE_DS.map((d, i) => ['L' + (i + 1), d])), ...Object.fromEntries(LINE_DS.slice(0, 14).map((_, i) => ['K' + (i + 1), +(-LINE_DS[i + 1] - (i & 1 ? 0 : 6.7)).toFixed(2)])), G1: LINE_DS[5] };
 export const SIG_OFF = 2.9; // signal posts stand on the driver's (left) side of their track
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : (1 - Math.cos(Math.PI * t)) / 2);
 const key = (line, s, dir) => `${line}:${s.toFixed(1)}:${dir}`;
@@ -70,25 +71,30 @@ export class RailwayNetworkManager {
     const R = this.route, L = this.L, dbl = this.double, G = this.graph;
     const lines = {}; for (const k of Object.keys(LINE_D)) lines[k] = { d: LINE_D[k], ext: [], bp: new Set() };
     lines.L1.ext.push([0, L]); if (dbl) lines.L2.ext.push([0, L]);
-    const turnouts = [], brSpec = [], NAMES = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10'];
+    const turnouts = [], brSpec = [];
     for (const st of this.layout.stations) {
       // turnout ladders: line k -> k+1 on the approach (ending 25 m + yardLead before the platforms), mirrored after the starters
-      const n = st.nLines, lns = NAMES.slice(0, n), yLead = st.yardLead || 0, A = Math.max(14, st.s0 - 25 - yLead - st.ladder), B = st.s1 + 60;
-      const appr = [], dep = []; let x = A;
+      const main = st.main || 1, n = st.nLines - main + 1, lns = Array.from({ length: n }, (_, k) => 'L' + (k + 1)), left = ['L1', ...Array.from({ length: main - 1 }, (_, k) => 'K' + (k + 1))], yLead = st.yardLead || 0, E = st.s0 - 25 - yLead, A = Math.max(14, E - st.ladder), B = st.s1 + 60;
+      const appr = [], dep = []; let x = Math.max(14, E - (st.fan ? st.fan.right : st.ladder));
       for (let k = 0; k < n - 1; k++) { appr.push([lns[k], x, lns[k + 1], x + LADDER[k], k === 0 ? 'cross' : 'loop', st.index]); x += LADDER[k] + 6; }
       let y = B; for (let k = n - 2; k >= 0; k--) { dep.push([lns[k + 1], y, lns[k], y + LADDER[k], k === 0 ? 'cross' : 'loop', st.index]); y += LADDER[k] + 6; }
+      const right = [...appr]; if (main > 1) { // the points to the left of the main line, mirrored
+        x = E - st.fan.left; for (let k = 0; k < main - 1; k++) { appr.push([left[k], x, left[k + 1], x + LEFT_LADDER[k], 'loop', st.index]); x += LEFT_LADDER[k] + 6; }
+        let z = B; for (let k = main - 2; k >= 0; k--) { if (!k) z = B + st.fan.left - LEFT_LADDER[0]; dep.push([left[k + 1], z, left[k], z + LEFT_LADDER[k], 'loop', st.index]); z += LEFT_LADDER[k] + 6; } y = Math.max(y, z);
+      }
       const junction = R.branch && R.branch.at === st.id, yard = st.gD !== null && st.gD !== undefined, big = st.size === 'major' ? 1 : st.size === 'medium' ? 0.7 : 0.45;
       const gD = st.gD ?? (LINE_DS[n - 1] + 5.3);
-      const rec = { st, index: st.index, cL: st.platLen * (0.32 + 0.18 * big), a0: A, b0: y - 6, junction, yard, lines: lns, plats: st.plats, outer: lns[n - 1], gD, promises: new Map(), appr, dep };
+      const rec = { st, index: st.index, cL: st.platLen * (0.32 + 0.18 * big), a0: A, b0: y - 6, junction, yard, lines: [...lns, ...left.slice(1)], plats: st.plats, outer: lns[n - 1], gD, promises: new Map(), appr, dep };
       this.stations.push(rec);
       for (let k = 1; k < n; k++) {
         const ln = lns[k]; if (dbl && ln === 'L2') continue;
-        const start = appr[k - 1][3], endT = dep.find((t) => t[0] === ln); let end = endT ? endT[1] : B;
+        const start = right[k - 1][3], endT = dep.find((t) => t[0] === ln); let end = endT ? endT[1] : B;
         if (k === n - 1 && junction) { const zoneEnd = st.s + 160 + 520 * (st.size === 'major' ? 1 : st.size === 'medium' ? 0.6 : 0.25); rec.bDiv = Math.max(rec.b0 + 120, Math.min(zoneEnd, L - 260)); end = rec.bDiv; brSpec.push(rec); }
         lines[ln].ext.push([start, end]);
       }
+      for (let k = 1; k < main; k++) lines[left[k]].ext.push([appr.find((t) => t[2] === left[k])[3], dep.find((t) => t[0] === left[k])[1]]);
       turnouts.push(...appr, ...dep);
-      if (yard) { const o = rec.outer, s0 = appr[n - 2][3] + 8; rec.g0 = n % 2 === 0 ? Math.min(st.s0 - 14, s0 + 70) : s0 + 60; rec.g1 = st.s1 - 10; lines.G1.ext.push([rec.g0, rec.g1]); turnouts.push([o, s0, 'G1', rec.g0, 'siding-t', st.index]); }
+      if (yard) { const o = rec.outer, s0 = right[n - 2][3] + 8; rec.g0 = n % 2 === 0 ? Math.min(st.s0 - 14, s0 + 70) : s0 + 60; rec.g1 = st.s1 - 10; lines.G1.ext.push([rec.g0, rec.g1]); turnouts.push([o, s0, 'G1', rec.g0, 'siding-t', st.index]); }
     }
     const inExt = (ln, s) => lines[ln].ext.some(([a, b]) => s >= a - 0.01 && s <= b + 0.01);
     // ---- signals (positions first: they are section boundaries) ----
@@ -99,7 +105,8 @@ export class RailwayNetworkManager {
     if (st0 && !this.layout.signals.some((x) => x.type === 'home' && x.station === 0)) addSig({ s: Math.max(6, st0.a0 - 30), dir: 1, line: 'L1', kind: 'home', station: 0 });
     const upLine = dbl ? 'L2' : 'L1', autos = this.layout.signals.filter((x) => x.type === 'auto');
     // double line: down trains use the odd lines (L1, L3, L5), up trains the even ones; single line: any line, either way
-    const dnLines = (rec) => rec.lines.filter((l, i) => !dbl || i % 2 === 0), upLines = (rec) => rec.lines.filter((l, i) => !dbl || i % 2 === 1);
+    // a big station: down trains use the main and what lies left of it, up trains the other side, so they do not cross each other's way
+    const wide = (rec) => dbl && rec.lines.includes('K1'), dnLines = (rec) => rec.lines.filter((l, i) => !dbl || (wide(rec) ? l === 'L1' || l[0] === 'K' : i % 2 === 0)), upLines = (rec) => rec.lines.filter((l, i) => !dbl || (wide(rec) ? l !== 'L1' && l[0] === 'L' : i % 2 === 1));
     for (const rec of this.stations) {
       const st = rec.st, i = rec.index; rec.dnLines = dnLines(rec); rec.upLines = upLines(rec);
       for (const ln of rec.dnLines) if (ln !== 'L1') addSig({ s: st.s1 + 40, dir: 1, line: ln, kind: 'starter', station: i });
@@ -133,7 +140,7 @@ export class RailwayNetworkManager {
         if (dbl && ln === 'L2' && !link) dirs = 'up';
         const main = ln === 'L1' || (dbl && ln === 'L2'), vmax = main ? 999 : ln === 'G1' ? 15 : 50;
         const gOff = ln === 'G1' && rec ? rec.gD : def.d;
-        const sec = G.add({ kind: ln === 'G1' ? 'siding' : rec && rec.junction && ln === rec.outer && s0 >= rec.b0 - 0.01 ? 'branch' : main ? 'main' : 'loop-line', line: ln, s0, s1, d0: gOff, d1: gOff, dirs, vmax, station: rec ? rec.index : null, platform: inPlat ? (ln === 'G1' ? null : +ln.slice(1)) : null });
+        const sec = G.add({ kind: ln === 'G1' ? 'siding' : rec && rec.junction && ln === rec.outer && s0 >= rec.b0 - 0.01 ? 'branch' : main ? 'main' : 'loop-line', line: ln, s0, s1, d0: gOff, d1: gOff, dirs, vmax, station: rec ? rec.index : null, platform: inPlat ? (ln === 'G1' ? null : (rec.st.lines ? rec.st.lines.pf[ln] : +ln.slice(1)) || null) : null });
         if (prev && Math.abs(prev.s1 - s0) < 0.01) G.link(prev, sec);
         nIn.set(`${ln}:${s1.toFixed(1)}`, sec); nOut.set(`${ln}:${s0.toFixed(1)}`, sec); prev = sec;
       }
@@ -199,9 +206,15 @@ export class RailwayNetworkManager {
     const P = (this._portals ||= new Map()); if (P.has(k)) return P.get(k); let r = null; const s = k * 45, on = this.graph.at(s).filter((t) => s >= t.s0 && s <= t.s1 && t.kind !== 'branch'), lines = on.filter((t) => t.line);
     if (this.route.electrified !== false && lines.length >= 3 && !(this.route.tunnels || []).some((t) => s > t.s0 - 6 && s < t.s1 + 6) && !this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 3) && !(this.noPortal && this.noPortal(s))) {
       const d = on.map((t) => t.d(s)), side = [Math.min(...d) - 3.3, Math.max(...d) + 3.3]; let [a, z] = side, roof = false; for (let q = a - 0.6; q <= z + 0.6 && !roof; q += 0.8) roof = this.roofAt(s, q);
-      if (this.yards) { a = this.yards.clear(s, a, -1); z = this.yards.clear(s, z, 1); } if (!roof && a !== null && z !== null && z - a < 60) r = { a, z, ds: on.map((t) => { const q = t.d(s), free = (side) => on.every((o) => o === t || Math.abs(o.d(s) - q - side * 2.65) > 1.85); return { d: q, arm: !!t.line && t.kind !== 'siding', side: free(1) ? 1 : -1 }; }) };
+      if (this.yards) { a = this.yards.clear(s, a, -1); z = this.yards.clear(s, z, 1); } const posts = !roof && a !== null && z !== null ? this.portalPosts(s, a, z, d) : null; if (posts) r = { a, z, posts, ds: on.map((t) => { const q = t.d(s), free = (side) => on.every((o) => o === t || Math.abs(o.d(s) - q - side * 2.65) > 1.85); return { d: q, arm: !!t.line && t.kind !== 'siding', side: free(1) ? 1 : -1 }; }) };
     }
     P.set(k, r); return r;
+  }
+  // uprights of a portal: at both ends, and over a wide yard also between two tracks that leave room, at most 48 m apart
+  portalPosts(s, a, z, ds) {
+    const P = [a], free = (q) => ds.every((d) => Math.abs(d - q) > 2.55) && !(this.yards && this.yards.at(s, q, 2.55) < 2.55); let last = a, best = null;
+    if (z - a > 48) for (let q = a + 6; q < z - 6; q += 0.5) { if (q - last > 48) { if (best === null) return null; P.push(last = best); best = null; if (z - last <= 48) break; } if (q - last > 14 && free(q)) best = q; }
+    if (z - last > 48) { if (best === null || z - best > 48) return null; P.push(best); } P.push(z); return P;
   }
   mastSide(s, d, sec = null) {
     if (this.portalAt(Math.round(s / 45)) || this.route.bridges.some((b) => HANG[b.kind] && Math.abs(s - b.s) < b.len / 2)) return 0; // in a truss the wires hang from the truss
@@ -277,7 +290,7 @@ export class RouteReservationManager {
     const net = this.net, out = [], dir = sg.dir;
     if (!sg.entry) return out;
     const walk = (sec, path) => {
-      if (path.length > 44) return;
+      if (path.length > 90) return;
       const p = path.concat(sec), end = net.sigAtExit(sec, dir);
       if (end) { out.push({ path: p, next: end, exit: false }); return; }
       const nx = (dir > 0 ? sec.next : sec.prev).filter((n) => n.allows(dir));

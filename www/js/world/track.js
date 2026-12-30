@@ -454,7 +454,7 @@ export function* netTrackGen(path, s0, s1, net, { bridges = [], electrified = tr
   }
   addMasts(g, ohe, M);
   if (electrified) for (let k = Math.ceil(s0 / SPAN); k * SPAN < s1 - 0.001; k++) { // portals over the yards
-    const po = net.portalAt(k); if (!po) continue; yield; const at = path.at(k * SPAN, {}), [main, brace] = portalGeo(po.ds, po.a, po.z, M.lite);
+    const po = net.portalAt(k); if (!po) continue; yield; const at = path.at(k * SPAN, {}), [main, brace] = portalGeo(po.ds, po.a, po.z, M.lite, po.posts);
     for (const [q, cast] of [[main, true], [brace, false]]) if (q) { q.rotateY(-at.h); q.translate(at.x, at.y, at.z); const o = new THREE.Mesh(q, M.mast); o.castShadow = cast; o.receiveShadow = true; if (q === brace) { o.userData.nearOnly = 230; o.userData.nearAt = new THREE.Vector3(at.x, at.y, at.z); } g.add(o); yield; }
   }
   if (ohe.pos.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(ohe.pos, 3)); wg.setAttribute('aOff', new THREE.Float32BufferAttribute(ohe.off, 3)); if (ohe.tun) wg.setAttribute('aTun', new THREE.Float32BufferAttribute(ohe.tun, 2)); wg.setIndex(ohe.idx); wg.computeVertexNormals(); g.add(new THREE.Mesh(wg, M.wire)); }

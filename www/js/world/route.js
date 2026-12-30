@@ -4,6 +4,7 @@ import { fitStations, townProfile } from './townMap.js';
 import { REAL } from '../data/real/lines.js';
 export { REAL };
 import { planCities } from './cityPlan.js';
+import { LINE_DS, MAX_LINES, STATION_LINES, mainAt, fans, platSpecs, stationLines, ladderLen } from './stationTracks.js';
 // Route definitions and continuous track alignment. The alignment is integrated from
 // straights and constant-radius curves joined by linear curvature transitions (clothoid-like),
 // with a smoothed vertical profile. Sampled every metre; everything else queries by distance s.
@@ -190,34 +191,10 @@ export class Path {
   }
 }
 
-// Station track layout shared by the network, the station builder and the town planner.
-// Lines L1..Ln sit at fixed offsets; pairs of lines 5.3 m apart are separated by island platforms:
-//   PF1 | L1 L2 | island PF2·3 | L3 L4 | island PF4·5 (or side PF4) | L5 L6 | side PF6
-export const LINE_DS = [0, 5.3, 17.3, 22.6, 34.6, 39.9, 51.9, 57.2, 69.2, 74.5];
-export const STATION_LINES = { halt: 2, small: 4, medium: 5, suburban: 6, major: 6, junction: 8, terminal: 10 };
-export const LADDER = [60, 90, 60, 90, 60, 90, 60, 90, 60]; // turnout lengths between neighbouring lines (5.3 m and 12 m shifts)
-export const ladderLen = (n) => LADDER.slice(0, Math.max(0, n - 1)).reduce((a, b) => a + b, 0) + 6 * Math.max(0, n - 2);
-// platforms: [a, b] lateral extent; lo / hi = number of the line along the low-d / high-d edge (= platform number)
-// right: the station building stands on the right of the line and needs a platform there; an odd number of lines leaves the last one
-// without, so that line gets a platform on both of its sides
-export function platSpecs(n, right = false) {
-  const D = LINE_DS;
-  const P = [{ a: -9.5, b: -1.64, lo: null, hi: 1 }];
-  if (n <= 2) {
-    if (n === 2) P.push({ a: D[1] + 1.64, b: D[1] + 8.5, lo: 2, hi: null });
-    return P;
-  }
-  for (let k = 1; k < n; k += 2) {
-    if (k + 1 < n) P.push({ a: D[k] + 1.64, b: D[k + 1] - 1.64, lo: k + 1, hi: k + 2 });
-    else P.push({ a: D[k] + 1.64, b: D[k] + 9.5, lo: k + 1, hi: null });
-  }
-  if (right && P.at(-1).hi !== null) P.push({ a: D[n - 1] + 1.64, b: D[n - 1] + 9.5, lo: n, hi: null });
-  return P;
-}
+export * from './stationTracks.js';
 
-export function stationHasYard(st, n) {
-  const lad = ladderLen(n);
-  return (st.size === 'medium' || st.category === 'major_junction') && n <= 8 && (n % 2 === 1 || st.s0 - 25 - lad - 85 >= 14);
+export function stationHasYard(st, n, nr = n, lad = ladderLen(n)) {
+  return (st.size === 'medium' || st.category === 'major_junction') && n <= 8 && (nr % 2 === 1 || st.s0 - 25 - lad - 85 >= 14);
 }
 
 // No turnout lies on a bridge: a bridge that reaches into the points of a station moves along the line to where there is room.
@@ -235,13 +212,13 @@ export function buildLayout(route, path) {
   const plat = { halt: 400, small: 520, medium: 560, suburban: 560, major: 600, junction: 620, terminal: 640 }; // 24-coach platforms at mainline hubs
   const stations = fitStations(route).map((st, i) => {
     const L = st.platLen || plat[st.category] || plat[st.size] || 560;
-    const n = clamp(st.nLines || STATION_LINES[st.category] || STATION_LINES[st.size] || 4, 2, 10);
-    const right = !!st.side && !route.real, plats = platSpecs(n, right), ladder = ladderLen(n), s0 = st.s - L / 2;
-    const yard = !right && stationHasYard({ ...st, s0 }, n), /* no goods line between the platform and the building */ yardLead = yard && n % 2 === 0 ? 85 : 0;
+    const n = clamp(st.nLines || STATION_LINES[st.category] || STATION_LINES[st.size] || 4, 2, MAX_LINES), main = route.real ? 1 : mainAt(n), nr = n - main + 1, fan = fans(n, main);
+    const right = !!st.side && !route.real, from = st.numFrom ? 1 : 0, plats = platSpecs(n, right, main, from), ladder = fan.all, s0 = st.s - L / 2;
+    const yard = !right && stationHasYard({ ...st, s0 }, n, nr, ladder), /* no goods line between the platform and the building */ yardLead = yard && nr % 2 === 0 ? 85 : 0;
     const outerEnd = plats[plats.length - 1].b;
-    const gD = yard ? (n % 2 === 0 ? outerEnd + 4.2 : LINE_DS[n - 1] + 5.3) : null;
+    const gD = yard ? (nr % 2 === 0 ? outerEnd + 4.2 : LINE_DS[nr - 1] + 5.3) : null;
     const rightMax = Math.max(outerEnd, gD !== null ? gD + 2.8 : 0);
-    return { ...st, site: stationProfile(route, st, path, plats) || (route.real ? null : townProfile(st, plats)), index: i, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
+    return { ...st, site: stationProfile(route, st, path, plats) || (route.real ? null : townProfile(st, plats)), index: i, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, main, fan, lines: stationLines(n, main, from), plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
   });
   if (!route.real) clearBridges(route, stations, path.length);
   planCities(route, stations, path.length); // extent of every city; crossings inside them turn into flyovers
@@ -261,6 +238,8 @@ export function buildLayout(route, path) {
   signals.sort((p, q) => p.s - q.s);
   signals.forEach((sg, i) => { sg.id = i; sg.number = (sg.type === 'auto' ? 'A' : sg.type === 'home' ? 'H' : 'S') + (100 + i); });
   const limits = route.limits.map((l) => ({ ...l }));
+  // a big yard is run through slowly, from the first points to the last
+  if (!route.real) for (const st of stations) if (st.nLines >= 9) limits.push({ s0: Math.max(0, st.homeS + 45), s1: Math.min(path.length, st.s1 + 60 + st.ladder), v: Math.min(route.lineSpeed, st.nLines >= 14 ? 45 : st.nLines >= 11 ? 50 : 60), yard: 1 });
   for (const t of route.tunnels || []) limits.push({ s0: t.s0 - 50, s1: t.s1 + 50, v: Math.min(route.lineSpeed, route.tunnelV || 60) });
   const boards = [];
   for (const l of limits) { boards.push({ s: l.s0 - 800, type: 'warn', v: l.v }); boards.push({ s: l.s0, type: 'limit', v: l.v }); boards.push({ s: l.s1, type: 'term' }); }

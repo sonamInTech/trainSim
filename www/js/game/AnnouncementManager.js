@@ -2,8 +2,8 @@
 // a matching platform clause. Every clip plays through the game audio bus.
 import { serviceVoice } from './paServices.js';
 
-const hiNumbers = 'शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह'.split(' ');
-const enNumbers = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
+const hiNumbers = 'शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस'.split(' ');
+const enNumbers = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four'.split(' ');
 const delays = [5, 10, 15, 20, 25, 30, 45, 60];
 const platformClips = (kind, pf) => Number.isInteger(+pf) && pf >= 1 && pf <= 12 ? kind + Number(pf) : null;
 

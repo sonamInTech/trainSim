@@ -13,12 +13,17 @@
       "distanceKm": 1454,
       "stations": [
         "NDLS",
+        "TKJ",
+        "ANVT",
+        "SBB",
         "GZB",
+        "DER",
         "KRJ",
         "ALJN",
         "TDL",
         "ETW",
         "PHD",
+        "PNK",
         "CNB",
         "FTP",
         "PRYJ",
@@ -34,13 +39,14 @@
         "DGR",
         "BWN",
         "DKAE",
+        "DDJ",
         "SDAH"
       ],
       "majorRivers": [
         {
           "between": [
-            "NDLS",
-            "GZB"
+            "TKJ",
+            "ANVT"
           ],
           "name": "Yamuna Bridge",
           "type": "truss",
@@ -179,6 +185,10 @@
         ],
         [
           "BDC",
+          "SRP"
+        ],
+        [
+          "SRP",
           "HWH"
         ],
         [
@@ -205,6 +215,7 @@
       "distanceKm": 28,
       "stations": [
         "NZM",
+        "TKJ",
         "NDLS"
       ],
       "extraEdges": [
@@ -214,15 +225,20 @@
         ],
         [
           "DLI",
+          "DSA",
+          8
+        ],
+        [
+          "DSA",
+          "SBB"
+        ],
+        [
+          "SBB",
           "GZB"
         ],
         [
           "SZM",
           "DLI"
-        ],
-        [
-          "ANVT",
-          "GZB"
         ]
       ]
     },
@@ -237,6 +253,7 @@
       "stations": [
         "BDC",
         "KOAA",
+        "DDJ",
         "SDAH"
       ],
       "extraEdges": [
@@ -274,6 +291,7 @@
         "BRC",
         "ANND",
         "ND",
+        "MAN",
         "ADI",
         "VG",
         "SUNR",
@@ -371,6 +389,7 @@
         "KSV",
         "PWL",
         "FDB",
+        "TKD",
         "NZM"
       ],
       "majorRivers": [
@@ -698,8 +717,12 @@
       "distanceKm": 765,
       "stations": [
         "CSMT",
+        "BY",
         "DR",
+        "CLA",
         "TNA",
+        "DIVA",
+        "DI",
         "KYN",
         "KJT",
         "LNL",
@@ -712,7 +735,7 @@
           "TNA"
         ],
         [
-          "TNA",
+          "DIVA",
           "PNVL"
         ],
         [
@@ -773,7 +796,7 @@
         ],
         [
           "BSR",
-          "PNVL"
+          "DIVA"
         ],
         [
           "PNVL",
@@ -872,6 +895,10 @@
       "extraEdges": [
         [
           "KZJ",
+          "CHZ"
+        ],
+        [
+          "CHZ",
           "SC"
         ],
         [
@@ -912,6 +939,10 @@
         ],
         [
           "PER",
+          "AJJ"
+        ],
+        [
+          "AJJ",
           "KPD"
         ]
       ]
@@ -985,6 +1016,14 @@
         ],
         [
           "HWH",
+          "SRC"
+        ],
+        [
+          "SRC",
+          "MCA"
+        ],
+        [
+          "MCA",
           "KGP"
         ],
         [
@@ -1058,6 +1097,7 @@
       "stations": [
         "MAS",
         "MS",
+        "MBM",
         "TBM",
         "VM",
         "VRI",
@@ -1091,6 +1131,14 @@
         ],
         [
           "SBC",
+          "KGI"
+        ],
+        [
+          "KGI",
+          "MYA"
+        ],
+        [
+          "MYA",
           "MYS"
         ],
         [
@@ -1119,6 +1167,10 @@
         ],
         [
           "SSPN",
+          "YPR"
+        ],
+        [
+          "YPR",
           "SBC"
         ],
         [

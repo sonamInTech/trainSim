@@ -32,9 +32,9 @@ export const CORRIDORS = RAW.corridors.map((c) => {
     mtn.add(`${b}:${a}`);
   }
 
-  const edges = segments.map(([a, b]) => {
+  const edges = segments.map(([a, b, detour = 0]) => { // detour: kilometres by which trains avoid this way when another one leads there too
     const sa = STATION_MAP.get(a), sb = STATION_MAP.get(b);
-    const geoKm = sa && sb ? Math.max(5, Math.round(stationDistanceKm(a, b) * 1.09)) : 25;
+    const geoKm = sa && sb ? Math.max(1.5, +(stationDistanceKm(a, b) * 1.09).toFixed(stationDistanceKm(a, b) < 12 ? 1 : 0)) : 25;
     if (sa && sb) {
       sa.lines.add(c.id); sb.lines.add(c.id);
       sa.connectedStations.add(b); sb.connectedStations.add(a);
@@ -47,7 +47,7 @@ export const CORRIDORS = RAW.corridors.map((c) => {
       double: !!c.double,
       electrified: !!c.electrified && sa?.electrified !== false && sb?.electrified !== false,
       vmax: c.lineSpeed || 110,
-      km: geoKm,
+      km: geoKm, detour,
       river: rivers.get(`${a}:${b}`) || null,
       mountain: mtn.has(`${a}:${b}`),
     };

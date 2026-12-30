@@ -13,7 +13,7 @@ import { ROUTES as CLASSIC, REAL, registerRoute, resolveRoute } from './world/ro
 const ROUTES = { ...CLASSIC, ...REAL }; // both worlds; Settings > World decides which one Free Roam offers
 import { STATIONS, getStation } from './data/StationDatabase.js';
 import { TRAIN_SERVICES } from './data/TrainServiceDatabase.js';
-import { planJourney, synthesizeCorridorRoute } from './game/RoutePlanner.js';
+import { planJourney, synthesizeCorridorRoute, setDistances } from './game/RoutePlanner.js';
 import { WEATHER, TIMES } from './world/sky.js';
 import { CAM_MODES } from './game/camera.js';
 import { DEV, UPDATED } from './build.js';
@@ -42,7 +42,7 @@ const loadEl = $('#load'), loadMsg = $('#loadMsg');
 window.addEventListener('error', (e) => { console.error(e.error || e); loadMsg.textContent = 'Error: ' + e.message; loadEl.classList.remove('done'); });
 try { await Promise.all([loadBlenderCharacters(), Promise.race([preloadPhotos(), new Promise((r) => setTimeout(r, 12000))]), Promise.race([Promise.all(['800 60px "Noto Sans Devanagari"', '800 60px "Noto Sans Gurmukhi"', '700 60px "Barlow Condensed"'].map((f) => document.fonts.load(f, 'अਅA'))), new Promise((r) => setTimeout(r, 2500))])]); } catch (e) {}
 
-const save = Save.load();
+const save = Save.load(); setDistances(save.settings.distances);
 // Dev build: everything unlocked on every launch (new trains, routes and missions included), max rank, unlimited coins.
 function devUnlock() {
   if (!DEV) return;
@@ -448,6 +448,10 @@ function openFree() {
     btn.setAttribute('aria-haspopup', 'dialog');
     btn.onclick = () => openRouteMap(r, r.stations[+$('#fFrom').value].s);
     $('#worldBar').append(btn);
+  }
+  if (isIndia || freeRoute === 'grand') { // how far apart the stations are
+    const lab = document.createElement('label'), now = save.settings.distances || 'real'; lab.style.cssText = 'display:flex;gap:8px;align-items:center'; lab.innerHTML = `<b>Distances</b><select id="freeDist" style="width:auto">${[['real', 'Real near cities, shorter in open country'], ['full', 'True distance all the way (long drive)'], ['short', 'Short (a few minutes between stations)']].map(([k, t]) => `<option value="${k}" ${k === now ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    $('#worldBar').append(lab); $('#freeDist').onchange = (e) => { save.settings.distances = e.target.value; Save.save(); setDistances(e.target.value); openFree(); };
   }
   const stLabel = (st) => st.state ? `${st.name} (${st.code ? st.code + ' · ' : ''}${st.state})` : st.name;
   if (isIndia) {

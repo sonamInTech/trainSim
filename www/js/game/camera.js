@@ -69,7 +69,7 @@ export class CameraRig {
         if (gap >= 300) continue;
         const t = 1 - gap / 300;
         weight = t*t*(3-2*t);
-        look.lerp(path.world(st.s, (st.rightMax || 0) / 2, 2, new V3()), weight);
+        look.lerp(path.world(st.s, ((st.rightMax || 0) + (st.plats?.[0]?.a ?? -9.5) + 9.5) / 2, 2, new V3()), weight);
         if (mode === 'entrance') front = st;
         break;
       }

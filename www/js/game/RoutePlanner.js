@@ -6,6 +6,19 @@ import { directServicesBetween, parseTimeMin } from '../data/TimetableDatabase.j
 import { INDIA_RAIL_GRAPH } from '../data/RailwayNetworkGraph.js';
 import { enu } from '../data/geo.js';
 import { clamp } from '../lib/util.js';
+import { stationReach } from '../world/townMap.js';
+
+// How long the way between two stations is in the game. 'real': the true distance up to 15 km, so what lies in and round a city is where it
+// belongs; what is longer only adds a fifth, because the small stations out there are not in the game. 'full': true all the way.
+// 'short': the few kilometres of earlier versions. A journey through half the country is kept to a length a tablet can hold.
+const FAR = 460000;
+let DISTANCES = 'real'; // the player's choice on the Free Roam page
+export const setDistances = (mode) => { DISTANCES = ['real', 'full', 'short'].includes(mode) ? mode : 'real'; };
+export function hopLengths(kms, reach, mode) {
+  const need = kms.map((k, i) => reach[i] + reach[i + 1] + 520), make = (A) => kms.map((k, i) => Math.max(need[i], 1000 * Math.min(k, A) + Math.max(0, k - A) * 200)), sum = (L) => L.reduce((a, b) => a + b, 0);
+  if (mode === 'full') { const L = kms.map((k, i) => Math.max(need[i], k * 1000)); if (sum(L) <= FAR) return L; }
+  let hi = mode === 'full' ? 60 : 15, L = make(hi); if (sum(L) <= FAR) return L; let lo = 3; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (sum(make(m)) > FAR) hi = m; else lo = m; } return make(lo);
+}
 
 // Find direct real services AND connecting multi-leg journeys (max 2 transfers) when no direct train exists.
 export function planJourney(fromCode, toCode) {
@@ -156,7 +169,7 @@ export function synthesizeCorridorRoute({
   fromCode,
   toCode,
   stopCodes = null,
-  scaleMode = 'express',
+  scaleMode = DISTANCES,
 } = {}) {
   let svc = serviceNumber ? getTrainService(serviceNumber) : null;
   const from = String(fromCode || (svc && svc.origin) || 'NDLS').toUpperCase();
@@ -198,11 +211,10 @@ export function synthesizeCorridorRoute({
   // Keep every modeled station and enough straight track for its turnout ladders.
   const nHops = edges.length;
   const rawKm = phys.distanceKm;
-  const targetKmPerHopBase = scaleMode === 'compact' ? 3.2 : scaleMode === 'long' ? 7.2 : 4.6;
-  const legsM = edges.map((e) => {
-    const simM = clamp(e.km * (rawKm > 400 ? (targetKmPerHopBase * 1000) / Math.max(45, rawKm / nHops) : 120), 2600, 9200);
-    return Math.round(simM / 100) * 100;
-  });
+  const reach = codes.map((c) => stationReach(getStation(c)));
+  const legsM = (scaleMode === 'short'
+    ? edges.map((e, i) => Math.max(reach[i] + reach[i + 1] + 520, clamp(e.km * (rawKm > 400 ? 4600 / Math.max(45, rawKm / nHops) : 120), 2600, 9200)))
+    : hopLengths(edges.map((e) => e.km), reach, scaleMode)).map((m) => Math.round(m / 100) * 100);
 
   // Compute true geodesic headings between consecutive stations from WGS84 lat/lon
   const headings = [];
@@ -214,7 +226,7 @@ export function synthesizeCorridorRoute({
 
   // Assemble horizontal geometry segments from true bearings with smooth transition curves at every intermediate station
   const segs = [];
-  const LEAD = 950;
+  const LEAD = Math.max(950, Math.ceil(reach[0] / 10) * 10 + 130);
   segs.push([LEAD, 0]);
   const stationS = [LEAD];
   let curS = LEAD;
@@ -225,7 +237,16 @@ export function synthesizeCorridorRoute({
     const dH = clamp(wrapAngle(nextH - headings[i]), -0.42, 0.42);
     const curveLen = Math.abs(dH) > 0.025 ? 700 : 0;
     const midStraight = Math.max(1200, L - curveLen);
-    segs.push([midStraight, 0]);
+    // the open line is long now: every few kilometres it bends a little aside and back again, as real lines do round fields and villages
+    const wild = midStraight - reach[i] - reach[i + 1] - 1300, bends = edges[i].corridorId === 'kalka_shimla' ? 0 : Math.floor(wild / 5200);
+    if (bends > 0) {
+      const lead = reach[i] + 450, part = (wild + 400) / bends; let used = lead; segs.push([lead, 0]);
+      for (let k = 0; k < bends; k++) {
+        const h = Math.abs(Math.sin((codes[i].charCodeAt(0) * 7 + codes[i + 1].charCodeAt(0) * 13 + k * 5.3) * 12.9898) * 43758.5453) % 1, turn = (h < 0.5 ? -1 : 1) * (0.07 + 0.2 * Math.abs(h - 0.5)), arc = Math.round(520 + 900 * h), flat = Math.max(200, Math.round((part - 2 * arc) * 0.4)), rest = Math.round(part - 2 * arc - flat);
+        segs.push([arc, turn / arc], [flat, 0], [arc, -turn / arc], [Math.max(0, rest), 0]); used += 2 * arc + flat + Math.max(0, rest);
+      }
+      segs.push([midStraight - used, 0]);
+    } else segs.push([midStraight, 0]);
     curS += midStraight;
     if (curveLen > 0) {
       const k = dH / curveLen;
@@ -234,7 +255,7 @@ export function synthesizeCorridorRoute({
     }
     stationS.push(curS);
   }
-  const TAIL = 950;
+  const TAIL = Math.max(950, Math.ceil(reach[reach.length - 1] / 10) * 10 + 330);
   segs.push([TAIL, 0]);
 
   // Grades, bridges, tunnels, crossings, roads, villages, landmarks, biomes
@@ -297,7 +318,7 @@ export function synthesizeCorridorRoute({
       size: sz === 'terminal' || sz === 'junction' ? 'major' : sz === 'halt' ? 'small' : sz === 'suburban' ? 'medium' : sz,
       category: rec.category,
       platforms: rec.platforms || 4,
-      nLines: Math.min(10, Math.max(2, rec.platforms || 4)),
+      nLines: Math.min(24, Math.max(2, rec.platforms || 4)),
       style: rec.style || 'brick',
       region: reg,
       realKm: Math.round(mileage[idx]),
@@ -311,12 +332,14 @@ export function synthesizeCorridorRoute({
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i];
     const sA = stationS[i], sB = stationS[i + 1], midS = (sA + sB) / 2, lenS = sB - sA;
+    // what stands beside the line comes again every few kilometres; near the stations it is the town that decides
+    const parts = Math.max(1, Math.round((lenS - 3200) / 5200)), from = parts > 1 ? 1500 : 0, step = (lenS - 2 * from) / parts;
     // Grade profile per hop
     if (e.mountain) {
       const regA = getStation(e.from)?.region, regB = getStation(e.to)?.region;
       const climb = regB === 'himalaya' ? 16 : regA === 'himalaya' ? -15 : 8;
       grades.push([lenS, climb]);
-      tunnels.push({ s0: Math.round(midS - 360), s1: Math.round(midS + 10) });
+      for (let j = 0; j < parts; j++) { const m = sA + from + step * (j + 0.5), h = parts > 1 ? 185 + 330 * (((i * 5 + j * 3) % 7) / 7) : 185; tunnels.push({ s0: Math.round(m - 175 - h), s1: Math.round(m - 175 + h) }); }
       limits.push({ s0: Math.round(sA + 450), s1: Math.round(sB - 450), v: 65 });
     } else {
       grades.push([lenS, (i % 3 === 1 ? 1.2 : i % 3 === 2 ? -1.0 : 0)]);
@@ -331,15 +354,17 @@ export function synthesizeCorridorRoute({
         name: e.river.name,
       });
       limits.push({ s0: Math.round(midS + 60), s1: Math.round(midS + 460), v: 110 });
-    } else if (!e.mountain && lenS > 3200 && i % 2 === 0) { // a mountain hop has its tunnel there
-      bridges.push({ s: Math.round(midS), len: 65 + (i % 3) * 20, type: 'canal', depth: 5 });
     }
-
-    if (!e.mountain && lenS > 2800) {
-      crossings.push(Math.round(sA + lenS * 0.28));
-      roads.push([Math.round(sA + 700), Math.round(sB - 700), i % 2 === 0 ? -82 : 84]);
+    for (let j = 0; j < parts; j++) {
+      const a = sA + from + step * j, b = a + step, m = (a + b) / 2, q = i + j, open = !e.river || Math.abs(m - midS - 260) > 900;
+      if (!e.mountain && lenS > 3200 && q % 2 === 0 && open) bridges.push({ s: Math.round(m), len: 65 + (q % 3) * 20, type: 'canal', depth: 5 }); // a mountain hop has its tunnel there
+      if (!e.mountain && lenS > 2800) {
+        const c = Math.round(a + step * 0.28); if (!e.river || Math.abs(c - midS - 260) > 500) crossings.push(c);
+        if (parts === 1) roads.push([Math.round(sA + 700), Math.round(sB - 700), i % 2 === 0 ? -82 : 84]);
+        else if (open && (q * 7) % 5 < 3) roads.push([Math.round(a + 400), Math.round(b - 400), q % 2 === 0 ? -82 : 84]);
+      }
+      villages.push([Math.round(a + step * 0.68), q % 2 === 0 ? 250 : -250]);
     }
-    villages.push([Math.round(sA + lenS * 0.68), i % 2 === 0 ? 250 : -250]);
     if (i % 3 === 0) landmarks.push({ type: e.mountain ? 'waterfall' : getStation(e.from)?.region === 'rajasthan' ? 'fort' : 'temple', s: Math.round(midS - 300), d: i % 2 === 0 ? -240 : 250 });
   }
   grades.push([LEAD + TAIL, 0]);

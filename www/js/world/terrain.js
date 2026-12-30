@@ -11,6 +11,7 @@ import { townMapAt, CROP } from './townMap.js';
 // the formation (cuttings and embankments), flattened around stations and opened under bridges.
 import { THREE, fbm, noise2, smooth, lerp, clamp } from '../lib/util.js';
 import { biomeWeightsAt, dominantRegionAt } from './route.js';
+import { leftReach } from './stationTracks.js';
 import { fieldAt } from './nature.js';
 // ground under each crop, so a field keeps its colour where the plants themselves are too far away to draw
 const FIELD_COL = [[0.42, 0.56, 0.24], [0.46, 0.62, 0.28], [0.74, 0.6, 0.32], [0.8, 0.7, 0.2], [0.36, 0.52, 0.22], [0.47, 0.37, 0.27], [0.4, 0.54, 0.27]];
@@ -101,13 +102,13 @@ export function hillBench(route, st) {
   let half = Math.min(reach, st.s - 28);
   for (const br of route.bridges) half = Math.min(half, Math.abs(st.s-br.s)-br.len/2-65);
   for (const t of route.tunnels || []) half = Math.min(half,Math.max(t.s0-st.s,st.s-t.s1)-110);
-  if (e) return { s: st.s, half: Math.max(90, half), width: Math.max(e.maxD, (st.rightMax || 0) + 94), city: true };
-  return {s:st.s,half:Math.max(90,half),width:Math.max(118,(st.rightMax||0)+94)};
+  if (e) return { s: st.s, half: Math.max(90, half), width: Math.max(e.maxD, Math.max(st.rightMax || 0, leftReach(st)) + 94), city: true };
+  return {s:st.s,half:Math.max(90,half),width:Math.max(118,Math.max(st.rightMax||0,leftReach(st))+94)};
 }
 export class Ground {
   constructor(route, path, layout, net = null) {
     this.route = route; this.path = path; this.layout = layout; this.region = route.region; this.net = net;
-    this.flat = layout.stations.map((st) => [st.s0 - 120, st.s1 + 120]);
+    this.flat = layout.stations.map((st) => [st.s0 - 120, st.s1 + 120, Math.max(55, leftReach(st) + 12)]);
     this.rivers = []; this.falls = []; this.canals = [];
     this.bridges = route.bridges || [];
     this.hilly = layout.stations.some((st) => hillBench(route, st)); // level ground under every city, a narrow shelf under the hill towns
@@ -219,7 +220,7 @@ export class Ground {
     let pin = 1 - smooth(4.5, 24, Math.abs(d));
     // formation under the other network tracks (second main, loops, sidings, branch)
     if (this.net) { const nd = this.net.graph.nearest(s, d, true); if (nd < 24) pin = Math.max(pin, 1 - smooth(4.5, 24, nd)); }
-    for (const [a, b] of this.flat) if (s > a && s < b) { const k = Math.min(smooth(a, a + 100, s), 1 - smooth(b - 100, b, s)); pin = Math.max(pin, k * (1 - smooth(55, 120, Math.abs(d)))); }
+    for (const [a, b, r] of this.flat) if (s > a && s < b) { const k = Math.min(smooth(a, a + 100, s), 1 - smooth(b - 100, b, s)); pin = Math.max(pin, k * (1 - smooth(d < 0 ? r : 55, (d < 0 ? r : 55) + 65, Math.abs(d)))); }
     for (const r of this.roads) if (s > r[0] - 20 && s < r[1] + 20) {
       const tA = smooth(r[0] + 220, r[0], s), tB = smooth(r[1] - 220, r[1], s);
       const rd = r[2] + Math.sign(r[2] || 1) * (tA * tA + tB * tB) * 440;

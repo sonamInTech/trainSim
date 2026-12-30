@@ -94,7 +94,7 @@ export function platformKit(path, st, specs, big, region, seed, covered, avoid =
       else put(fb, F, cyl(0.045, top - PH, 6), S.steel, 0, PH + (top - PH) / 2 - 0.34, 0);
     });
     const fg = new THREE.Group(); fg.userData.dynamic = true; fb.build(fg, { cast: false }); g.add(fg);
-    const face = { group:fg, line: 'L' + fc.ln, ss, gap: CGS_GAP, key: null,
+    const face = { group:fg, pf: fc.ln, ss, gap: CGS_GAP, key: null,
       show(codes) {
         const key = codes.join(','); if (key === face.key) return; face.key = key;
         const c = cv.getContext('2d'); c.fillStyle = '#050505'; c.fillRect(0, 0, cv.width, cv.height);

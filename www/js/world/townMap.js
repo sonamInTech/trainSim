@@ -3,10 +3,11 @@
 // loads those maps and turns them to the way the train runs: a TownFrame answers in the track frame (s, d) of the game what lies there.
 // The things themselves are built in townLand.js. © OpenStreetMap contributors · Copernicus · ESA WorldCover.
 import { roofsOf } from '../data/real/roofs.js';
+import { LINE_DS as DS, fans } from './stationTracks.js';
 import { clamp, lerp, smooth, noise2 } from '../lib/util.js';
 import { TOWNS, PACKS } from '../data/real/towns.js';
 
-const DS = [0, 5.3, 17.3, 22.6, 34.6, 39.9, 51.9, 57.2, 69.2, 74.5], EDGE = 640, FADE = 340;
+const EDGE = 640, FADE = 340;
 const LUSH = { kerala: 1, assam: 1, bengal: 0.95, konkan: 0.9, himalaya: 0.95, foothill: 0.85, ghats: 0.85, gangetic: 0.72, coastal_ap: 0.75, coastal_tn: 0.7, coalbelt: 0.75, punjab: 0.68, deccan: 0.6, rajasthan: 0.3 };
 export const TREES = 1, SHRUB = 2, GRASS = 3, CROP = 4, BUILT = 5, WATER = 8;
 const codeOf = (st) => String(st.code || st.id || '').toUpperCase();
@@ -24,6 +25,8 @@ const read = async (n) => { const r = await fetch('assets/real/towns/' + n + '.j
 
 const DATA = new Map(); let FILM = null;
 export const townRow = (st) => TOWNS[codeOf(st)] || null;
+// metres a station takes on each side of its middle: half of the platforms, the signals and the points
+export const stationReach = (st, n = 0) => { const T = townRow(st); return (T ? T[2] : 600) / 2 + 60 + fans(n || (T ? T[1] : st.platforms || 4)).all; };
 // Fetches the maps of all stations of a classic or network route. What cannot be read is built from rules as before.
 export async function loadTowns(route, reader = read) {
   if (route.real) return; const want = route.stations.map(codeOf).filter((c) => TOWNS[c]);
@@ -63,11 +66,11 @@ function turned(list, i) {
 export function fitStations(route) {
   if (route.real) return route.stations;
   return route.stations.map((st, i) => {
-    const T = townRow(st); if (!T) return st; const flip = turned(route.stations, i), prev = route.stations[i - 1], next = route.stations[i + 1], gap = Math.min(prev ? st.s - prev.s : 1e9, next ? next.s - st.s : 1e9);
-    let n = st.size === 'small' || st.size === 'halt' ? T[1] : Math.max(3, T[1]), len = T[2]; while (n > 2 && 2 * (len / 2 + 60 + 82 * n) + 260 > gap) n--; // short lines have no room for long ladders
+    const T = townRow(st); if (!T) return st; const flip = turned(route.stations, i), prev = route.stations[i - 1], next = route.stations[i + 1], room = (q, d) => d - 420 - (q ? townRow(q) ? stationReach(q) : 480 : 0), gap = Math.min(prev ? st.s - prev.s : 1e9, next ? next.s - st.s : 1e9), free = Math.max(gap / 2 - 210, Math.min(prev ? room(prev, st.s - prev.s) : 1e9, next ? room(next, next.s - st.s) : 1e9, !prev ? st.s - 40 : 1e9));
+    let n = st.size === 'small' || st.size === 'halt' ? T[1] : Math.max(3, T[1]), len = T[2]; while (n > 2 && len / 2 + 60 + fans(n).all > free) n--; // short lines have no room for long ladders
     if (gap < 1900) len = Math.min(len, 440);
     const size = n >= 8 ? 'major' : n >= 5 && st.size !== 'major' ? 'medium' : st.size;
-    return { ...st, size, nLines: n, platLen: len, side: T[3] ^ (flip ? 1 : 0) || undefined, mapFlip: flip, lat: st.lat ?? T[5], lon: st.lon ?? T[6], fobAt: T[9].map((u) => (flip ? -u : u) / T[2]) };
+    return { ...st, size, nLines: n, numFrom: (T[10] ?? T[3]) ^ (flip ? 1 : 0), platLen: len, side: T[3] ^ (flip ? 1 : 0) || undefined, mapFlip: flip, lat: st.lat ?? T[5], lon: st.lon ?? T[6], fobAt: T[9].map((u) => (flip ? -u : u) / T[2]) };
   });
 }
 // platform roofs and footbridges for the station builder
@@ -82,8 +85,8 @@ export function townProfile(st, plats) {
 const SEEN = { NDLS: [150, 290], ALJN: [-16, 119], PRYJ: [-330, -210], DLI: [100, 240] };
 export class TownFrame {
   constructor(st, zone, route) {
-    const T = townRow(st), D = DATA.get(codeOf(st)); Object.assign(this, { st, zone, D, U: T[7], flip: !!st.mapFlip, mid: route && route.double ? 2.65 : 0, half: st.platLen / 2 + 20 }); const n = st.nLines, W = DS[T[1] - 1], w = DS[n - 1];
-    this.sh = this.flip ? T[8] + W - (st.side ? W - w : 0) : T[8] + (st.side ? W - w : 0); // the side of the building stays where it is when tracks are left out
+    const T = townRow(st), D = DATA.get(codeOf(st)); Object.assign(this, { st, zone, D, U: T[7], flip: !!st.mapFlip, mid: route && route.double ? 2.65 : 0, half: st.platLen / 2 + 20 }); const n = st.nLines, W = DS[T[1] - 1], w = DS[n - 1], main = DS[(st.main || 1) - 1];
+    this.sh = this.flip ? T[8] + W - (st.side ? W - w : 0) - main : T[8] + (st.side ? W - w : 0) + main; // the side of the building stays where it is when tracks are left out
     this.nu = D.nc[0]; this.nv = D.nc[1]; this.big = 0; for (const r of D.rel) for (const v of r) this.big = Math.max(this.big, Math.abs(v));
     const all = D.rel.flat().sort((a, b) => a - b); this.hills = all[Math.floor(all.length * 0.97)] - all[Math.floor(all.length * 0.03)] > 26; // else the model sees no more than roofs and trees
     this.house(); this.wetN = Math.ceil(2 * this.U / 10); this.wet = null; this.water = this.rings(); if (this.water.length) this.soak(); this.fine = this.hills || !!this.wet;
@@ -91,7 +94,7 @@ export class TownFrame {
   // where the building of the station really stands: st.bx = its middle along the line, st.bl = its length, st.bd = its depth. It is the largest one the map has
   // along platform 1, with what touches it; without one in the map the middle stays the middle
   house() {
-    const { st, D } = this, side = st.side ? 1 : -1, line = side > 0 ? Math.max(st.plats.at(-1).b, st.rightMax || 0) + st.plats[0].a + 12 : -12, L = [], lim = st.platLen / 2; delete st.bx; delete st.bl; delete st.bd; if (st.size === 'halt') return;
+    const { st, D } = this, side = st.side ? 1 : -1, line = side > 0 ? Math.max(st.plats.at(-1).b, st.rightMax || 0) + 2.5 : st.plats[0].a - 2.5, L = [], lim = st.platLen / 2; delete st.bx; delete st.bl; delete st.bd; if (st.size === 'halt') return;
     for (const [k, , , ...q] of D.p || []) if ((k === 'S' || k === 'S2') && q.length > 5) { let a = 1e9, b = -1e9, lo = 1e9, hi = -1e9, A = 0; const P = []; for (let i = 0; i < q.length; i += 2) { const [s, d] = this.sd(q[i], q[i + 1]), x = s - st.s, e = side * (d - line); P.push([x, e]); a = Math.min(a, x); b = Math.max(b, x); lo = Math.min(lo, e); hi = Math.max(hi, e); } P.forEach((p, i) => { const r = P[(i + 1) % P.length]; A += p[0] * r[1] - r[0] * p[1]; }); A = Math.abs(A) / 2; if (A > 60 && hi > 6 && lo > -70 && lo < (A > 1200 ? 50 : 26) && b > -lim && a < lim) L.push({ a: Math.max(a, -lim - 6), b: Math.min(b, lim + 6), lo, hi, A }); }
     const own = SEEN[codeOf(st)]; if (own) { const [a, b] = this.flip ? [-own[1], -own[0]] : own; L.length = 0; L.push({ a: Math.max(a, -lim - 6), b: Math.min(b, lim + 6), lo: 0, hi: 20, A: 1 }); } if (!L.length) return; L.sort((p, q) => q.A - p.A); const m = L.shift(); for (let go = true; go;) { go = false; for (const q of L) if (!q.in && q.lo < m.hi + 4 && q.hi > m.lo - 4 && q.a < m.b + 9 && q.b > m.a - 9) { q.in = go = true; m.a = Math.min(m.a, q.a); m.b = Math.max(m.b, q.b); } }
     if (!own) st.bd = Math.round(clamp(m.A / Math.max(12, m.b - m.a) < 9 ? 9 : m.hi - Math.max(m.lo, 0), 9, 24));

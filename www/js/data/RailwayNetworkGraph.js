@@ -39,7 +39,7 @@ export class RailwayNetworkGraph {
       if (u === goal) break;
       for (const edge of this.adj.get(u)) {
         if (visited.has(edge.to)) continue;
-        const alt = d + edge.km;
+        const alt = d + edge.km + (edge.detour || 0);
         if (alt < (dist.get(edge.to) ?? Infinity)) {
           dist.set(edge.to, alt);
           prevEdge.set(edge.to, edge);
@@ -64,7 +64,7 @@ export class RailwayNetworkGraph {
     return {
       stations,
       edges,
-      distanceKm: dist.get(goal),
+      distanceKm: Math.round(edges.reduce((a, e) => a + e.km, 0) * 10) / 10,
       electrified: edges.every((e) => e.electrified),
       double: edges.every((e) => e.double),
     };

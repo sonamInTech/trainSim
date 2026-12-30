@@ -7,7 +7,7 @@ import { WET, MIRROR_GLSL, mirrorUniforms, reportMirror } from './surface.js';
 import { lin } from './civil.js';
 
 export const TAR = lin('#5a5a59'), OLDTAR = lin('#6b6964'), KOTA = lin('#77786f'), GRANITE = lin('#8d8c88'), TILE = { red: lin('#8a4a3c'), yellow: lin('#b8912f'), grey: lin('#8b8880'), cream: lin('#b3a78e') };
-export const BLOCKS = { red: lin('#87503f'), grey: lin('#858179'), yellow: lin('#a88a4c'), dark: lin('#5d5a56') }, WHITEWASH = lin('#cfccc2'), KERB = [lin('#25262a'), lin('#c9a02f')], EARTH = { laterite: lin('#8b5a3f'), sand: lin('#a88c66'), clay: lin('#84715a'), grey: lin('#7d7466') };
+export const BLOCKS = { red: lin('#87503f'), grey: lin('#858179'), yellow: lin('#9a8762'), dark: lin('#5d5a56') }, WHITEWASH = lin('#cfccc2'), KERB = [lin('#25262a'), lin('#c9a02f')], EARTH = { laterite: lin('#8b5a3f'), sand: lin('#a88c66'), clay: lin('#84715a'), grey: lin('#7d7466') };
 export const LAWN = lin('#5c6c34'), DRYLAWN = lin('#7f7a45');
 
 // wet: darker, smooth, with a picture of what stands on it

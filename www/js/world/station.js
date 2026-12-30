@@ -83,15 +83,15 @@ export function stationHalf(st, region) {
 // how deep the building is, from the wall on platform 1 to the one on the street
 export const stationDepth = (st, region) => houseSize(st, region)[1];
 // side: 1 when the station building stands on the right of the line (d > 0): it is then built on the line as seen from there
-export const turnShift = (st) => Math.max(st.plats.at(-1).b, st.rightMax || 0) + st.plats[0].a;
+export const turnShift = (st) => Math.max(st.plats.at(-1).b, st.rightMax || 0) - 9.5;
 // the railway's own ground at a station, from the left of the line to its right
-export const stationLand = (st, m = 0) => (st.side ? [st.plats[0].a - (st.site?.pondSide ? 9 : 16) - m, (st.rightMax || 9.5) + 33 + m] : [-40 - m, (st.rightMax || 9.5) + 12 + m]);
+export const stationLand = (st, m = 0) => (st.side ? [st.plats[0].a - (st.site?.pondSide ? 9 : 16) - m, (st.rightMax || 9.5) + 33 + m] : [st.plats[0].a - 30.5 - m, (st.rightMax || 9.5) + 12 + m]);
 export function buildStation(...a) { const it = buildStationGen(...a); let r; while (!(r = it.next()).done); return r.value; }
 // built in slices: the streaming scheduler spreads a big station over many frames instead of stopping the game for it
 export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   const S = stationMaterials(), g = new THREE.Group(), r = rng(seed * 131 + 7);
   // platform list from the station layout: PF1 beside the main line, island platforms between line pairs, an outer side platform
-  const D = lay.lineD || [0, 5.3], specs = st.plats || [{ a: -9.5, b: -1.64, lo: null, hi: 1 }, { a: 1.64, b: 9.5, lo: 1, hi: null }];
+  const D = st.lines?.at || lay.lineD || [0, 5.3], specs = st.plats || [{ a: -9.5, b: -1.64, lo: null, hi: 1 }, { a: 1.64, b: 9.5, lo: 1, hi: null }];
   const big = st.category === 'rural_halt' ? 0.28 : st.size === 'major' ? 1 : st.size === 'medium' ? 0.7 : 0.45;
   const halt = st.category === 'rural_halt';
   const mid = (p) => (p.a + p.b) / 2, side = (p) => (p.b < 0 ? -1 : 1), label = (p) => [p.lo, p.hi].filter((x) => x).sort((x, y) => x - y).join(' · ');
@@ -123,9 +123,9 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
     g.add(f);
   }
   yield;
-  let hall = null; if (st.side && st.site?.offices.length) g.add(hall = mappedOffice(frameAt(path,st.s,0,-.6),st,S,boardDecal));
+  let hall = null, hallPeople = []; if (st.side && st.site?.offices.length) g.add(hall = mappedOffice(frameAt(path,st.s,0,-.6),st,S,boardDecal));
   else if (bays) g.add(hall = buildEntrance(frameAt(st.side ? turnedPath(path, st.s, turnShift(st)) : path, st.s, -12, -.6), st, bays, S, boardDecal));
-  else { const h = yield* houseGen(path, st, region, lay.front?.(st) || {}); near.push(h); }
+  else { const h = yield* houseGen(path, st, region, lay.front?.(st) || {}); near.push(h); hallPeople = h.userData.people || []; }
   for (const q of near) { q.userData.dynamic = true; g.add(q); }
   yield;
   if (house) g.userData.building = [house.s - house.L / 2 - 1.5, house.s + house.L / 2 + 1.5]; else { let lo = 0, hi = 0; hall.updateMatrixWorld(true); const hd = path.at(st.s, {}), v = new V3(); hall.traverse((o) => { if (!o.isMesh) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const q = o.geometry.boundingBox; for (const x of [q.min.x, q.max.x]) for (const z of [q.min.z, q.max.z]) { v.set(x, 0, z).applyMatrix4(o.matrixWorld); const u = (v.x - hd.x) * Math.cos(hd.h) + (v.z - hd.z) * Math.sin(hd.h); lo = Math.min(lo, u); hi = Math.max(hi, u); } }); g.userData.building = [st.s + lo, st.s + hi]; }
@@ -163,6 +163,7 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
   const meshes = {}, extra = (kind, q) => (lists[kind] ||= []).push(q) - 1;
   { // those who sell, and the porters in red
     const red = new THREE.Color('#a82a20'); for (const q of deck.people) { const kind = q.kind === 'man' ? (r() < 0.5 ? 'man' : 'man2') : q.kind, p = path.world(q.s, q.d, PLAT_H), h = path.at(q.s, {}).h, look = dressPerson(r, region, kind); if (q.red) look.shirt = red; extra(kind, { x: p.x, y: p.y, z: p.z, yaw: -h + (Math.abs(q.yaw) === 1 ? -q.yaw * PI / 2 : q.yaw), mode: MODE[q.mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...look }); }
+    for (const q of hallPeople) { const kind = q.kind || personKind(r, region, 'platform'); extra(kind, { x: q.x, y: q.y, z: q.z, yaw: q.yaw, mode: MODE[q.mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); } // and those in the hall
   }
   const sf = frameAt(path, st.s1 - 6, -3.2, PLAT_H); { const W = new THREE.Color('#f4f4f0'); sf.add(crowd('man2', [{ x: 0, y: 0, z: 0, yaw: -PI / 2, mode: MODE.idle, phase: 1, shirt: W, lower: W, acc: W, skin: new THREE.Color('#9c6644'), hair: new THREE.Color('#15110e') }])); }
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.3), new THREE.MeshStandardMaterial({ color: 0x1f9d3a, side: THREE.DoubleSide })); flag.material.userData.own = true; flag.position.set(0.1, 1.55, -0.45); sf.add(flag); g.add(sf);
@@ -175,7 +176,7 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
     Object.assign(fobW, { pts, segL, tot, fm: meshes, fl: lists });
   }
   for (const k in lists) { g.add(meshes[k] = new Crowd(k, lists[k])); yield; }
-  const api = { group: g, st, people, meshes, flag, lamps: [S.lamp], update: null, stopBoards, cgs: kit.userData.cgs || [] };
+  const api = { group: g, st, people, meshes, flag, lamps: [S.lamp], update: null, stopBoards, cgs: kit.userData.cgs || [], clock: deck.clock };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new V3(), sc = new V3(1, 1, 1);
   api.update = (dt, t, train) => {
     for (const p of people) {

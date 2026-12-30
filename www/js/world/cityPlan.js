@@ -7,6 +7,7 @@
 //     slope         a hill town on its narrow shelf: no suburbs
 //     cross         [s, flyover] cross streets of the suburbs   parts  pieces built one by one ahead of the train
 //     flyovers      [s] road bridges over the line              elevated [a, b] raised road beside the line, or null }
+import { leftReach } from './stationTracks.js';
 import { rng } from '../lib/util.js';
 import { hillBench } from './terrain.js';
 import { townExtent } from './cityStyles.js';
@@ -42,7 +43,7 @@ export function planCities(route, stations, length) {
     if (shelf && !shelf.city) { st.zone = { st, s0: shelf.s - shelf.half, s1: shelf.s + shelf.half, c0: shelf.s - shelf.half, c1: shelf.s + shelf.half, maxD: shelf.width, k: e.k, slope: true, cross: [], flyovers: [], elevated: null }; return; }
     const id = code(st), reach = BIG.has(id) ? 3000 : METRO[id] && e.k > 0.5 ? 2300 : e.k >= 0.9 ? 1900 : e.k > 0.5 ? 1250 : e.k > 0.4 ? 900 : 640;
     const side = (dir) => { const n = stations[i + dir], gap = n ? Math.abs(n.s - st.s) : 1e9, one = n && METRO[id] && METRO[id] === METRO[code(n)]; return Math.max(90, Math.min(one ? gap / 2 : Math.min(reach, gap * (e.k > 0.5 ? 0.4 : e.k > 0.4 ? 0.28 : 0.21)), stopAt(st, dir), dir < 0 ? st.s - 24 : length - 24 - st.s)); };
-    const a = side(-1), b = side(1), z = { st, s0: st.s - a, s1: st.s + b, maxD: Math.max(e.maxD * tk, (st.rightMax || 9.5) + 94), k: e.k, slope: false, cross: [], flyovers: [], elevated: null };
+    const a = side(-1), b = side(1), z = { st, s0: st.s - a, s1: st.s + b, maxD: Math.max(e.maxD * tk, Math.max(st.rightMax || 9.5, leftReach(st)) + 94), k: e.k, slope: false, cross: [], flyovers: [], elevated: null };
     z.c0 = st.s - Math.min(a, e.halfS * tk); z.c1 = st.s + Math.min(b, e.halfS * tk); st.zone = z;
     // flyovers: outside the old town, clear of the station throat; about one a kilometre in the suburbs
     const r = rng(i * 377 + id.length * 31 + 5); if (e.k > 0.45) for (const [from, to, dir] of [[Math.max(z.c1, st.s1 + 190), z.s1, 1], [Math.min(z.c0, st.s0 - 60 - (st.ladder || 90) - (st.yardLead || 0)), z.s0, -1]]) for (let u = 75 + r() * 60; u < Math.abs(to - from) - 90 && z.flyovers.length < 8; u += 900 + r() * 500) z.flyovers.push(mast(from + dir * u));

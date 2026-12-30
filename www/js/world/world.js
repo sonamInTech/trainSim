@@ -14,13 +14,14 @@ import { dressBridges, openDeck } from './bridgeLayout.js';
 import { Ground, terrainChunkGen, REGION_CFG, coastalShoreDist } from './terrain.js';
 import { initTrackMaterials, trackChunk, netTrackGen } from './track.js';
 import { RailwayNetworkManager, LINE_D, offsetPath } from '../rail/network.js';
-import { LINE_DS } from './route.js';
+import { LINE_DS, leftReach, ownStation } from './stationTracks.js';
 import { bakeStatic, bakeStaticGen } from '../lib/bake.js';
 const bakeIt = (grp, w, tag) => { const r = bakeStatic(grp); (w.bakeLog ||= []).push([tag, r.before, r.after]); grp.name = tag; return grp; };
 import { initPrefabs, groundTexture, PREFAB, VC, shared } from './props.js';
 import { setTreeRenderer, NIGHT_U } from './nature.js';
 import { buildStationGen, stationMaterials, stationLand } from './station.js';
 import { houseNight } from './houseKit.js';
+import { hallNight } from './hall.js';
 import { realYardGen } from './realYard.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
@@ -172,7 +173,7 @@ export class World {
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 44 && Math.abs(d - hd) < 36) return true;
     if (this.onFlyover(s, d) || this.townHas(s, d, false) || this.inTown(s, d)) return true;
     for (const c of this.canals) if (s > c.a && s < c.b && Math.abs(d - c.d) < 7) return true;
-    for (const st of this.layout.stations) if (s > st.s0 - 60 && s < st.s1 + 60 && (this.land ? d > stationLand(st)[0] - 8 && d < stationLand(st)[1] + 6 : ad < 70)) return true;
+    for (const st of this.layout.stations) if (s > st.s0 - 60 && s < st.s1 + 60 && (this.land ? d > stationLand(st)[0] - 8 && d < stationLand(st)[1] + 6 : d > -leftReach(st) - 60 && d < Math.max(70, (st.rightMax || 9.5) + 12))) return true;
     for (const [a, b, rd] of this.route.roads) if (s > a && s < b && Math.abs(d - rd) < 9) return true;
     for (const c of this.route.crossings) if (Math.abs(s - c) < 10) return true;
     for (const br of this.route.bridges) if (Math.abs(s - br.s) < (br.type === 'canal' ? 12 : br.len * 0.35)) return true;
@@ -204,7 +205,7 @@ export class World {
       g.add(riverChunk(P,reach,Math.max(s0,reach.a),Math.min(s1,reach.b),featureMats().river));
     for (const c of this.canals) if (c.b > s0 && c.a < s1) g.add(canalChunk(P, this.ground, Math.max(c.a, s0), Math.min(c.b, s1), c));
     for (const [ws, side] of this.waterfalls) if (inside(ws)) { const wf = buildWaterfall(P, this.ground, ws, side); g.add(wf); const e = { pos: wf.userData.mist, rate: 9, spread: 5, rise: 0.8, s0: 2, s1: 9, life: 4, alpha: 0.22, shade: 0.95 }; this.smoke.emitters.add(e); dyn.push(['smoke', e]); }
-    for (const st of this.layout.stations) if (inside(st.s)) { yield; const api = yield* buildStationGen(P, st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS, exit: this.townLand ? (...a) => this.townLand.exit(...a) : null, front: (q) => (this.townLand || this.land)?.front?.(q) }); yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); api.group.name = 'station ' + st.id; g.add(api.group); for (const q of api.group.userData.near) this.nearParts(q, i); if (this.land) { yield; const yg = yield* realYardGen(this, st); yg.name = 'forecourt'; this.nearParts(yg, i); g.add(yg); } this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
+    for (const st of this.layout.stations) if (inside(st.s)) { yield; const own = ownStation(st), api = yield* buildStationGen(own.at ? offsetPath(P, own.at) : P, own.st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS, exit: this.townLand ? (q, s, d, dir) => this.townLand.exit(st, s, d + own.at, dir) : null, front: () => (this.townLand || this.land)?.front?.(st) }); if (own.at) { const board = api.board; api.board = (d, train) => board(d - own.at, train); api.st = st; } yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); api.group.name = 'station ' + st.id; g.add(api.group); for (const q of api.group.userData.near) this.nearParts(q, i); if (this.land) { yield; const yg = yield* realYardGen(this, st); yg.name = 'forecourt'; this.nearParts(yg, i); g.add(yg); } this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
     for (const sg of this.net.signals) if (inside(sg.s)) { const api = buildSignal(P, sg, this.net.routes); g.add(api.group); this.signals.set(sg.id, api); dyn.push(['sig', sg.id]); }
     for (const bd of this.layout.boards) if (inside(bd.s)) g.add(buildBoard(P, bd, this.yards));
     for (const lc of this.layout.crossings) if (inside(lc.s)) { const api = this.land ? realCrossing(P, lc, this.net.double) : buildCrossing(this.net.double ? offsetPath(P, LINE_D.L2 / 2) : P, lc, this.ground); api.group.name = 'level crossing'; g.add(api.group); this.crossings.set(lc.id, api); dyn.push(['lc', lc.id]); }
@@ -233,7 +234,7 @@ export class World {
     const ad = Math.abs(d);
     const T = this.route.tunnels || [], over = T.some((t) => s > t.s0 + 2.5 && s < t.s1 - 2.5);
     if (!over && (ad < 4.8 || this.net.nearTrack(s, d) < 4.8)) return true;
-    for (const st of this.layout.stations) if (s > st.s0 - 25 && s < st.s1 + 25 && (this.land && st.side ? d > stationLand(st)[0] && d < stationLand(st)[1] : d > -34 && d < (st.rightMax || 9.5) + 10)) return true;
+    for (const st of this.layout.stations) if (s > st.s0 - 25 && s < st.s1 + 25 && (this.land && st.side ? d > stationLand(st)[0] && d < stationLand(st)[1] : d > -leftReach(st) - 24.5 && d < (st.rightMax || 9.5) + 10)) return true;
     for (const [a, b, rd] of this.route.roads) if (s > a - 4 && s < b + 4 && Math.abs(d - rd) < 4.6) return true;
     for (const c of this.route.crossings) if (Math.abs(s - c) < 5.5 && ad < 165) return true;
     for (const br of this.route.bridges) if (Math.abs(s - br.s) < br.len / 2 + 8) return true;
@@ -274,7 +275,7 @@ export class World {
     const add = (kind, s, d, mode, o = {}) => {
       // safety: nobody stands or walks within reach of a running train (gangmen and crossing queues keep their own wider limits)
       if (Math.abs(d) < (o.minD ?? 14) || this.net.nearTrack(s, d) < (o.minD ?? 14)) return;
-      for (const st of this.layout.stations) if (s > st.s0 - 40 && s < st.s1 + 40 && Math.abs(d) < 30) return;
+      for (const st of this.layout.stations) if (s > st.s0 - 40 && s < st.s1 + 40 && d > -leftReach(st) - 20 && d < Math.max(30, (st.rightMax || 0) + 6)) return;
       if (this.avoidNear(s, d) && !o.force) return;
       const p = P.world(s, d, 0), y = G.height(s, d), yaw = o.yaw ?? r() * PI * 2;
       const geo = kind === 'kid' ? (r() < 0.5 ? 'kid' : 'kidG') : kind, human = HUMAN_KINDS.includes(geo);
@@ -478,7 +479,7 @@ export class World {
       } }
     const road = this.roadMat && this.roadMat(); if (road) { road.roughness = 0.9 - wet * 0.62; road.color.set(0xffffff).multiplyScalar(1 - wet * 0.3); }
     cloudShade.value = ({ clear: 0.5, cloudy: 0.95, snow: 0.72, rain: 0.25, monsoon: 0.12, fog: 0.05, storm: 0.15 }[weather] ?? 0.4) * (1 - this.sky.night);
-    const S = stationMaterials(); S.lamp.emissiveIntensity = night ? 3 : 0.1; S.glass.emissiveIntensity = night ? 0.6 : 0; houseNight(night);
+    const S = stationMaterials(); S.lamp.emissiveIntensity = night ? 3 : 0.1; S.glass.emissiveIntensity = night ? 0.6 : 0; houseNight(night); hallNight(night);
     const hCols = this.horizons ? Object.values(this.horizons) : this.horizon ? [this.horizon] : [];
     for (const hm of hCols) hm.material.color.set(0xf2f4f5).lerp(new THREE.Color(0x141a22), this.sky.night).lerp(new THREE.Color(0xa0a6ac), this.sky.weather.dark * 0.6 * (1 - this.sky.night)).lerp(new THREE.Color(0xffc49a), (1 - this.sky.night) * smooth(4.2, 6.0, Math.abs(this.sky.hours - 12)) * 0.35);
   }
