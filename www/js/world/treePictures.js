@@ -11,7 +11,7 @@ import { NATURAL_GREEN, SNOWY } from './look.js';
 const SIDES = 4, TURN = Math.PI / 4, HIGH = 0.47, PAD = 5, MOST = 128; // HIGH: how steeply the upper row looks down (27 degrees); PAD: empty dots round a picture; MOST: forms of trees in all
 const LOW = new Set(['shrub', 'thicket', 'dryshrub', 'bougain', 'banana', 'log', 'snag']); // small things are seen from nearer: more dots a metre
 const ROOM = { mobile: 2, low: 2, medium: 3.6, high: 4.2, ultra: 9 }; // size of the sheet in million dots (6 bytes each: 25 MB on High)
-const S = { r: null, night: { value: 0 }, grain: null, list: [], id: {}, want: new Set(), due: false, late: [], faces: { value: null }, size: { value: new THREE.Vector2(1, 1) }, table: null, mat: null, unit: null };
+const S = { r: null, night: { value: 0 }, grain: null, pic: { value: null }, shade: null, list: [], id: {}, want: new Set(), due: false, late: [], faces: { value: null }, size: { value: new THREE.Vector2(1, 1) }, table: null, mat: null, unit: null };
 export function treePhotographer(r, night, grain) { S.r = r; S.night = night; S.grain = grain; }
 // the kinds of trees a new drive will show; one that was not foreseen is added when it turns up, and all pictures are taken again
 export function wantTrees(kinds) { initTrees(); S.want = new Set([...kinds].filter((k) => TREES[k])); S.late = []; S.due = true; }
@@ -57,7 +57,7 @@ export function photographTrees() {
   for (const o of [big, big2, leaf, face, copy, spread, quad.geometry]) o.dispose(); S.sheets = [sheet, faces];
   // where the pictures of each tree lie, read by the shader: x, y, width, height of the level row; height and lowest row of the upper one, metres a dot, half width
   make(); const D = S.table.image.data; D.fill(0); for (const b of list) { const i = S.list.indexOf(b); D.set([b.x, b.y, b.w0, b.h0], i * 4); D.set([b.h1, b.low, 1 / b.px, b.w], (MOST + i) * 4); } S.table.needsUpdate = true;
-  S.mat.map = T; S.faces.value = F; S.size.value.set(W, H);
+  S.mat.map = S.pic.value = T; S.faces.value = F; S.size.value.set(W, H);
 }
 function make() {
   if (S.mat) return; S.table = new THREE.DataTexture(new Float32Array(MOST * 8), MOST, 2, THREE.RGBAFormat, THREE.FloatType); const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.colorSpace = THREE.SRGBColorSpace; none.needsUpdate = true; S.faces.value = none;
@@ -97,12 +97,22 @@ function make() {
       .replace('#include <lights_fragment_end>', sunThrough(0.288).replace('0.9 * thru', '(1.5 + 1.5 * dot(way, way)) * thru') + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(0.05));
   };
   mat.customProgramCacheKey = () => 'woods9';
+  // The shadow of a tree: its picture from the side of the sun, on one card through the middle of the crown, square to the light. In the finest
+  // map (uFirst) only where no real tree stands in its place.
+  S.shade = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uPic: S.pic, uTrees: { value: S.table }, uSheet: S.size, uTreeLod: TREE_LOD, uEye: CARD.eye, uTo: CARD.to, uFirst: { value: 0 } }, vertexShader: `attribute float aTree; uniform highp sampler2D uTrees; uniform vec2 uSheet; uniform vec3 uTreeLod, uEye, uTo; uniform float uFirst; varying vec2 vPic;
+  void main() { float tree = mod(aTree, 256.0), kind = floor(aTree / 256.0 + 0.001); vec4 A = texelFetch(uTrees, ivec2(int(tree), 0), 0), B = texelFetch(uTrees, ivec2(int(tree), 1), 0); vec3 foot = instanceMatrix[3].xyz; float wide = length(instanceMatrix[0].xyz), tall = length(instanceMatrix[1].xyz), flat_ = max(length(uTo.xz), 1e-4), sn = uTo.y, cs = flat_; vec2 tc = uTo.xz / flat_; vec3 right = vec3(tc.y, 0.0, -tc.x), rise = vec3(-tc.x * sn, cs, -tc.y * sn);
+    float k = mod(floor(atan(dot(tc, instanceMatrix[0].xz), dot(tc, instanceMatrix[2].xz)) / ${TURN.toFixed(6)} + 8.5), 8.0), up = step(0.22, sn), wr = kind > 2.5 ? ${DEEP_LOD.toFixed(2)} : kind > 1.5 ? ${WOOD_LOD.toFixed(2)} : 1.0; vec2 size = vec2(A.z, mix(A.w, B.x, up)); float u = 0.5 + (uv.x - 0.5) * (k >= 4.0 ? -1.0 : 1.0);
+    vPic = vec2(A.x + (mod(k, 4.0) + u) * A.z, A.y + up * A.w + uv.y * size.y) / uSheet; float top = A.w * B.z * tall, w = B.w * wide, y = (uv.y * size.y + mix(-${PAD.toFixed(1)}, B.y, up)) * B.z * tall; y *= up > 0.5 ? (top * cs + 1.5 * w * sn) / (top * ${Math.cos(HIGH).toFixed(4)} + 1.5 * w * ${Math.sin(HIGH).toFixed(4)}) : cs;
+    vec3 at = foot + right * (position.x * A.z * B.z * wide) + rise * y + uTo * (0.5 * top * sn); if (uFirst > 0.5 && kind > 0.5 && distance(uEye.xz, foot.xz) < uTreeLod.y * wr) at = foot; gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`,
+    fragmentShader: 'uniform sampler2D uPic; varying vec2 vPic; void main() { if (texture2D(uPic, vPic).a < 0.42) discard; gl_FragColor = vec4(1.0); }' });
 }
+export const CARD = { eye: { value: new THREE.Vector3() }, to: { value: new THREE.Vector3(0, 1, 0) } }; // the camera and the way to the light, for the shadows of the pictures (sky.js)
+const oneCard = (r, o, c, sc, g, mat) => { const q = sc.right < 60 ? 1 : 0; if (mat.uniforms.uFirst.value !== q) { mat.uniforms.uFirst.value = q; mat.uniformsNeedUpdate = true; } g.setDrawRange(0, 6); }, bothCards = (r, o, c, sc, g) => g.setDrawRange(0, Infinity);
 // items: [kind, variant, Matrix4, near] (near: 1 a real tree takes over close to the camera, 2 one that stands in a wood, 3 deep inside one). One draw for all.
 export function woodsMesh(items) {
   if (!S.r || !items.length) return null; initTrees(); make();
   const n = items.length, g = S.unit.clone(), at = new Float32Array(n), im = new THREE.InstancedMesh(g, S.mat, n); let r = 1, top = 1;
   items.forEach(([k, v, mm, near], i) => { if (!S.want.has(k)) { S.want.add(k); S.late.push(k); S.due = true; } const b = number(k, v), q = S.list[b]; at[i] = b + 256 * (+near || 0); im.setMatrixAt(i, mm); if (q.w > r) r = q.w; if (q.top > top) top = q.top; });
-  g.setAttribute('aTree', new THREE.InstancedBufferAttribute(at, 1)); g.boundingBox = new THREE.Box3(new THREE.Vector3(-r, -1, -r), new THREE.Vector3(r, top, r)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); im.castShadow = false; im.receiveShadow = false; return im;
+  g.setAttribute('aTree', new THREE.InstancedBufferAttribute(at, 1)); g.boundingBox = new THREE.Box3(new THREE.Vector3(-r, -1, -r), new THREE.Vector3(r, top, r)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); im.castShadow = true; im.receiveShadow = false; im.customDepthMaterial = S.shade; im.onBeforeShadow = oneCard; im.onAfterShadow = bothCards; return im;
 }
 export const treeSheet = () => S.mat && { w: S.size.value.x, h: S.size.value.y, kinds: S.want.size, late: S.late /* kinds nobody foresaw: should be none */, dots: S.list.length && S.list.find((b) => b.px)?.px };

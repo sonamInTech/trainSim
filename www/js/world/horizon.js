@@ -1,5 +1,6 @@
 // Distant backdrop: layered ranges with eroded ridgelines, lit spurs and gullies, forest or snow cover, and haze that
 // always melts into the live fog colour (the old painted strips kept their own tint and showed as bands).
+import { HAZE } from './sky.js';
 import { THREE, PI, rng, lerp, clamp, smooth } from '../lib/util.js';
 
 // per region: cover colours [low, high], ridge character (1 = sharp peaks, 0 = rolling), flat-topped mesas, and
@@ -54,11 +55,11 @@ export function horizonMesh(reg, scene) {
   const geo = new THREE.CylinderGeometry(1300, 1300, H, 64, 1, true), pos = geo.attributes.position, side = new Float32Array(pos.count).fill(1), coastal = ['konkan', 'kerala', 'coastal_tn', 'coastal_ap'].includes(reg);
   if (coastal) { const sd = ['konkan', 'kerala'].includes(reg) ? -1 : 1; for (let i = 0; i < pos.count; i++) side[i] = 1 - smooth(0.01, 0.45, (sd * pos.getZ(i)) / 1300); }
   geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
-  const lin = (h) => new THREE.Color(h), U = { map: { value: tex }, uLight: { value: new THREE.Color(1, 1, 1) }, uFog: { value: scene.fog ? scene.fog.color : new THREE.Color(0.8, 0.85, 0.9) }, uLow: { value: lin(cfg.low) }, uHigh: { value: lin(cfg.high) }, uOp: { value: 1 }, uClear: { value: 1 } };
+  const lin = (h) => new THREE.Color(h), U = { map: { value: tex }, uLight: { value: new THREE.Color(1, 1, 1) }, uFog: { value: scene.fog ? scene.fog.color : new THREE.Color(0.8, 0.85, 0.9) }, uLow: { value: lin(cfg.low) }, uHigh: { value: lin(cfg.high) }, uOp: { value: 1 }, uClear: { value: 1 }, hazeTo: { value: HAZE.subarray(0, 4) }, hazeAway: { value: HAZE.subarray(4, 8) } };
   const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, side: THREE.BackSide, depthWrite: false, fog: false,
-    vertexShader: 'attribute float aSide; varying vec2 vU; varying float vS; void main(){ vU = vec2(uv.x * 2.0, uv.y); vS = aSide; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D map; uniform vec3 uLight, uFog, uLow, uHigh; uniform float uOp, uClear; varying vec2 vU; varying float vS;
-      void main(){ vec4 t = texture2D(map, vU); if (t.a < 0.004) discard; vec3 c = mix(uLow, uHigh, t.b) * (0.25 + 1.0 * t.r) * uLight; c = mix(uFog, c, (1.0 - t.g) * mix(uClear, sqrt(uClear), smoothstep(0.35, 0.7, vU.y)));
+    vertexShader: 'attribute float aSide; varying vec2 vU; varying float vS; varying vec2 vDir; void main(){ vDir = position.xz; vU = vec2(uv.x * 2.0, uv.y); vS = aSide; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D map; uniform vec3 uLight, uFog, uLow, uHigh; uniform float uOp, uClear; uniform vec4 hazeTo, hazeAway; varying vec2 vU, vDir; varying float vS;
+      void main(){ vec4 t = texture2D(map, vU); if (t.a < 0.004) discard; vec3 c = mix(uLow, uHigh, t.b) * (0.25 + 1.0 * t.r) * uLight; float hc = max(0.0, 0.5 + 0.5 * dot(normalize(vDir), vec2(hazeTo.w, hazeAway.w))); c = mix(uFog * mix(hazeAway.rgb, hazeTo.rgb, hc * hc * sqrt(hc)), c, (1.0 - t.g) * mix(uClear, sqrt(uClear), smoothstep(0.35, 0.7, vU.y)));
         gl_FragColor = vec4(c, t.a * vS * uOp * smoothstep(0.0, 0.05, vU.y));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

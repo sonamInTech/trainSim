@@ -30,10 +30,11 @@ import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehi
 import { setMode , setCreatureLite } from './creatures.js';
 import { View, NearTies, Panorama } from './cull.js';
 import { buildSignal, buildBoard, crossingRows, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, treesOf, buildWaterfall, canalChunk, roadBridge } from './features.js';
-import { SkySystem, AIR } from './sky.js';
+import { SkySystem, AIR, TIMES } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
 import { blendedFogDensityFor } from './env/WeatherManager.js';
-import { STATION_GEO, enu, distKm } from '../data/geo.js';
+import { STATION_GEO, enu, distKm, solarPosition } from '../data/geo.js';
+import { getStation } from '../data/StationDatabase.js';
 import { upgradeGround, cloudShade, detailChunk, updateCover, SHADE_BOX, initTrees, fieldAt, WET } from './nature.js';
 import { TREE_LOD, COVER_K } from './foliage.js';
 import { TRACK_MAT, STONE } from './track.js';
@@ -47,6 +48,8 @@ import { buildTown, buildOSM, osmLoad } from './city.js';
 import { prepareFacades } from './facades.js';
 import { villageKind, routeScripts } from './cityStyles.js';
 import { cityDepth } from './cityPlan.js';
+import { PAINT } from './surface.js';
+import { greenAt } from './lush.js';
 import { TownLand } from './townLand.js';
 import { Yards } from './yardTracks.js';
 import { townMapAt } from './townMap.js';
@@ -138,8 +141,8 @@ export class World {
   // Real-world frame: rotation theta maps the world onto true east/north so the line between the first and last
   // stations runs on its real bearing; lat/lon of the route midpoint drives the sun.
   makeGeo() {
-    const sts = this.layout.stations, a = sts[0] && STATION_GEO[sts[0].id], b = sts[sts.length - 1] && STATION_GEO[sts[sts.length - 1].id];
-    if (!a || !b) return null;
+    const sts = this.layout.stations, at = (st) => st && (STATION_GEO[st.id] || (st.lat && st.lon ? st : getStation(st.code || st.id))), a = at(sts[0]), b = at(sts[sts.length - 1]);
+    if (!a || !b || !a.lat || !b.lat) return null;
     const pa = this.path.world(sts[0].s, 0, 0), pb = this.path.world(sts[sts.length - 1].s, 0, 0);
     const [e, n] = enu(b.lat, b.lon, a.lat, a.lon), real = Math.atan2(n, e), game = Math.atan2(-(pb.z - pa.z), pb.x - pa.x);
     return { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2, theta: real - game, date: new Date(), from: a, to: b, realKm: distKm(a, b) };
@@ -253,7 +256,7 @@ export class World {
   onFlyover(s, d) { const ad = Math.abs(d); if (ad > 460 || !this.townZones) return false; for (const z of this.townZones) if (s > z.s0 - 20 && s < z.s1 + 20) for (const f of z.flyovers) if (Math.abs(s - f) < 11) return true; return false; }
   // The valley fog (AIR in sky.js) of an invented line: as much as the land rises and falls here, none on a plain. Real lines have land as far as one can see
   valley(dt, s) {
-    const L = this.path.length, p = this.path.at(clamp(s, 0, L), {}), jump = !(Math.abs(s - this.airS) < 400); AIR[0] = p.y; AIR[4] = p.x; AIR[5] = p.z; AIR[6] = Math.cos(p.h); AIR[7] = Math.sin(p.h);
+    const L = this.path.length, p = this.path.at(clamp(s, 0, L), {}), jump = !(Math.abs(s - this.airS) < 400); AIR[0] = p.y; AIR[2] = this.sky.lowMist(this.route.land ? 1 : 0.7); AIR[3] = 13; AIR[4] = p.x; AIR[5] = p.z; AIR[6] = Math.cos(p.h); AIR[7] = Math.sin(p.h);
     if (this.land) { AIR[1] = 0; return; } if (jump) this.airT = 0; this.airS = s;
     if ((this.airT -= dt) <= 0) { this.airT = 0.8; let m = 0; for (const e of [-300, 0, 300, 600]) for (const d of [-600, -300, 300, 600]) m = Math.max(m, Math.abs(this.ground.height(clamp(s + e, 0, L), d) - p.y)); this.airK = smooth(18, 50, m); }
     AIR[1] = jump ? this.airK : AIR[1] + (this.airK - AIR[1]) * Math.min(1, dt * 0.6);
@@ -410,6 +413,7 @@ export class World {
     this.sky.climate=climate;
     strawTone.value=climate.straw;
     this.sky.lamps = this.layout.stations.reduce((k, st) => Math.max(k, 1 - clamp(Math.max(st.s0 - focusS, focusS - st.s1, 0) / 140, 0, 1)), 0) * (camera ? clamp(1.3 - Math.hypot(camera.position.x - focusPos.x, camera.position.z - focusPos.z) / 500, 0, 1) : 1);
+    if (!(this._gk = ((this._gk || 0) + 1) % 40)) { this.sky.greenK = greenAt(this.route, focusS)[0]; let k = 0; for (const z of this.townZones || []) k = Math.max(k, 1 - clamp(Math.max(z.c0 - focusS, focusS - z.c1, 0) / 200, 0, 1)); this.townK = k; }
     this.sky.update(dt, focusPos, camera);
     if (this.horizons) {
       const bw = weights;
@@ -437,17 +441,6 @@ export class World {
       st.update(Math.min(st.elapsed,.14),t,train);st.elapsed=0;
     }
     for (const lg of this.anim) { if (lg.userData.spin) for (const s of lg.userData.spin) s.rotation.x += dt * 0.9; }
-    // shadow budget: only objects near the shadow-map box cast (every 10th frame; spheres cached for static objects)
-    if (((this._sf = (this._sf || 0) + 1) % 10) === 0 && this.sky.sun.castShadow) {
-      const c = this.sky.sun.target.position, reach = this.lite ? this.sky.shadowHalf + 8 : this.sky.shadowHalf * 1.5 + 20, sph = this._sph || (this._sph = new THREE.Sphere());
-      this.root.traverse((o) => {
-        if (!o.isMesh) return; const u = o.userData;
-        if (u.castOrig === undefined) { u.castOrig = o.castShadow; if (!o.castShadow) return; }
-        if (!u.castOrig) return;
-        if (!u.wsph) { const b = o.isInstancedMesh ? (o.boundingSphere || (o.computeBoundingSphere(), o.boundingSphere)) : (o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere)); if (!b) return; o.updateWorldMatrix(true, false); u.wsph = b.clone().applyMatrix4(o.matrixWorld); }
-        sph.copy(u.wsph); const dx = sph.center.x - c.x, dz = sph.center.z - c.z; o.castShadow = Math.sqrt(dx * dx + dz * dz) - sph.radius < reach;
-      });
-    }
     // small track parts (rail clips) only near the camera
     if (this.nearOnly) {
       const cp = camera.position, ties = [];
@@ -478,12 +471,20 @@ export class World {
     const E = this.view.cam; for (const L of [this.land, this.townLand]) if (L) for (const c of L.cells.values()) if (c.dist < 1300 && c.list.length && (c.near && c.near !== 1 || c.far && c.far !== 1) && !c.occ && look.toward(c.x + (c.size || 500) / 2, c.z + (c.size || 500) / 2, 370)) for (const h of c.list) { const K = h.K; if (K && h.lv && SOLID.has(K.kind) && h.l > 5 && h.w > 5) yield (HOUSE[0] = h.x, HOUSE[1] = h.z, HOUSE[2] = h.l / 2 - 1.4, HOUSE[3] = h.w / 2 - 1.4, HOUSE[4] = h.a, HOUSE[5] = h.lv[1] + K.fl * 3 - 0.6, HOUSE); }
     if (this.land) { if (this.land.hilly) for (const t of this.land.tiles.values()) if (t.mesh?.visible && t.mesh.userData.walls && Math.hypot(Math.max(t.x - E.x, E.x - t.x - t.size, 0), Math.max(t.z - E.z, E.z - t.z - t.size, 0)) < 3000) yield t.mesh.userData.walls; } else for (const c of this.chunks.values()) for (const o of c.group.children) if (o.userData.walls) yield o.userData.walls;
   }
+  // the clock of the drive goes on (session.js, every frame)
+  clock(h) { if (this.sky.advance(h)) this.lightAll(this.sky.weatherId); }
+  // the hour of the clock for 'sunrise' and 'sunset' here and today: the sun stands three degrees high, so the light is at its best
+  sunHour(which) { const S = this.sky, g = S.geo; if (!g) return null; let best = null, m = 1; const [a, b] = which === 'sunrise' ? [4, 11] : [13, 20.5]; for (let h = a; h < b; h += 1 / 60) { const d = Math.abs(solarPosition(g.lat, g.lon, g.date, h).elev - 0.052); if (d < m) { m = d; best = h; } } return best; }
+  hourOf(h) { return (h === TIMES.sunrise ? this.sunHour('sunrise') : h === TIMES.sunset ? this.sunHour('sunset') : null) ?? h; }
   setTime(h, weather) {
-    this.sky.set(h, weather);
+    this.sky.set(h, weather); this.lightAll(weather);
+  }
+  // everything in the world that follows daylight and weather
+  lightAll(weather) {
     const night = this.sky.isNight; this.night = night;
     NIGHT.set(this.sky.night); NIGHT_U.value = this.sky.night; setInteriorLights(Math.max(this.sky.night, this.sky.weather.dark * 0.6) * 1.2);
     // wet weather: darker, glossier ballast, sleepers, rails and roads; puddles in the ground shader
-    const wet = { clear: 0, cloudy: 0.05, snow: 0.15, fog: 0.3, rain: 0.75, monsoon: 1, storm: 0.95 }[weather] ?? 0; WET.value = wet; this.wet = wet;
+    const wet = { clear: 0, cloudy: 0.05, snow: 0.15, fog: 0.3, rain: 0.75, monsoon: 1, storm: 0.95 }[weather] ?? 0; WET.value = wet; PAINT[0] = weather === 'fog' || weather === 'snow' ? 0.15 : wet; this.wet = wet;
     const T = TRACK_MAT; if (T.ballast) { T.ballast.roughness = 1 - wet * 0.45; T.ballast.color.copy(STONE).multiplyScalar(1 - wet * 0.35); T.sleeper.roughness = 0.95 - wet * 0.5; T.rail.roughness = 0.5 - wet * 0.3; T.railTop.roughness = 0.24 - wet * 0.14;
       T.chip.color.setScalar(1-wet*.35); T.chip.roughness=T.ballast.roughness;
       for (const key of ['rail','railTop','sleeper','ballast']) for (const m of [T._off[key], T._off[key + 4]]) if (m) {
@@ -494,7 +495,7 @@ export class World {
     cloudShade.value = ({ clear: 0.5, cloudy: 0.95, snow: 0.72, rain: 0.25, monsoon: 0.12, fog: 0.05, storm: 0.15 }[weather] ?? 0.4) * (1 - this.sky.night);
     const S = stationMaterials(); S.lamp.emissiveIntensity = night ? 3 : 0.1; S.glass.emissiveIntensity = night ? 0.6 : 0; houseNight(night); hallNight(night);
     const hCols = this.horizons ? Object.values(this.horizons) : this.horizon ? [this.horizon] : [];
-    for (const hm of hCols) hm.material.color.set(0xf2f4f5).lerp(new THREE.Color(0x141a22), this.sky.night).lerp(new THREE.Color(0xa0a6ac), this.sky.weather.dark * 0.6 * (1 - this.sky.night)).lerp(new THREE.Color(0xffc49a), (1 - this.sky.night) * smooth(4.2, 6.0, Math.abs(this.sky.hours - 12)) * 0.35);
+    for (const hm of hCols) hm.material.color.set(0xf2f4f5).lerp(new THREE.Color(0xa0a6ac), this.sky.weather.dark * 0.6).lerp(new THREE.Color(0xffc49a), this.sky.gold * 0.4).multiplyScalar(lerp(0.012, 1, clamp((this.sky.hemi0.k - 0.17) / 0.8, 0, 1) ** 1.6)).lerp(new THREE.Color(0x141a22), this.sky.night ** 2);
   }
   dispose() {
     this.ties?.dispose(); if (this.land) { this.land.dispose(); this.route.land = null; } if (this.townLand) this.townLand.dispose();

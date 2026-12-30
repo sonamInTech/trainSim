@@ -270,7 +270,7 @@ export class RealLand {
     if (!this.tileIdx) { const idx = [], G = n + 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * G + i; idx.push(a, a + G, a + 1, a + 1, a + G, a + G + 1); } let o = G * G; for (const [f, flip] of EDGE) for (let i = 0; i <= n; i++, o++) if (i) { const a = f(i, n, G), b = f(i - 1, n, G), u = o - 1; if (flip) idx.push(b, u, a, a, u, o); else idx.push(b, a, u, a, o, u); } this.tileIdx = new THREE.BufferAttribute(new Uint16Array(idx), 1); }
     g.setIndex(this.tileIdx); g.boundingSphere = new THREE.Sphere(); const mesh = new THREE.Mesh(g, this.mat); mesh.receiveShadow = true; return mesh;
   }
-  retire(m) { this.group.remove(m); m.visible = false; delete m.userData.wsph; if (this.pool.length < 40) this.pool.push(m); else m.geometry.dispose(); }
+  retire(m) { this.group.remove(m); m.visible = false; if (this.pool.length < 40) this.pool.push(m); else m.geometry.dispose(); }
   // one square of land, 20 x 20 cells, with a skirt that hides the joint to a coarser neighbour
   *tileGen(x0, z0, size) {
     const n = N_TILE, c = size / n, w = n + 3, H = this.H ||= new Float32Array(w * w), m = this.takeTile(), A = m.geometry.attributes, pos = A.position.array, uv = A.uv.array, col = A.aCol.array, land = A.aLand.array, nor = A.normal.array, bake = A.aHor.array, sky = A.aSky.array, hide = Math.max(34, STRIP - 1.45 * c); let lo = 1e9, hi = -1e9;
@@ -519,6 +519,6 @@ vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = 
       // the roof of a far forest is a field of round crowns, each with a sunny and a shaded side
       if (uRelief > 0.0 && far > 70.0) { vec2 e = vec2(2.6 * 0.0046, 0.0), uv = w * 0.0046; float cx = texture2D(uNoise, uv + e.xy).r - texture2D(uNoise, uv - e.xy).r, cz = texture2D(uNoise, uv + e.yx).r - texture2D(uNoise, uv - e.yx).r; gBump += vec3(-cx, 0.0, -cz) * 2.6 * wood * smoothstep(70.0, 260.0, far) * (1.0 - smoothstep(1800.0, 4200.0, far)); } } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-  { reflectedLight.indirectDiffuse *= vSkyC.a * (1.0 - 0.3 * vLand.x * (1.0 - smoothstep(60.0, 260.0, length(vViewPosition)))); float el = asin(clamp(uSunW.y, -1.0, 1.0)); if (el > 0.0) { vec2 a = normalize(uSunW.xz + 1e-5); vec4 q = vec4(max(a.x, 0.0), max(a.y, 0.0), max(-a.x, 0.0), max(-a.y, 0.0)); q *= q; float sun = smoothstep(-0.02, 0.03, el - dot(q, vHor) * 1.5708); reflectedLight.directDiffuse *= sun; reflectedLight.directSpecular *= sun; } }`);
+  { reflectedLight.indirectDiffuse *= min(1.0, vSkyC.a / max(probeO, 0.05)) * (1.0 - 0.3 * vLand.x * (1.0 - smoothstep(60.0, 260.0, length(vViewPosition)))); float el = asin(clamp(uSunW.y, -1.0, 1.0)); if (el > 0.0) { vec2 a = normalize(uSunW.xz + 1e-5); vec4 q = vec4(max(a.x, 0.0), max(a.y, 0.0), max(-a.x, 0.0), max(-a.y, 0.0)); q *= q; float sun = smoothstep(-0.02, 0.03, el - dot(q, vHor) * 1.5708); reflectedLight.directDiffuse *= sun; reflectedLight.directSpecular *= sun; } }`);
   }; mat.customProgramCacheKey = () => key() + (land.corridor ? '-bihar17' : '-real16'); return mat;
 }

@@ -28,6 +28,7 @@ import { loadReal } from './world/real.js';
 import { loadTowns } from './world/townMap.js';
 import { PerfMonitor } from './game/perf.js';
 import { Adaptive, LADDER } from './game/adaptive.js';
+import { Probes } from './world/probes.js';
 import { PRESETS, OPTIONS, LABELS, DRAW, SHADOW, detectPreset, detectProfile, resolve, gradeFor, batteryCap, memoryCap } from './game/gfx.js';
 import { applyGrime } from './lib/materials.js';
 import { grimeMaps } from './world/nature.js';
@@ -130,8 +131,8 @@ function applyQuality() {
 })();
 function applyWorldGfx(w) {
   if (!w || !gfx) return;
-  const SL = ['low', 'medium', 'high', 'ultra'], si = Math.max(0, SL.indexOf(gfx.shadows) - (gfx.adapt ? adaptStep.shadow : 0)), [sz, half] = SHADOW[SL[si]] || SHADOW.medium;
-  w.sky.setShadowQuality(Math.min(sz, renderer.capabilities.maxTextureSize / 2, coarsePointer ? 3072 : 1e9), half); // tablets: 3072 looks the same at their size and saves 56 MB
+  const SL = ['low', 'medium', 'high', 'ultra'], si = Math.max(0, SL.indexOf(gfx.shadows) - (gfx.adapt ? adaptStep.shadow : 0)), S = SHADOW[SL[si]] || SHADOW.medium;
+  w.sky.setShadowQuality(Math.min(S.tile, Math.floor(renderer.capabilities.maxTextureSize / 3)), S.half, { ...S, small: coarsePointer || !!gfx.memory }); // tablets: two bytes a dot, 38 MB in all on High
   const dd = DRAW[gfx.draw], dk = gfx.adapt ? adaptStep.draw : 1; w.setDrawDistance(Math.round(dd[0] * dk), Math.round(dd[1] * dk)); w.weatherFx = gfx.weather; w.lodScale = gfx.adapt ? adaptStep.lod : 1;
   if (w.sky.exposure !== (gfx.bright || 1)) { w.sky.exposure = gfx.bright || 1; w.sky.apply(); }
 }
@@ -143,6 +144,7 @@ function drawScene() {
   const sm = renderer.shadowMap; if (gfx && gfx.shadowEvery > 1 && sm.enabled && app.mode === 'drive') { sm.autoUpdate = false; if ((++shadowTick % gfx.shadowEvery) === 0) sm.needsUpdate = true; } else sm.autoUpdate = true;
   const live = app.session && app.session.world, fx = gfx && gfx.fx && (!gfx.adapt || adaptStep.fx) && live, tr = live && app.session.train;
   if (fx) mirror.update(renderer, scene, camera, () => [...live.detail.values(), live.sky.rain, live.sky.snow, tr && tr.cone, tr && tr.cabOn && tr.cabin.root]); else mirror.off();
+  if (live) (app.probes ||= new Probes()).update(renderer, live, camera, gfx && gfx.shadows !== 'off' && gfx.probes !== false);
   if (light && live) { light.fog = !!fx; const s = app.session.s; light.tune(live.sky, tr, live.ground.height(s, -9), live.sky.t, (live.route.tunnels || []).reduce((k, q) => Math.max(k, clamp(Math.min(s - q.s0, q.s1 - s) / 20 + 0.5, 0, 1)), 0)); } if (tr && tr.cone) tr.cone.visible = !(light && light.fog && tr.beam); // the air itself is lit instead
   if (post) { const w = app.session && app.session.world; post.tune(w ? w.sky.night : 0, w && gradeFor(w.sky), gfx.contrast || 1); post.render(); } else renderer.render(scene, camera);
 }
@@ -1086,7 +1088,7 @@ function pause(on) {
     $('#pLivery').onchange = () => { s.swapLivery($('#pLivery').value); if (lastOpts) lastOpts.locoLivery = $('#pLivery').value; };
     const lockW = !!s.mission; $('#pWeather').disabled = lockW; $('#pTime').disabled = lockW;
     if ($('#pAnn')) { $('#pAnn').value = save.settings.annMode || 'bilingual'; $('#pAnn').onchange = (e) => { save.settings.annMode = e.target.value; app.audio.setAnnouncementMode(e.target.value); Save.save(); }; }
-    $('#pWeather').onchange = $('#pTime').onchange = () => { s.weather = $('#pWeather').value; s.hours = +$('#pTime').value; s.clock = s.hours * 3600 + (s.clock % 3600); s.world.setTime(s.hours, s.weather); s.train.setLights(s.train.lights, s.world.night); };
+    $('#pWeather').onchange = $('#pTime').onchange = () => { s.weather = $('#pWeather').value; { const h = +$('#pTime').value, H = s.world.hourOf(h); s.hours = H; s.clock = H * 3600 + (H === h ? s.clock % 3600 : 0); } s.world.setTime(s.hours, s.weather); s.train.setLights(s.train.lights, s.world.night); };
   }
 }
 $('#guideBtn').onclick = () => {

@@ -48,7 +48,7 @@ export class Session {
     const start = this.stations[this.fromIdx];
     this.s = this.attract ? 3320 : Math.max((W.net?.lo ?? 0) + this.train.length + 2, start.stop); this.prevS = this.s;
     const back = opts.resume ? this.resumePoint(opts.resume) : null; if (back) this.s = this.prevS = back.s;
-    this.weather = opts.weather || (m ? m.weather : R.weather); this.hours = opts.time ?? (m ? m.time : R.time); if (opts.resume) this.hours = (opts.resume.clock / 3600) % 24;
+    this.weather = opts.weather || (m ? m.weather : R.weather); this.hours = opts.time ?? (m ? m.time : R.time); if (opts.resume) this.hours = (opts.resume.clock / 3600) % 24; else if (!m) this.hours = W.hourOf(this.hours);
     W.setTime(this.hours, this.weather);
     W.sky.onThunder = () => app.audio.thunder();
     this.clock = this.hours * 3600; this.elapsed = 0; this.departAt = 6;
@@ -351,7 +351,7 @@ export class Session {
   fail(reason) { if (this.failed || this.finished || this.bench) return; this.failed = reason; this.controls.eb = true; this.flash(reason, 'bad'); setTimeout(() => this.app.endSession(this.result()), 3500); }
   update(dt) {
     const W = this.world, c = this.controls, ph = this.phys, app = this.app;
-    this.elapsed += dt; this.clock += dt;
+    this.elapsed += dt; this.clock += dt; this.hours = (this.clock / 3600) % 24; W.clock(this.hours); if (W.night !== this.dark) { this.dark = W.night; this.train.setLights(this.train.lights, W.night); }
     if (this.attract) this.autoDrive(dt);
     else if (formationChanged(this.train.formation, this.train)) this.refreshStops();
     ph.throttle = c.throttle; ph.brake = c.brake; ph.reverser = c.reverser; ph.handbrake = c.handbrake;

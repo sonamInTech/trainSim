@@ -910,7 +910,7 @@ export class TrainTrafficManager {
     for (const t of this.ai) {
       if (t.vis) {
         const vis = t.vis; vis.root.visible = true; vis.lat = (s) => t.latAt(s); vis.dir = t.dir; vis.place(t.head, t.v * t.dir); vis.lod(cp);
-        const sh = t.camD < 320; if (vis._sh !== sh) { vis._sh = sh; vis.root.traverse((o) => { if (o.isMesh && o.userData.cs === undefined) o.userData.cs = o.castShadow; if (o.isMesh) o.castShadow = sh && o.userData.cs; }); }
+        const sh = t.camD < 430; if (vis._sh !== sh) { vis._sh = sh; vis.root.traverse((o) => { if (o.isMesh && o.userData.cs === undefined) o.userData.cs = o.castShadow; if (o.isMesh) o.castShadow = sh && o.userData.cs; }); }
         continue;
       }
       if (t.camD > 2600) continue;

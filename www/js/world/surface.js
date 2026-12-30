@@ -55,8 +55,12 @@ export function relief(mat, name, { repeat = 1, depth = 0.02, steps = 8, near = 
 }
 
 // Rim light. The sun behind something draws a bright edge round it; the open sky does the same softly. Shadowed parts get none.
+// PAINT[0]: how wet painted steel is. A film of water makes it darker and glossy, so it mirrors sky and trees; dry paint is dusty.
+export const PAINT = new Float32Array(2);
 if (!THREE.ShaderChunk.__irRim) {
-  THREE.ShaderChunk.__irRim = true;
+  THREE.ShaderChunk.__irRim = true; const wetPaint = { value: PAINT }; for (const u of [THREE.UniformsLib.lights, ...Object.values(THREE.ShaderLib).map((l) => l.uniforms)]) if (u && u.directionalShadowMap) u.wetPaint = wetPaint;
+  THREE.ShaderChunk.lights_pars_begin = '#ifdef USE_RIM\n  uniform vec2 wetPaint;\n#endif\n' + THREE.ShaderChunk.lights_pars_begin;
+  THREE.ShaderChunk.roughnessmap_fragment += '\n#ifdef USE_RIM\n  roughnessFactor *= 1.0 - 0.5 * wetPaint.x;\n#endif';
   THREE.ShaderChunk.lights_fragment_end += `
 #if defined( USE_RIM ) && NUM_DIR_LIGHTS > 0 && defined( RE_IndirectDiffuse )
   { vec3 rmV = normalize(vViewPosition), rmL = directionalLights[0].direction; float rmF = pow(1.0 - clamp(dot(rmV, normal), 0.0, 1.0), 3.5), rmB = smoothstep(0.45, -0.75, dot(rmL, rmV));
@@ -65,7 +69,8 @@ if (!THREE.ShaderChunk.__irRim) {
 #endif
 #if defined( USE_RIM ) && defined( STANDARD )
   // paint on a train is dusty: seen along its side it must stay red, not turn into a mirror of the bright sky. Glass and bare metal keep their shine
-  { float pnt = (1.0 - smoothstep(0.2, 0.5, metalnessFactor)) * smoothstep(0.12, 0.3, roughnessFactor), away = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), hold = pnt * mix(0.6, 0.97, away);
+  { float pnt = (1.0 - smoothstep(0.2, 0.5, metalnessFactor)) * smoothstep(0.12, 0.3, roughnessFactor / (1.0 - 0.5 * wetPaint.x)), away = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), hold = pnt * mix(0.6, 0.97, away) * (1.0 - 0.55 * wetPaint.x);
+    reflectedLight.directDiffuse *= 1.0 - 0.14 * pnt * wetPaint.x; reflectedLight.indirectDiffuse *= 1.0 - 0.14 * pnt * wetPaint.x;
     reflectedLight.indirectSpecular *= 1.0 - hold; reflectedLight.directSpecular *= 1.0 - 0.92 * hold; reflectedLight.directDiffuse *= 1.0 - 0.42 * pnt; // full sun keeps the colour of the paint instead of running into white
     { float a = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)), b = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)), s = 1.0 - 0.06 * pnt; reflectedLight.directDiffuse = max(mix(vec3(a), reflectedLight.directDiffuse, s), 0.0); reflectedLight.indirectDiffuse = max(mix(vec3(b), reflectedLight.indirectDiffuse, s), 0.0); }
     #ifdef USE_CLEARCOAT

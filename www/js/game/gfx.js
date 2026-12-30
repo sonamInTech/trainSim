@@ -27,7 +27,8 @@ export const OPTIONS = {
 };
 export const LABELS = { shadows: 'Shadow quality', scale: 'Render resolution', draw: 'Draw distance', veg: 'Vegetation density', tex: 'Texture quality', aa: 'Anti-aliasing', post: 'Post-processing', ao: 'Ambient occlusion', fx: 'Sunbeams, mist and reflections', relief: 'Surface depth (parallax)', weather: 'Weather effects', bright: 'Brightness (exposure)', contrast: 'Contrast (with post-processing)', adapt: 'Adaptive quality', dpr: 'Max pixel ratio' };
 export const DRAW = { phone: [200, 600], near: [300, 800], medium: [400, 1300], far: [500, 1900], ultra: [600, 2500] }; // metres behind / ahead
-export const SHADOW = { low: [1024, 48], medium: [2048, 70], high: [4096, 85], ultra: [4096, 120] };   // map size / half extent
+// shadows of the sun (world/shadows.js): dots along the side of each of the three maps, half their sides in metres, edge = soft edges by distance, turn = drawn in every n-th picture
+export const SHADOW = { low: { tile: 768, half: [30, 95, 300], edge: false, turn: [1, 3, 9] }, medium: { tile: 1280, half: [36, 115, 360], edge: false, turn: [1, 2, 8] }, high: { tile: 2048, half: [42, 130, 400], edge: true, turn: [1, 2, 6] }, ultra: { tile: 2730, half: [50, 150, 420], edge: true, turn: [1, 1, 4] } };
 
 // Pick a sensible preset for this device; never Ultra automatically.
 // Device profile from the GPU name, input type and screen: picks the starting preset. Adaptive quality then tunes
@@ -84,10 +85,9 @@ export function resolve(st) {
 
 // Grade targets by time of day and weather (night: cool and desaturated; golden hour: warm; rain: cool, flat).
 export function gradeFor(sky) {
-  const n = sky.night, w = sky.weatherId || 'clear', h = sky.hours;
-  const gold = Math.max(0, 1 - Math.abs(h - 6.6) / 1.4) + Math.max(0, 1 - Math.abs(h - 17.8) / 1.4);
+  const n = sky.night, w = sky.weatherId || 'clear', gold = sky.gold || 0;
   let sat = 1.06, con = 1.04, tint = [1, 1, 1], lift = [0.0, 0.0, 0.0];
-  tint = [1.02 + gold * 0.05, 1.0 + gold * 0.012, 0.985 - gold * 0.06]; // a trace of warmth by day
+  tint = [1.03 + gold * 0.01, 1.004, 0.96 + gold * 0.005]; // a trace of warmth by day
   if (w === 'rain' || w === 'monsoon' || w === 'storm') { sat = 0.86; con = 1.0; tint = [0.97, 0.99, 1.03]; }
   if (w === 'fog') { sat = 0.82; con = 0.94; lift = [0.02, 0.02, 0.025]; }
   if (w === 'cloudy') { sat = 0.95; con = 1.0; }

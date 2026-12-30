@@ -1,5 +1,6 @@
 // Train on the track: distance-based vehicle placement (bogie pivots on the curve), wheel spin,
 // body sway, headlight, and the longitudinal physics model.
+import { HIDDEN } from '../world/shadows.js';
 import { THREE, V3, PI, clamp, lerp } from '../lib/util.js';
 import { M, setHeadlights } from '../lib/materials.js';
 import { spinWheels } from '../trains/vehicle.js';
@@ -58,7 +59,7 @@ function farForm(veh) {
     geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(nor, (x) => Math.round(x * 127)), 3, true)); geo.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(col, (x) => Math.round(Math.min(1, x) * 65535)), 3, true)); geo.setIndex(idx); geo.computeBoundingSphere(); FAR.set(key, geo);
   }
   FAR_MAT ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15, side: THREE.DoubleSide });
-  const f = new THREE.Mesh(geo, FAR_MAT); f.name = 'far form'; f.visible = false; f.receiveShadow = true; f.userData.keep = true; veh.body.add(f); veh.farBody = f; veh.nearParts = near;
+  const f = new THREE.Mesh(geo, FAR_MAT); f.name = 'far form'; f.visible = false; f.receiveShadow = f.castShadow = true; f.userData.keep = true; veh.body.add(f); veh.farBody = f; veh.nearParts = near;
 }
 export const bogieLOD = { near: 90 };
 // Copy a built consist for another train: objects are cloned, geometry, materials and textures are shared, and the
@@ -99,10 +100,19 @@ export function shadowProxy(veh) {
   const allIdx = geos.every((g) => g.index), joined = mergeGeometries(allIdx ? geos : geos.map((g) => (g.index ? g.toNonIndexed() : g)), false); let merged = joined;
   geos.forEach((g) => g.dispose()); if (!merged) return; merged = same(merged);
   PROXY_MAT ||= Object.assign(new THREE.MeshBasicMaterial(), { colorWrite: false, depthWrite: false });
-  const px = new THREE.Mesh(merged, PROXY_MAT); px.castShadow = true; px.receiveShadow = false; px.renderOrder = -1; px.userData.shadowProxy = true;
-  // shadow pass only: in the main pass draw zero vertices (onBeforeRender is not called for the shadow pass)
-  px.onBeforeRender = () => { merged.drawRange.count = 0; }; px.onAfterRender = () => { merged.drawRange.count = Infinity; };
+  const px = new THREE.Mesh(merged, PROXY_MAT); px.castShadow = true; px.receiveShadow = false; px.userData.shadowProxy = true;
+  px.layers.mask = HIDDEN; px.userData.shadeTo = 0; // drawn into the shadow maps alone (shadows.js): the car itself into the finest one, a plain copy of a tenth of the triangles into the wide ones
+  const rough = new THREE.Mesh(coarse(merged), PROXY_MAT); rough.castShadow = true; rough.receiveShadow = false; rough.userData.shadowProxy = true; rough.userData.shadeFrom = 1; rough.layers.mask = HIDDEN; px.add(rough);
   veh.group.add(px); for (const m of casters) m.castShadow = false; veh.shadowProxy = px;
+}
+// the same shape from points a hand's breadth and more apart: whatever is smaller vanishes
+const COARSE = new WeakMap();
+function coarse(g, cell = 0.16) {
+  let q = COARSE.get(g); if (q) return q; const P = g.attributes.position, I = g.index, of = new Int32Array(P.count), at = new Map(), pos = [], num = [], idx = [], seen = new Set();
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = ((Math.round(x / cell) + 2048) * 256 + Math.round(y / cell) + 64) * 256 + Math.round(z / cell) + 128; let j = at.get(k); if (j === undefined) { at.set(k, j = num.length); num.push(0); pos.push(0, 0, 0); } num[j]++; pos[j * 3] += x; pos[j * 3 + 1] += y; pos[j * 3 + 2] += z; of[i] = j; }
+  for (let t = 0, m = I ? I.count : P.count; t < m; t += 3) { const a = of[I ? I.getX(t) : t], b = of[I ? I.getX(t + 1) : t + 1], c = of[I ? I.getX(t + 2) : t + 2]; if (a === b || b === c || a === c) continue; const lo = Math.min(a, b, c), hi = Math.max(a, b, c), k = (lo * 65536 + a + b + c - lo - hi) * 65536 + hi; if (seen.has(k)) continue; seen.add(k); idx.push(a, b, c); }
+  num.forEach((n, j) => { pos[j * 3] /= n; pos[j * 3 + 1] /= n; pos[j * 3 + 2] /= n; });
+  q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setIndex(idx); q.computeBoundingSphere(); q.userData.shared = g.userData.shared; COARSE.set(g, q); return q;
 }
 
 export function mergeStatic(veh) {

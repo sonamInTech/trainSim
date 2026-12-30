@@ -1,5 +1,6 @@
 // What the camera can really see. Things made of many copies (people, sleepers) are chosen one by one here: only those inside
 // the picture are handed to the graphics chip, close ones in full form and far ones in a light one.
+import { HIDDEN } from './shadows.js';
 import { THREE } from '../lib/util.js';
 
 export class View {
@@ -100,7 +101,7 @@ class Look {
 export class Panorama {
   constructor() { this.now = new Look(); this.next = new Look(); this.on = false; this.done = 0; this.hid = new Set(); this.cars = []; this.job = null; this.wait = null; this.rest = 0; this.took = 0.1; this.vel = new THREE.Vector3(); this.last = null; this.stats = { missed: 0, used: 0 }; }
   ball(x, z, r, top) { return this.now.ball(x, z, r, top); }
-  show() { for (const o of this.hid) o.layers.mask = 1; this.hid.clear(); for (const v of this.cars) v.occ = false; this.cars = []; if (this.on) { this.on = false; this.done++; } }
+  show() { for (const o of this.hid) o.layers.mask = 1; this.hid.clear(); /* hidden things keep a layer that only the shadow maps look at */ for (const v of this.cars) v.occ = false; this.cars = []; if (this.on) { this.on = false; this.done++; } }
   // once a picture. src: { walls(look): what stands in the way (houses as six numbers, land as a list of walls), root: what to test, trains(): cars that move by themselves, shade: how far shadows are thrown }
   update(dt, view, camera, src, budget = 1.2) {
     const p = view.cam, L = this.last ||= p.clone(); if (dt > 0) { V.copy(p).sub(L).divideScalar(dt); if (V.length() > 90) this.vel.set(0, 0, 0); else this.vel.lerp(V, 0.35); } L.copy(p);
@@ -113,7 +114,7 @@ export class Panorama {
     this.t0 += dt; const t = performance.now(); do { if (this.job.next().done) { this.job = null; this.took += (Math.min(0.4, this.t0) - this.took) * 0.3; break; } } while (performance.now() - t < budget);
   }
   take(hide, cars) {
-    this.wait = null; const L = this.now; this.now = this.next; this.next = L; const old = this.hid, now = this.hid = new Set(hide); for (const o of old) if (!now.has(o)) o.layers.mask = 1; for (const o of now) o.layers.mask = 0;
+    this.wait = null; const L = this.now; this.now = this.next; this.next = L; const old = this.hid, now = this.hid = new Set(hide); for (const o of old) if (!now.has(o)) o.layers.mask = 1; for (const o of now) o.layers.mask = HIDDEN;
     for (const c of this.cars) c.occ = false; for (const c of cars) c.occ = true; this.cars = cars; this.on = true; this.done++; this.stats.used++;
   }
   *pass(view, camera, src) {

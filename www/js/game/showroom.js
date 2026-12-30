@@ -1,5 +1,6 @@
 // Train collection showroom: studio-lit display track on a polished floor with real reflections.
 // Only the selected model is resident; the previous one is disposed on every change.
+import { SunShadow, cascades } from '../world/shadows.js';
 import { THREE, V3, PI, Batch, box, disposeTree, lerp } from '../lib/util.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
@@ -20,7 +21,7 @@ export class Showroom {
     s.fog = new THREE.Fog(0x1b1f24, 70, 160);
     s.add(new THREE.HemisphereLight(0xdfe8ff, 0x302820, 0.8));
     const key = new THREE.DirectionalLight(0xfff1de, 2.6); key.position.set(18, 26, -16); key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -40, right: 40, top: 20, bottom: -20, near: 1, far: 90 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
+    key.shadow = new SunShadow({ tile: 1024, half: [16, 34, 90], small: true }); key.shadow.aim(new V3(18, 26, -16).normalize(), { near: new V3(0, 1, 0), ahead: new V3() }); cascades(app.renderer);
     s.add(key);
     const rim = new THREE.DirectionalLight(0x9fc4ff, 1.2); rim.position.set(-20, 12, 22); s.add(rim);
     const refl = new Reflector(new THREE.CircleGeometry(90, 64), { textureWidth: 1024, textureHeight: 1024, color: 0x777777, clipBias: 0.003 });
