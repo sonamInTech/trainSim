@@ -1,4 +1,4 @@
 // Build flag: false = normal game (progress saved, unlocks earned). true = dev build (everything unlocked, separate save slot).
 export const DEV = true;
 // Shown on the main menu, so that everyone can see which version is open. Change it with every update (Indian time).
-export const UPDATED = '30 Dec 2026, 23:33 · the real cab of the WAP-7';
+export const UPDATED = '31 Dec 2026, 00:44 · far trees are pictures taken from all sides';

@@ -39,6 +39,8 @@ const WET = [['shrub', 5], ['thicket', 3.2], ['banana', 0.25], ['log', 0.7]], DR
 const UNDER = { rajasthan: DRY, deccan: DRY, coalbelt: DRY, coastal_tn: DRY, himalaya: COLD };
 const below = (reg, h) => { const L = UNDER[reg] || WET; let t = h * L.reduce((a, b) => a + b[1], 0); for (const [k, w] of L) { t -= w; if (t < 0) return k; } return 'shrub'; };
 const weights = (route, region, s) => (route?.biomes?.length ? biomeWeightsAt(route, s) : { [region]: 1 });
+// every kind of tree the forests of a region have
+export const forestKinds = (reg) => [...(FORESTS[reg]?.stands || []).flatMap((s) => Object.keys(s[2])), ...(UNDER[reg] || WET).map((u) => u[0])];
 // how much of a forest stands at (s, d): 0 open land .. 1 inside it
 export function forestAt(route, region, s, d) {
   if (route && route.land) return route.land.woods(s, d); // real land: what the satellite saw

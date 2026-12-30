@@ -17,8 +17,9 @@ import { TREES, initTrees, treeMesh, treeVariants, NearSet, woodsMesh, plantTree
 import { crowd, dressAnimal, MODE } from './creatures.js';
 import { NIGHT } from './life.js';
 import { biomeWeightsAt, dominantRegionAt } from './route.js';
-import { forestAt, forestGen, farMix, snowy, SNOW } from './forest.js';
-import { WOOD_LOD } from './foliage.js';
+import { forestAt, forestGen, farMix, forestKinds, snowy, SNOW } from './forest.js';
+import { WOOD_LOD, DEEP_LOD } from './foliage.js';
+import { cityLook, villageKind } from './cityStyles.js';
 import { Builder, wl } from './buildings.js';
 import { villageHouse, villageLook, SHRINES } from './landmarks.js';
 import { prepareFacades } from './facades.js';
@@ -205,7 +206,7 @@ export function* buildVillageGen(path, ground, region, s, d, seed, { n: nOpt, sp
   if (n >= 6) { // the village shrine, in the manner of the region
     const [sh, k0, rad] = look.shrine || ['nagara', 0.5, 5]; for (let k = 0; k < 14; k++) { const ss = s + (r() - 0.5) * 130 * spread, dd = d + (r() - 0.5) * 100 * spread; if (!free(ss, dd, rad) || nearHighway(ground,ss,dd,rad+2)) continue; houses.push({ s: ss, d: dd, r: rad }); const p = P(ss, dd); B.num = 5; B.lod = lite ? 1 : 0; B.at(p.x, p.z, p.y + 0.05, -p.h + (dd > 0 ? PI : 0), k0); SHRINES[sh](B, r); break; } }
   B.build(g); yield;
-  { const kinds = look.trees || (kind === 'snow' ? ['pine', 'chir', 'oak'] : kind === 'hill' ? ['pine', 'oak'] : ['neem', 'mango', 'neem']), list = []; for (let k = 0; k < n * (lite ? 0.35 : 1.1); k++) { const ss = s + (r() - 0.5) * 150 * spread, dd = d + (r() - 0.5) * 118 * spread; if (!free(ss, dd, 1.6)) continue; houses.push({ s: ss, d: dd, r: 1.2 }); const t = kinds[Math.floor(r() * kinds.length)], p = P(ss, dd); list.push([p.x, p.y, p.z, t, 0.55 + r() * 0.35, r() * 6]); }
+  { const kinds = look.trees || VILLAGE_TREES[kind] || ['neem', 'mango', 'neem'], list = []; for (let k = 0; k < n * (lite ? 0.35 : 1.1); k++) { const ss = s + (r() - 0.5) * 150 * spread, dd = d + (r() - 0.5) * 118 * spread; if (!free(ss, dd, 1.6)) continue; houses.push({ s: ss, d: dd, r: 1.2 }); const t = kinds[Math.floor(r() * kinds.length)], p = P(ss, dd); list.push([p.x, p.y, p.z, t, 0.55 + r() * 0.35, r() * 6]); }
     if (list.length) plantTrees(g, list, treeTint); yield; }
   b.build(g); yield;
   // small shop with a bright shutter and board
@@ -403,11 +404,20 @@ const WOODS = { // trees per 200 m, how much of the land stays open (-1..1), and
   coastal_tn: [240, 0, ['palm', 'palm', 'neem', 'mango', 'siris']], coastal_ap: [280, 0, ['palm', 'mango', 'neem', 'mango', 'jamun']], deccan: [210, 0.04, ['neem', 'mango', 'babool', 'neem', 'siris']], coalbelt: [190, 0, ['neem', 'babool', 'sal', 'forest']],
   gangetic: [230, 0.12, ['mango', 'neem', 'mango', 'tall', 'jamun', 'bamboo', 'sheesham']], punjab: [180, 0.17, ['neem', 'tall', 'mango', 'sheesham']], rajasthan: [80, -0.02, ['khejri', 'babool', 'khejri']],
 };
-export function* farWoods(path, ground, region, s0, s1, seed, avoid, density, out) {
+const VILLAGE_TREES = { snow: ['pine', 'chir', 'oak'], hill: ['pine', 'oak'] };
+// every kind of tree a line will show: its pictures are taken before the drive begins (treePictures.js)
+export function treesOf(route, region, stations = []) {
+  const regs = new Set([region]), all = new Set(['neem', 'mango', 'gulmohar', 'ashoka']); /* ashoka: station yards everywhere */ for (const b of route.biomes || []) regs.add(b.region);
+  for (const st of stations) { const reg = dominantRegionAt(route, st.s) || region, L = cityLook(st, st.region || reg); regs.add(reg); const v = villageKind(stations, st.s, reg); for (const k of [L.tree, ...(L.garden || ['banyan']), ...(villageLook(v).trees || VILLAGE_TREES[v] || [])]) all.add(k); if (/kerala|konkan|coastal/.test(reg)) all.add('palm'); }
+  for (const r of regs) for (const k of [...forestKinds(r), ...(WOODS[r] || WOODS.gangetic)[2], ...(VEG[r] || VEG.punjab).map((v) => v[0]), ...(BANK[r] || BANK.gangetic)]) all.add(k);
+  if (route.land) for (const k of forestKinds('gangetic')) all.add(k); return all;
+}
+// lods: takes the real trees that stand in for the pictures round a camera out there
+export function* farWoods(path, ground, region, s0, s1, seed, avoid, density, out, lods = []) {
   const r = rng(seed), reg0 = ground.route?.biomes?.length ? dominantRegionAt(ground.route, (s0 + s1) / 2) : region, [count0, open, mix] = WOODS[reg0] || WOODS.gangetic, real = !!(ground.route && ground.route.land), count = real ? Math.max(count0, 560) : count0, lists = {}, forest = farMix(reg0, real);
   const farm = !real && (reg0 === 'punjab' || reg0 === 'gangetic'), n = Math.round((count * (s1 - s0) / 200) * clampN(0.35 + 0.65 * density, 0.4, 1.2)), P = {}, eu = new THREE.Euler(), qt = new THREE.Quaternion(), sc = new V3(), at = new V3(), add = (s, d, kind) => {
     if (avoid(s, d)) return; const y = ground.height(s, d); path.at(s, P); if (reg0 === 'himalaya' && y - P.y > SNOW[1]) return; if (kind === 'snowpine' && !snowy(ground.route, y - P.y, r())) kind = 'pine';
-    const k = 0.78 + r() * 0.6; eu.set(0, r() * PI * 2, 0); (lists[kind] ||= []).push(new THREE.Matrix4().compose(at.set(P.x - Math.sin(P.h) * d, y - 0.25, P.z + Math.cos(P.h) * d), qt.setFromEuler(eu), sc.set(k * (0.9 + r() * 0.25), k, k * (0.9 + r() * 0.25)))); };
+    const k = 0.78 + r() * 0.6; eu.set(0, r() * PI * 2, 0); const m = new THREE.Matrix4().compose(at.set(P.x - Math.sin(P.h) * d, y - 0.25, P.z + Math.cos(P.h) * d), qt.setFromEuler(eu), sc.set(k * (0.9 + r() * 0.25), k, k * (0.9 + r() * 0.25))); m.reach = Math.abs(d) < 210; (lists[kind] ||= []).push(m); };
   for (let i = 0; i < n; i++) {
     if ((i & 63) === 63) yield;
     const s = s0 + r() * (s1 - s0), d = (r() < 0.5 ? -1 : 1) * (112 + Math.pow(r(), 1.15) * 500);
@@ -421,8 +431,13 @@ export function* farWoods(path, ground, region, s0, s1, seed, avoid, density, ou
       if (along) for (let s = Math.max(s0, base + f.c0); s < Math.min(s1, base + f.c1); s += 6 + r() * 5) add(s, f.side * f.d0, kind); else if (base + f.c0 >= s0 && base + f.c0 < s1) for (let d = f.d0; d < f.d1; d += 6 + r() * 5) add(base + f.c0, f.side * d, kind); }
   }
   yield;
-  const items = []; for (const [kind, list] of Object.entries(lists)) list.forEach((m, i) => items.push([kind, i, m]));
-  const im = woodsMesh(items); if (im) { items.forEach((it, i) => im.setColorAt(i, treeTint(i, it[0]))); im.computeBoundingSphere(); out.add(im); }
+  const items = []; for (const [kind, list] of Object.entries(lists)) { const v0 = Math.round(s0 / 200); list.forEach((m, i) => items.push([kind, m.reach ? v0 + i % 2 : i, m, m.reach ? 3 : 0])); } // where the camera can come only two forms of a kind, so few draws
+  const im = woodsMesh(items); if (im) { items.forEach((it, i) => im.setColorAt(i, treeTint(i, it[0]))); yield; yield* innerTrees(items.map((it, i) => [...it, treeTint(i, it[0]).clone()]).filter((it) => it[3]), lods, out); im.computeBoundingSphere(); out.add(im); }
+}
+// woods on the hills: pictures from the train, real trees for a camera that stands among them. items: [kind, variant, Matrix4, , tint]
+function* innerTrees(items, lods, g) {
+  const by = new Map(); for (const it of items) { const v = it[1] % treeVariants(it[0]), key = it[0] + v; if (!by.has(key)) by.set(key, [it[0], v, [], []]); const b = by.get(key); b[2].push(it[2]); b[3].push(it[4].setRGB(it[4].r + 8, it[4].g, it[4].b)); }
+  for (const [kind, v, mm, cols] of by.values()) { const s = new NearSet(treeMesh(kind, mm.length, v, true), mm, cols, null, true, null, mm.map(() => DEEP_LOD)); s.deep = mm.map(() => true); lods.push(s); g.add(s.im); yield; }
 }
 export function vegetationChunk(...a) { const it = vegetationGen(...a); let r; while (!(r = it.next()).done); return r.value; }
 const LOW_PLANT = new Set(['shrub', 'thicket', 'dryshrub', 'bougain', 'log']);
@@ -443,8 +458,8 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
     for (const reg of regs) for (const [kind, dens] of (VEG[reg] || [])) maxKind[kind] = Math.max(maxKind[kind] || 0, dens);
     speciesList = Object.entries(maxKind);
   } else speciesList = VEG[region] || VEG.punjab;
-  const stand = {}, inner = {}; // forest trees: real ones near the line, stand-ins further in
-  const plant = (kind, s, d, k, yaw, near) => { if (near && (d = clearOfTracks(ground, kind, s, d, k, avoid)) === null) return; const y = ground.height(s, d), p = path.world(s, d, 0); e.set(0, yaw, 0); const m = new THREE.Matrix4().compose(v.set(p.x, y - 0.2, p.z), q.setFromEuler(e), sc.set(k, k * (0.92 + 0.16 * ((yaw * 7.3) % 1)), k)); m.deep = Math.abs(d) > 24; ((near ? stand : inner)[kind] ||= []).push(m); };
+  const stand = {}; // forest trees; the ones further in (far) are pictures for everybody but a camera that stands among them
+  const plant = (kind, s, d, k, yaw, near) => { if (near && (d = clearOfTracks(ground, kind, s, d, k, avoid)) === null) return; const y = ground.height(s, d), p = path.world(s, d, 0); e.set(0, yaw, 0); const m = new THREE.Matrix4().compose(v.set(p.x, y - 0.2, p.z), q.setFromEuler(e), sc.set(k, k * (0.92 + 0.16 * ((yaw * 7.3) % 1)), k)); m.deep = Math.abs(d) > 24; m.far = !near; (stand[kind] ||= []).push(m); };
   yield* forestGen(ground, region, s0, s1, avoid, density, plant); yield;
   // rivers, canals and ponds: palms, bamboo and bushes crowd along the water
   { const land = ground.route && ground.route.land, by = BANK[isMulti ? dominantRegionAt(ground.route, (s0 + s1) / 2) : region] || BANK.gangetic, n = Math.round((land ? 260 : 130) * density); for (let i = 0; i < n; i++) { if (i % 24 === 23) yield; const s = s0 + r() * (s1 - s0), d = (r() < 0.5 ? -1 : 1) * (16 + 260 * r() ** 1.4), w = land ? path.world(s, d, 0) : null; if (!(land ? land.bankAt(w.x, w.z, 15) : Math.abs(d) > 20 && nearWater(ground, s, d, 24)) || avoid(s, d)) continue; const kind = by[Math.floor(r() * by.length)]; plant(kind, s, d, 0.75 + r() * 0.5, r() * 6.283, Math.abs(d) < 60); } } yield;
@@ -494,12 +509,11 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
     // versions of every species in the chunk share one draw.
     const all = treeVariants(kind), nv = Math.min(all, mats.length < 7 ? 1 : mats.length < 16 ? 2 : 9), v0 = Math.round(s0 / 200) % all; // a handful of one kind in a stretch: one or two forms are enough, the next stretch has others
     for (let e = 0; e < nv; e++) { const v = (v0 + e) % all, mm = mats.filter((_, i) => i % nv === e); if (!mm.length) continue;
-      const cols = mm.map((_, i) => treeTint(i * nv + v, kind).clone()), deep = mm.map((m) => !!m.deep), low = LOW_PLANT.has(kind), wood = deep.map((d) => d || low); // bushes are small: their stand-ins do from half the distance; the first rows, which the traveller sees, stay real trees as far out as any other
-      lods.push(new NearSet(treeMesh(kind, mm.length, v, true), mm, cols.map((c, i) => (wood[i] ? c.clone().setRGB(c.r + 4, c.g, c.b) : c)), null, true, null, wood.map((w) => (w ? WOOD_LOD : 1)))); lods[lods.length - 1].deep = wood; g.add(lods[lods.length - 1].im);
-      mm.forEach((m, i) => { far.push([kind, v, m, wood[i] ? 2 : 1]); farCol.push(deep[i] ? cols[i].multiplyScalar(0.86) : cols[i]); }); }
+      const cols = mm.map((_, i) => treeTint(i * nv + v, kind).clone()), deep = mm.map((m) => !!m.deep), low = LOW_PLANT.has(kind), wood = mm.map((m) => (m.far ? 3 : m.deep || low ? 2 : 1)); // bushes are small: their stand-ins do from half the distance; the first rows, which the traveller sees, stay real trees as far out as any other
+      lods.push(new NearSet(treeMesh(kind, mm.length, v, true), mm, cols.map((c, i) => (wood[i] > 1 ? c.clone().setRGB(c.r + (wood[i] > 2 ? 8 : 4), c.g, c.b) : c)), null, true, null, wood.map((w) => (w > 2 ? DEEP_LOD : w > 1 ? WOOD_LOD : 1)))); lods[lods.length - 1].deep = wood.map((w) => w > 1); g.add(lods[lods.length - 1].im);
+      mm.forEach((m, i) => { far.push([kind, v, m, wood[i]]); farCol.push(deep[i] ? cols[i].multiplyScalar(0.86) : cols[i]); }); }
   }
   yield;
-  for (const kind in inner) { const nv = treeVariants(kind) || (initTrees(), treeVariants(kind)); inner[kind].forEach((m, i) => { far.push([kind, i % nv, m, false]); farCol.push(treeTint(i * nv + 5, kind).clone().multiplyScalar(0.86)); }); yield; }
   // those by the line first: from the train they hide most of what stands behind
   const la = path.world(s0, 0, 0), lb = path.world(s1, 0, 0), lx = lb.x - la.x, lz = lb.z - la.z, off = far.map(([, , m]) => Math.abs((m.elements[12] - la.x) * lz - (m.elements[14] - la.z) * lx)), order = far.map((_, i) => i).sort((a, b) => off[a] - off[b]); yield;
   { const im = woodsMesh(order.map((i) => far[i])); if (im) { order.forEach((j, i) => im.setColorAt(i, farCol[j])); im.computeBoundingSphere(); g.add(im); } }

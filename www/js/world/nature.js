@@ -4,12 +4,12 @@
 import { THREE, V3, PI, rng, lerp, clamp, smooth, noise2 } from '../lib/util.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shared } from './props.js';
-import { NATURAL_GREEN, SNOWY } from './look.js';
 import { photo, ready } from './photo.js';
 import { WET, LAMPS, FXU, MIRROR_GLSL, mirrorUniforms, reportMirror } from './surface.js';
 import { dominantRegionAt } from './route.js';
-import { sunThrough, selfGlow, LEAF_SHINE, leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, TREE_LOD, WOOD_LOD, COVER_K, DITHER, alphaKeep } from './foliage.js';
+import { leafAtlas, coverMaterial, coverFan, COVER_KIND, foliageMaterial, NOISE_U, COVER_K } from './foliage.js';
 import { TREES, initTrees } from './trees.js';
+import { woodsMesh, treePhotographer } from './treePictures.js';
 import { GREEN, greenAt } from './lush.js';
 import { forestAt } from './forest.js';
 export { TREES, initTrees };
@@ -196,7 +196,7 @@ function mats() {
 
 /* ---------------- trees (grown in trees.js) ---------------- */
 function paint(geo, col) { const n = geo.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; } geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); return geo; }
-const shadeOnly = (r, o, c, sc, g) => { const s = g.userData.shade, u = o.userData; if (s) g.setDrawRange(s[0], s[1]); if (u.shadeN !== undefined) { u.allN = o.count; o.count = Math.min(o.count, u.shadeN); } };
+const shadeOnly = (r, o, c, sc, g) => { const s = g.userData.shade, u = o.userData; if (s) g.setDrawRange(s[0], s[1]); if (u.shadeN !== undefined) { u.allN = o.count; o.count = u.shadeN; } };
 const treeOnly = (r, o, c, sc, g) => { const s = g.userData.shade, u = o.userData; if (s) g.setDrawRange(0, s[2]); if (u.allN !== undefined) { o.count = u.allN; u.allN = undefined; } };
 export function treeMesh(kind, count, variant = 0, lod = false) {
   const vs = TREES[kind], M = mats(), im = new THREE.InstancedMesh(vs[variant % vs.length], lod ? M.leafLod : M.leaf, count);
@@ -205,58 +205,9 @@ export function treeMesh(kind, count, variant = 0, lod = false) {
   return im;
 }
 export function treeVariants(kind) { return (TREES[kind] || []).length; }
-/* ---------------- far LOD: crossed-billboard impostors rendered from the real trees ---------------- */
-let RENDERER = null, IMP = null;
-export function setTreeRenderer(r) { RENDERER = r; }
-function impostorAtlas() {
-  if (IMP || !RENDERER) return IMP;
-  initTrees();
-  const cells = []; for (const k of Object.keys(TREES)) TREES[k].forEach((g, v) => cells.push([k, v, g]));
-  // trees get a picture of 256 dots, bushes and other low things a quarter of that
-  const C0 = 256, cols = 8, LOW = new Set(['shrub', 'thicket', 'dryshrub', 'bougain', 'banana', 'log', 'snag']); let big = 0, low = 0; for (const c of cells) if (!LOW.has(c[0])) { c.push((big % cols) * C0, Math.floor(big / cols) * C0, C0); big++; }
-  for (const c of cells) if (LOW.has(c[0])) { const q = big + (low >> 2); c.push((q % cols) * C0 + (low & 1) * C0 / 2, Math.floor(q / cols) * C0 + (low >> 1 & 1) * C0 / 2, C0 / 2); low++; } const rows = Math.ceil((big + low / 4) / cols), W = C0 * cols, H = C0 * rows;
-  const rt = new THREE.WebGLRenderTarget(W, H, { depthBuffer: true });
-  rt.texture.generateMipmaps = true; rt.texture.minFilter = THREE.LinearMipmapLinearFilter; rt.texture.magFilter = THREE.LinearFilter;
-  const scene = new THREE.Scene(), mat = new THREE.MeshBasicMaterial({ map: leafAtlas(), vertexColors: true, alphaTest: 0.36, side: THREE.DoubleSide }); mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + SNOWY); }; mat.customProgramCacheKey = () => 'bake1';
-  const prevRT = RENDERER.getRenderTarget(), prevCol = RENDERER.getClearColor(new THREE.Color()), prevA = RENDERER.getClearAlpha(), prevSc = RENDERER.getScissorTest();
-  rt.viewport.set(0, 0, W, H); rt.scissor.set(0, 0, W, H); rt.scissorTest = false; RENDERER.setRenderTarget(rt); RENDERER.setClearColor(0x000000, 0); RENDERER.clear();
-  IMP = { mat: new THREE.MeshStandardMaterial({ map: rt.texture, color: 0xffffff, alphaTest: 0.34, side: THREE.FrontSide, roughness: 0.85, emissive: 0x070b04 }), rt, geo: {}, cell: {} };
-  cells.forEach(([k, v, g, cx, cy, C0]) => {
-    g.computeBoundingBox(); const bb = g.boundingBox, w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 1.04, h = bb.max.y * 1.03;
-    const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h, 0, -50, 50); cam.position.set(0, 0, 20); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
-    const m = new THREE.Mesh(g, mat); scene.add(m);
-    // cell viewport on the render target itself: renderer.setViewport() would be scaled by the screen pixel ratio
-    rt.viewport.set(cx, cy, C0, C0); rt.scissor.set(cx, cy, C0, C0); rt.scissorTest = true; RENDERER.setRenderTarget(rt); RENDERER.render(scene, cam); scene.remove(m);
-    // two crossed quads, normals tilted up so the far canopy shades softly
-    const u0 = cx / W, u1 = (cx + C0) / W, v0 = cy / H, v1 = (cy + C0) / H, parts = [];
-    for (const ry of [0, PI / 2, PI, PI * 1.5]) { const q = new THREE.PlaneGeometry(w, h); q.translate(0, h / 2, 0); const uv = q.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) ? u1 : u0, uv.getY(j) ? v1 : v0); const nm = q.attributes.normal; for (let j = 0; j < nm.count; j++) nm.setXYZ(j, 0, 0.985, 0.17); q.rotateY(ry); parts.push(q); }
-    const geo = mergeGeometries(parts); geo.userData.shared = true; geo.computeBoundingSphere(); (IMP.geo[k] ||= [])[v] = geo; (IMP.cell[k] ||= [])[v] = [u0, v0, u1 - u0, v1 - v0, w, h];
-  });
-  { const gl = RENDERER.getContext(), P = RENDERER.properties.get(rt); if (P.__webglDepthbuffer && !Array.isArray(P.__webglDepthbuffer)) { gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null); gl.deleteRenderbuffer(P.__webglDepthbuffer); P.__webglDepthbuffer = undefined; rt.depthBuffer = false; } }
-  rt.scissorTest = false; rt.viewport.set(0, 0, W, H); RENDERER.setScissorTest(prevSc); RENDERER.setRenderTarget(prevRT); RENDERER.setClearColor(prevCol, prevA); RENDERER.setViewport(0, 0, RENDERER.domElement.width / RENDERER.getPixelRatio(), RENDERER.domElement.height / RENDERER.getPixelRatio());
-  // empty dots are black: dividing by the share of leaves gives the leaves' own colour right up to the edge of a crown, at every size
-  const own = '\n  diffuseColor.rgb /= max(sampledDiffuseColor.a, 0.03);';
-  IMP.mat.color.setScalar(1.1); IMP.mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + own).replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN); }; IMP.mat.customProgramCacheKey = () => 'imp2'; mat.dispose();
-  // one shared unit cross for mixed woods: each instance picks its own atlas cell, so a whole chunk of forest is one draw
-  { const parts = []; for (const ry of [0, PI / 2, PI, PI * 1.5]) { const q = new THREE.PlaneGeometry(1, 1); q.translate(0, 0.5, 0); const nm = q.attributes.normal; for (let j = 0; j < nm.count; j++) nm.setXYZ(j, 0, 0.985, 0.17); q.rotateY(ry); parts.push(q); } IMP.unit = mergeGeometries(parts);
-    const A0 = { width: W, height: H }; IMP.woods = IMP.mat.clone(); IMP.woods.onBeforeCompile = (sh) => { // aNear 1: stands in for a real tree and dissolves out as that tree dissolves in
-      sh.uniforms.uTreeLod = TREE_LOD; sh.uniforms.uNightL = NIGHT_U;
-      sh.vertexShader = 'attribute vec4 aCell; attribute float aNear; uniform vec3 uTreeLod; varying float vLod, vEdge;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = aCell.xy + uv * aCell.zw;')
-        // lit as the round crown it stands for: bright on the sun's side, dark against the light, same as the real tree
-        .replace('#include <defaultnormal_vertex>', `vec3 bc = instanceMatrix[3].xyz; vec2 toCam = normalize(cameraPosition.xz - bc.xz + 1e-4); vec3 across = mat3(instanceMatrix) * vec3(position.x, 0.0, position.z);
-  vec3 crown = vec3(toCam.x, 0.0, toCam.y) * 0.34 + normalize(across) * 0.7 + vec3(0.0, position.y * 1.5 - 0.42, 0.0); vec3 transformedNormal = normalMatrix * crown;`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\n float td = distance(instanceMatrix[3].xz, cameraPosition.xz); float wr = aNear > 1.5 ? ${WOOD_LOD.toFixed(2)} : 1.0; vLod = min(aNear, 1.0) * (1.0 - smoothstep(uTreeLod.x * wr, uTreeLod.y * wr, td)); vEdge = 1.0 - smoothstep(uTreeLod.z * 0.86, uTreeLod.z, td); if (vLod >= 1.0 || vEdge <= 0.0) transformed *= 0.0;`);
-      sh.fragmentShader = 'varying float vLod, vEdge;\n' + DITHER + sh.fragmentShader.replace('#include <map_fragment>', 'float dz = ign(gl_FragCoord.xy); if (dz < vLod || dz >= vEdge) discard;\n' + alphaKeep(A0.width, A0.height, 0.3) + own).replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN)
-        .replace('#include <lights_fragment_end>', sunThrough(0.22) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(0.03)); sh.fragmentShader = 'uniform float uNightL;\n' + sh.fragmentShader; }; IMP.woods.customProgramCacheKey = () => 'woods5'; }
-  return IMP;
-}
-// items: [kind, variant, Matrix4, near] (near: a real tree takes over close to the camera)
-export function woodsMesh(items) {
-  const A = impostorAtlas(); if (!A || !items.length) return null;
-  const g = A.unit.clone(), cells = new Float32Array(items.length * 4), near = new Float32Array(items.length), im = new THREE.InstancedMesh(g, A.woods, items.length), sc = new THREE.Matrix4(), m = new THREE.Matrix4();
-  items.forEach(([k, v, mm, nr], i) => { near[i] = +nr || 0; const c = A.cell[k][v % A.cell[k].length]; cells.set(c.slice(0, 4), i * 4); im.setMatrixAt(i, m.multiplyMatrices(mm, sc.makeScale(c[4], c[5], c[4]))); });
-  g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 4)); g.setAttribute('aNear', new THREE.InstancedBufferAttribute(near, 1)); im.castShadow = false; im.receiveShadow = false; return im;
-}
+/* ---------------- far trees: pictures taken from every side (treePictures.js) ---------------- */
+export const setTreeRenderer = (r) => treePhotographer(r, NIGHT_U, noiseTex);
+export { woodsMesh };
 // Trees standing singly in towns, yards and villages: real ones near the camera, stand-ins that dissolve over farther out,
 // and one draw for all of the stand-ins. list: [x, y, z, kind, scale, turn]. Leaves the near sets in g.userData.lods.
 export function plantTrees(g, list, tint) {
@@ -278,27 +229,24 @@ export class NearSet {
     const n = mats.length; this.im = im; this.n = n; this.m = new Float32Array(n * 16); this.c = new Float32Array(n * 3); this.reach = reach; this.inside = inside; this.max = max; this.sel = new Int32Array(n); this.k = -1; this.r = im.geometry.boundingSphere ? im.geometry.boundingSphere.radius + im.geometry.boundingSphere.center.length() : 8;
     mats.forEach((mm, i) => { mm.toArray(this.m, i * 16); cols[i].toArray(this.c, i * 3); }); im.setColorAt(0, cols[0]); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; im.boundingSphere = new THREE.Sphere(); im.userData.lodSet = this;
   }
-  // H: the panorama of cull.js; trees behind houses and ridges are left out, near ones stay for their shadow
+  // H: the panorama of cull.js; trees behind houses and ridges are left out, near ones stay for their shadow. A tree that is only a picture
+  // by now, but stands in the square of the shadow map, still throws its shadow: it comes last in the list and is drawn into that map alone.
   update(x, z, range, H = null) {
-    const { m, n, sel, im } = this; let k = 0, changed = false; if (H && !this.hh) { const g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; this.hh = b.max.y; this.hw = Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z)); }
-    for (let i = 0; i < n; i++) { const dx = m[i * 16 + 12] - x, dz = m[i * 16 + 14] - z, d2 = dx * dx + dz * dz, R = (range + (this.reach ? this.reach[i] : 0)) * (this.scale ? this.scale[i] : 1); if ((d2 < R * R) !== this.inside || (this.max && d2 > this.max[i] * this.max[i])) continue; if (H && d2 > 22500) { const a = i * 16, s = Math.hypot(m[a], m[a + 1], m[a + 2]), t = Math.hypot(m[a + 4], m[a + 5], m[a + 6]); if (H.ball(m[a + 12], m[a + 14], this.hw * s, m[a + 13] + this.hh * t)) continue; } if (sel[k] !== i) { sel[k] = i; changed = true; } k++; }
-    const B = SHADE_BOX; if (!changed && k === this.k && (this.bn === B.n || !im.castShadow)) return; this.k = k; this.bn = B.n; im.count = k; im.visible = k > 0; if (!k) return;
+    const { m, n, sel, im } = this, B = SHADE_BOX, cast = B.half && this.inside && im.customDepthMaterial && (im.userData.castOrig ?? im.castShadow); let k = 0, more = 0, changed = false; const inBox = (i, d) => { const a = i * 16, X = m[a + 12] - B.c.x, Y = m[a + 13] - B.c.y, Z = m[a + 14] - B.c.z, R = B.half + d + this.r * Math.hypot(m[a + 4], m[a + 5], m[a + 6]); return Math.abs(X * B.r.x + Y * B.r.y + Z * B.r.z) < R && Math.abs(X * B.u.x + Y * B.u.y + Z * B.u.z) < R; }; if (H && !this.hh) { const g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; this.hh = b.max.y; this.hw = Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z)); }
+    for (let i = 0; i < n; i++) { const dx = m[i * 16 + 12] - x, dz = m[i * 16 + 14] - z, d2 = dx * dx + dz * dz, R = (range + (this.reach ? this.reach[i] : 0)) * (this.scale ? this.scale[i] : 1); if (cast && d2 >= R * R && d2 < 62500 && !(this.deep && this.deep[i]) && inBox(i, 0)) { const e = n - 1 - more++; if (sel[e] !== i) { sel[e] = i; changed = true; } continue; } if ((d2 < R * R) !== this.inside || (this.max && d2 > this.max[i] * this.max[i])) continue; if (H && d2 > 22500) { const a = i * 16, s = Math.hypot(m[a], m[a + 1], m[a + 2]), t = Math.hypot(m[a + 4], m[a + 5], m[a + 6]); if (H.ball(m[a + 12], m[a + 14], this.hw * s, m[a + 13] + this.hh * t)) continue; } if (sel[k] !== i) { sel[k] = i; changed = true; } k++; }
+    if (!changed && k === this.k && more === this.more && (this.bn === B.n || !(cast || im.castShadow))) return; this.k = k; this.more = more; this.bn = B.n; im.count = k; im.visible = k + more > 0; if (!im.visible) return;
     // nearest first: whatever stands behind is then rejected by depth instead of being shaded and painted over
     const ord = (this.ord ||= []); ord.length = 0; for (let j = 0; j < k; j++) ord.push(sel[j]); const away = (i) => (m[i * 16 + 12] - x) ** 2 + (m[i * 16 + 14] - z) ** 2; ord.sort((p, q) => away(p) - away(q));
     // trees deep in a wood only shade other trees: they throw a shadow close by, those at its edge always. Those that do come first.
-    if (B.half) { const rest = (this.rest ||= []), n0 = ord.length; rest.length = 0; let w = 0; for (let j = 0; j < n0; j++) { const i = ord[j], a = i * 16, X = m[a + 12] - B.c.x, Y = m[a + 13] - B.c.y, Z = m[a + 14] - B.c.z, R = B.half + 7 + this.r * Math.hypot(m[a + 4], m[a + 5], m[a + 6]); if (Math.abs(X * B.r.x + Y * B.r.y + Z * B.r.z) < R && Math.abs(X * B.u.x + Y * B.u.y + Z * B.u.z) < R && !(this.deep && this.deep[i] && away(i) > 4900)) ord[w++] = i; else rest.push(i); } im.userData.shadeN = w; for (const i of rest) ord[w++] = i; } else im.userData.shadeN = k;
+    if (B.half) { const rest = (this.rest ||= []), n0 = ord.length; rest.length = 0; let w = 0; for (let j = 0; j < n0; j++) { const i = ord[j]; if (inBox(i, 7) && !(this.deep && this.deep[i] && away(i) > 4900)) ord[w++] = i; else rest.push(i); } im.userData.shadeN = more ? k + more : w; for (const i of rest) ord[w++] = i; for (let j = 0; j < more; j++) ord.push(sel[n - 1 - j]); } else im.userData.shadeN = k;
     const M = im.instanceMatrix.array, C1 = im.instanceColor.array; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, sm = 0;
-    for (let j = 0; j < k; j++) { const a = ord[j] * 16, c = ord[j] * 3; for (let q = 0; q < 16; q++) M[j * 16 + q] = m[a + q]; C1[j * 3] = this.c[c]; C1[j * 3 + 1] = this.c[c + 1]; C1[j * 3 + 2] = this.c[c + 2]; const X = m[a + 12], Y = m[a + 13], Z = m[a + 14]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; sm = Math.max(sm, Math.hypot(m[a], m[a + 1], m[a + 2]), Math.hypot(m[a + 4], m[a + 5], m[a + 6])); }
+    for (let j = 0; j < ord.length; j++) { const a = ord[j] * 16, c = ord[j] * 3; for (let q = 0; q < 16; q++) M[j * 16 + q] = m[a + q]; C1[j * 3] = this.c[c]; C1[j * 3 + 1] = this.c[c + 1]; C1[j * 3 + 2] = this.c[c + 2]; const X = m[a + 12], Y = m[a + 13], Z = m[a + 14]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; sm = Math.max(sm, Math.hypot(m[a], m[a + 1], m[a + 2]), Math.hypot(m[a + 4], m[a + 5], m[a + 6])); }
     im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.boundingSphere.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); im.boundingSphere.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + this.r * sm; im.userData.wsph = null; // moved bounds: the shadow pass measures again
   }
 }
 // draws only the plants of a stretch that are close enough to show: they are stored furthest-seen first
 export function updateCover(cells, cam, k) {
   for (const c of cells) { const dx = cam.x - c.x, dz = cam.z - c.z, a = Math.max(0, Math.abs(dx * c.ch + dz * c.sh) - c.hl), b = Math.max(0, Math.abs(dz * c.ch - dx * c.sh) - c.hw), d = Math.sqrt(a * a + b * b) * k; let lo = 0, hi = c.far.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (c.far[mid] > d) lo = mid + 1; else hi = mid; } c.im.count = lo; c.im.visible = lo > 0; }
-}
-export function treeImpostor(kind, count, variant = 0) {
-  const A = impostorAtlas(); if (!A || !A.geo[kind]) return null;
-  const im = new THREE.InstancedMesh(A.geo[kind][variant % A.geo[kind].length], A.mat, count); im.castShadow = false; im.receiveShadow = false; return im;
 }
 
 /* ---------------- near detail: grass, flowers, crops, rocks ---------------- */
@@ -307,7 +255,7 @@ function detailGeos() {
   if (DG) return DG;
   DG = {};
   const rock = (seed, detail) => { const r = rng(seed), g0 = new THREE.IcosahedronGeometry(1, detail); g0.deleteAttribute('uv'); g0.deleteAttribute('normal'); const g = mergeVertices(g0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.8 + 0.34 * noise2(x * 1.3 + seed, z * 1.3 + y * 1.9) + 0.12 * noise2(x * 4.1 + z * 2 + seed, y * 4.3 - z); p.setXYZ(i, x * k * 1.25, y * k * 0.72 - 0.12, z * k); } g.computeVertexNormals(); const c = paint(g, C('#ffffff')); const cc = c.attributes.color; for (let i = 0; i < cc.count; i++) { const y = p.getY(i), v = (0.62 + 0.38 * clamp(y * 1.4 + 0.45, 0, 1)) * (0.86 + 0.2 * noise2(p.getX(i) * 5, p.getZ(i) * 5) + r() * 0.08), moss = clamp(y * 1.2 - 0.15, 0, 0.3) * (0.5 + 0.5 * noise2(p.getX(i) * 2 + 4, p.getZ(i) * 2)); cc.setXYZ(i, v * (1 - moss * 0.4), v, v * (1 - moss * 0.7)); } c.userData.shared = true; return c; };
-  DG.rock = rock(31, 3); DG.rockFar = rock(31, 1); for (const g of [DG.rock, DG.rockFar]) { g.computeBoundingSphere(); g.userData.shared = true; }
+  DG.rock = rock(31, 3); DG.rockMid = rock(31, 2); DG.rockFar = rock(31, 1); for (const g of [DG.rock, DG.rockMid, DG.rockFar]) { g.computeBoundingSphere(); g.userData.shared = true; }
   return DG;
 }
 const REG_DETAIL = {
@@ -398,8 +346,8 @@ export function* detailChunk(path, ground, region, s0, s1, seed, avoidNear, qual
   const nr = Math.round(area(200) * 2 * cfg.rocks * q);
   for (let i = 0; i < nr; i++) { if ((i & 191) === 191) yield; const s = s0 + r() * len, d = (r() < 0.5 ? -1 : 1) * (6 + r() * 200); if (!avoidNear(s, d)) { const k = 0.25 + Math.pow(r(), 3) * 2.2; place(s, d); eu.set(0, r() * PI * 2, 0); rocks.push(new THREE.Matrix4().compose(v, qt.setFromEuler(eu), sc.set(k, k * (0.7 + r() * 0.5), k))); } }
   if (rocks.length) { // small stones stop being drawn once they are a pixel or two; only close ones use the fine mesh
-    const c = C(cfg.rockCol), cols = rocks.map(() => c.clone().multiplyScalar(0.85 + r() * 0.3)), size = rocks.map((m) => Math.hypot(m.elements[0], m.elements[2])), reach = size.map((k) => k * 26), max = size.map((k) => 40 + k * 380);
-    out.userData.rocks = [[G.rock, true], [G.rockFar, false]].map(([g, near]) => { const im = new THREE.InstancedMesh(g, M.rock, rocks.length); im.castShadow = near; im.receiveShadow = true; out.add(im); return new NearSet(im, rocks, cols, reach, near, max); });
+    const c = C(cfg.rockCol), cols = rocks.map(() => c.clone().multiplyScalar(0.85 + r() * 0.3)), size = rocks.map((m) => Math.hypot(m.elements[0], m.elements[2])), reach = size.map((k) => k * 26), max = size.map((k) => 40 + k * 380), close = size.map((k) => k * 9 - 17), step = size.map((k) => 26 + k * 26);
+    out.userData.rocks = [[G.rock, true, close, max], [G.rockMid, false, close, step], [G.rockFar, false, reach, max]].map(([g, near, reach, max]) => { const im = new THREE.InstancedMesh(g, M.rock, rocks.length); im.castShadow = g !== G.rockFar; im.receiveShadow = true; out.add(im); return new NearSet(im, rocks, cols, reach, near, max); });
     yield;
   }
   out.userData.cells ||= [];

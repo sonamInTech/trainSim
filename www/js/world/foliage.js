@@ -193,9 +193,11 @@ export const NOISE_U = { value: null };
 // distances shared by all vegetation: near/far edge of the band where real trees cross-fade with their light far
 // versions, how far the furthest woods are drawn, and the ground-cover range factor (adaptive quality eases it)
 // trees deep in a forest stand behind others: they change to their light stand-ins at this share of the usual distance
-export const WOOD_LOD = 0.6;
+export const WOOD_LOD = 0.65, DEEP_LOD = 0.42; // DEEP: trees far inside a wood, which nobody sees from the train; real only round a camera that stands among them
 export const TREE_LOD = { value: new THREE.Vector3(150, 180, 1e6) };
 export const COVER_K = { value: 1 };
+// Leaves and blades look at the shadow map once, not 16 times: a dot of it is 4 to 7 cm, no larger than they are, so nothing of the soft edge is lost
+export const QUICK_SHADE = '#undef SHADOWMAP_TYPE_PCF_SOFT\n';
 // screen-door dissolve: things fade in where they stand at full size, with no sorting and no popping
 export const DITHER = 'float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }\n';
 // gusts roll across the land as slow travelling waves; each plant flutters on top of them
@@ -242,14 +244,14 @@ export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0
   vec3 pl = (push * im3) / is2; transformed.xz += pl.xz * sw * sqrt(is2); transformed.y -= min(position.y * 0.5, dot(pl.xz, pl.xz) * sw * sw * 0.5 / max(0.2, position.y));
   ${lod ? `float inWood = 1.0;
   #ifdef USE_INSTANCING_COLOR
-    if (instanceColor.r > 3.0) { inWood = ${WOOD_LOD.toFixed(2)}; vColor.r -= 4.0 * color.r; } // forest trees carry a mark in their tint
+    if (instanceColor.r > 7.0) { inWood = ${DEEP_LOD.toFixed(2)}; vColor.r -= 8.0 * color.r; } else if (instanceColor.r > 3.0) { inWood = ${WOOD_LOD.toFixed(2)}; vColor.r -= 4.0 * color.r; } // forest trees carry a mark in their tint
   #endif
   { float td = distance(ip.xz, cameraPosition.xz); vLod = 1.0 - smoothstep(uTreeLod.x * inWood, uTreeLod.y * inWood, td); if (td < 40.0) vLod *= mix(0.12, 1.0, smoothstep(2.5, 6.5, distance(ip + im3 * position, cameraPosition))); } // leaves right before the camera let the view through
   if (vLod <= 0.0) transformed *= 0.0;` : ''}`);
     let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.userData.leafy ? 0 : keep) + EDGE_ON).replace('#include <color_fragment>', '#include <color_fragment>\n' + SNOWY + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.8) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(glow));
-    sh.fragmentShader = 'uniform float uNightL;\n' + (lod ? 'varying float vLod;\n' + DITHER : '') + fs;
+    sh.fragmentShader = QUICK_SHADE + 'uniform float uNightL;\n' + (lod ? 'varying float vLod;\n' + DITHER : '') + fs;
   };
-  m.customProgramCacheKey = () => 'fol6-' + [key, amp, hMin, trans, glow, lod, keep].join();
+  m.customProgramCacheKey = () => 'fol8-' + [key, amp, hMin, trans, glow, lod, keep].join();
   return m;
 }
 // aCov per instance: tile, distance (m) at which it has dissolved completely, sway, foot shade
@@ -276,8 +278,8 @@ export function coverMaterial(night) {
       vPatch = mix(vec3(0.93, 1.0, 0.86), vec3(1.16, 1.0, 0.78), thinP) * (0.82 + 0.36 * pm.g); }
     vPatch *= mix(aCov.w, 1.05, min(1.0, position.y * 1.3));
   }`);
-    sh.fragmentShader = 'uniform float uNightL; varying vec3 vPatch; varying float vLod;\n' + DITHER + foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' + alphaKeep(map.image.width, map.image.height, map.userData.leafy ? 0 : 0.22) + '\n  diffuseColor.rgb *= vPatch;').replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN)
+    sh.fragmentShader = QUICK_SHADE + 'uniform float uNightL; varying vec3 vPatch; varying float vLod;\n' + DITHER + foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' + alphaKeep(map.image.width, map.image.height, map.userData.leafy ? 0 : 0.22) + '\n  diffuseColor.rgb *= vPatch;').replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN)
       .replace('#include <lights_fragment_end>', sunThrough(0.26)).replace('#include <emissivemap_fragment>', selfGlow(0.03));
   };
-  m.customProgramCacheKey = () => 'cover5'; return m;
+  m.customProgramCacheKey = () => 'cover6'; return m;
 }

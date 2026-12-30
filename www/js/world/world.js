@@ -21,6 +21,7 @@ import { bakeStatic, bakeStaticGen } from '../lib/bake.js';
 const bakeIt = (grp, w, tag) => { const r = bakeStatic(grp); (w.bakeLog ||= []).push([tag, r.before, r.after]); grp.name = tag; return grp; };
 import { initPrefabs, groundTexture, PREFAB, VC, shared } from './props.js';
 import { setTreeRenderer, NIGHT_U } from './nature.js';
+import { wantTrees, photographTrees } from './treePictures.js';
 import { buildStationGen, stationMaterials, stationLand } from './station.js';
 import { houseNight } from './houseKit.js';
 import { hallNight } from './hall.js';
@@ -28,7 +29,7 @@ import { realYardGen } from './realYard.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
 import { View, NearTies, Panorama } from './cull.js';
-import { buildSignal, buildBoard, crossingRows, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, buildWaterfall, canalChunk, roadBridge } from './features.js';
+import { buildSignal, buildBoard, crossingRows, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, treesOf, buildWaterfall, canalChunk, roadBridge } from './features.js';
 import { SkySystem, AIR } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
 import { blendedFogDensityFor } from './env/WeatherManager.js';
@@ -66,7 +67,7 @@ export class World {
     this.region = this.route.region; this.townLand = this.route._maps && this.route._maps.length ? new TownLand(this) : null; /* stations as they are on the map */ this.walls = new Walls(this);
     this.month=new Date().getMonth()+1;
     this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.land ? 'ghats' : this.region), vertexColors: true, roughness: 1 }), this.land ? 'ghats' : this.region, this.region); if (this.land) { this.land.mat = realGround(this.groundMat, this.land); this.land.lite = lite; }
-    setTreeRenderer(renderer); initTrees(); { const t = prepareFacades({ lite, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); if (renderer.initTexture) renderer.initTexture(t); } this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
+    setTreeRenderer(renderer); wantTrees(treesOf(this.route, this.region, this.layout.stations)); { const t = prepareFacades({ lite, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); if (renderer.initTexture) renderer.initTexture(t); } this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
     this.root = new THREE.Group(); scene.add(this.root); if (this.land) this.root.add(this.land.group); if (this.townLand) this.root.add(this.townLand.group);
     this.sky = new SkySystem(scene, renderer, this.region); if (this.land) this.land.uni.uSunW = this.sky.uni.sunDir;
     this.chunks = new Map(); this.signals = new Map(); this.crossings = new Map(); this.stations = new Map(); this.anim = [];
@@ -197,7 +198,7 @@ export class World {
       const nc = yield* netTrackGen(P, r0, r1, net, { bridges: this.openDecks, electrified: net.wire, tunnels: R.tunnels || [] }); g.add(nc); for (const o of nc.children) if (o.userData.nearOnly) this.nearOnly.set(o, [o.userData.nearAt || c, o.userData.nearOnly, i]); }
       yield; const yc = yield* this.yards.chunkGen(s0, s1, this.lite); if (yc) { g.add(yc); for (const o of yc.children) if (o.userData.nearOnly) { const b = o.boundingSphere; this.nearOnly.set(o, [b.center, o.userData.nearOnly + b.radius * 0.6, i]); } } } yield;
     { const veg = yield* vegetationGen(P, this.ground, this.region, s0, s1, i * 7919 + 13, (s, d) => this.avoid(s, d), this.gfx.veg); veg.name = 'plants'; g.add(veg); (this.vegLod ||= new Map()).set(i, veg); } yield;
-    yield* farWoods(P, this.ground, this.region, s0, s1, i * 6421 + 5, (s, d) => this.avoid(s, d), this.gfx.veg, g); yield;
+    yield* farWoods(P, this.ground, this.region, s0, s1, i * 6421 + 5, (s, d) => this.avoid(s, d), this.gfx.veg, g, this.vegLod.get(i).userData.lods); yield;
     for (const [a, b, d] of R.roads) if (b > s0 && a < s1) g.add(roadChunk(P, this.ground, Math.max(a, s0), Math.min(b, s1), d, a, b));
     for (const k of this.ground.decks) { const c = (k.s0 + k.s1) / 2; if (c >= s0 && c < s1) g.add(roadBridge(P, this.ground, k)); } // road bridges over canals and rivers
     g.add(bakeIt(tracksideChunk(P, this.ground, s0, s1, this.layout.stations, i * 313 + 1, (s) => s < this.net.lo || s > this.net.hi || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 40) || (this.route.tunnels || []).some((t) => s > t.s0 - 40 && s < t.s1 + 40) || this.layout.stations.some((st) => s > st.s0 - 380 && s < st.s1 + 380) || this.layout.crossings.some((c) => Math.abs(s - c.s) < 30), this.net), this, 'trackside'));
@@ -364,8 +365,8 @@ export class World {
   // vegetation level of detail, eased so an adaptive-quality step never jumps; trees and stones are re-sorted only
   // after the camera has moved a few metres
   vegetationLod(cp, dt) {
-    const G = window.__gfx || this.gfx, k = this.lodScale || 1, far = Math.min({ mobile: 100, low: 110, medium: 165, high: 212, ultra: 340 }[this.gfx.preset] || 210, G.battery ? 170 : 1e9) * Math.max(k, 0.8), kc = Math.max(k, 0.75), T = TREE_LOD.value, L = this._lod ||= { x: 1e9, z: 0, far, k: 1 / kc, n: -1 }; // a slow device never pulls the plants right up to the train
-    const e = Math.min(1, dt * 0.6); L.far += (far - L.far) * e; L.k += (1 / kc - L.k) * e; T.set(L.far * 0.72, L.far, this.drawAhead); COVER_K.value = L.k;
+    const G = window.__gfx || this.gfx, k = this.lodScale || 1, far = Math.min({ mobile: 60, low: 66, medium: 88, high: 105, ultra: 170 }[this.gfx.preset] || 105, G.battery ? 88 : 1e9) /* metres to which a tree is real; beyond it is a picture (treePictures.js) */ * Math.max(k, 0.8), kc = Math.max(k, 0.75), T = TREE_LOD.value, L = this._lod ||= { x: 1e9, z: 0, far, k: 1 / kc, n: -1 }; // a slow device never pulls the plants right up to the train
+    const e = Math.min(1, dt * 0.6); L.far += (far - L.far) * e; L.k += (1 / kc - L.k) * e; T.set(L.far * 0.86, L.far, this.drawAhead); COVER_K.value = L.k;
     for (const g of this.detail.values()) if (g.visible && g.userData.cells) updateCover(g.userData.cells, cp, L.k);
     const n = this.jobs.length + this.chunks.size * 100 + this.detail.size * 10000; if ((cp.x - L.x) ** 2 + (cp.z - L.z) ** 2 < 9 && n === L.n && Math.abs(far - L.far) < 0.5 && L.seen === (this.pano?.done || 0) && L.bn === (this.sky.shadeBox(SHADE_BOX), SHADE_BOX.n)) return; L.bn = SHADE_BOX.n; L.x = cp.x; L.z = cp.z; L.n = n; L.seen = this.pano?.done || 0;
     const H = this.pano?.on ? this.pano : null; if (this.vegLod) for (const veg of this.vegLod.values()) for (const s of veg.userData.lods) s.update(cp.x, cp.z, L.far + 4, H);
@@ -379,6 +380,7 @@ export class World {
   }
   preload(focusS) { if (this.land) this.land.preload(this.path.world(focusS), focusS); if (this.townLand) this.townLand.preload(this.path.world(focusS), focusS); this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
   update(dt, focusS, focusPos, camera, train) {
+    photographTrees();
     if (camera) {
       const px = 2 / (camera.projectionMatrix.elements[5] * Math.max(1, this.renderer.domElement.height)); (this.view ||= new View()).update(camera);
       TRACK_MAT.wirePx.value = px;
