@@ -139,7 +139,7 @@ export class Session {
     const starting = Math.abs(this.s-origin.stop) <= this.stopConfig.acceptable && !this.phys.v;
     const st = starting ? origin : this.stations.find((x,i) => i > this.fromIdx && i <= this.toIdx &&
       (!(this.mission || this.scheduledMode) || this.required.includes(i)) &&
-      !this.skipped.has(i) && !this.stopState.get(i)?.done && (x.stop > this.s-60 || i === this.toIdx));
+      !this.skipped.has(i) && !this.stopState.get(i)?.done && (this.overrun(x) > this.s || i === this.toIdx));
     this.guidance = null;
     // Fixed station signs remain available on AI lines. On our face the
     // train-specific markers own the exact positions and the visibility toggle.
@@ -167,8 +167,12 @@ export class Session {
       g.color = r.aligned ? 'green' : 'red';
     } else if (!this.failed) {
       let ss = this.stopState.get(i);
-      if (!r.operational) {
+      const off = !r.operational && r.standing && (this.calls(i) || i === this.toIdx); // stopped, but not at the board
+      if (!r.operational && !off) {
         this.settling = null;
+        // standing with most of the train outside: say what is missing
+        const short = r.stationary && this.calls(i) && this.s > st.s0 && r.error < 0; this.shortT = short ? (this.shortT || 0) + dt : 0;
+        if (this.shortT > 6 && this.shortT - dt <= 6) this.flash(`Move up ${Math.round(r.abs)} m to the stop board`, 'info');
         if (ss?.arrived && !ss.done && !this.finished) {
           api?.endBoarding();
           this.stopState.delete(i);
@@ -176,29 +180,31 @@ export class Session {
           this.flash('Halt interrupted · Stop again', 'bad');
         }
       } else {
-        if (this.settling?.plan !== plan) this.settling = {plan, t:0};
-        this.settling.t += dt;
-        if (!ss && this.settling.t >= plan.config.settle) {
+        if (this.settling?.plan !== plan || !!this.settling.wait !== off) {
+          this.settling = {plan, t:0, wait:0};
+          if (off && !ss) this.flash(`Stopped ${r.abs.toFixed(1)} m ${r.error > 0 ? 'past' : 'before'} the board · ${r.open ? 'Wait for the doors' : 'Wait'}, or ${r.error > 0 ? 'set back' : 'move up'} for full points`, 'info');
+        }
+        const q = this.settling; q.t += dt; q.wait = off ? this.controls.reverser < 0 ? plan.config.setBack ?? 25 : plan.config.offMark ?? 10 : 0;
+        if (!ss && q.t >= (q.wait || plan.config.settle)) {
           ss = {arrived:true, done:false, dwell:0, accuracy:r.error, time:this.clock,
-            grade:r.grade, points:r.points, boarding:r.board};
+            grade:r.grade, points:r.points, boarding:r.board || r.open};
           this.stopState.set(i,ss);
-          this.flash(r.grade + ' · ' + r.abs.toFixed(2) + ' m' + (plan.short ? ' · No boarding' : ''), r.aligned ? 'good' : 'bad');
+          this.flash(r.grade + ' · ' + r.abs.toFixed(2) + ' m' + (plan.short ? ' · No boarding' : off && ss.boarding ? ' · Doors open' : ''), r.aligned ? 'good' : 'bad');
           this.toast.at(-1).stopIndex = i;
-          if (r.board) api?.board(face.line, this.train);
+          if (ss.boarding) api?.board(face.line, this.train);
         }
         if (ss && !ss.done) {
           ss.dwell += dt;
-          const need = st.halt ? clamp(st.halt*3,15,25) : 20;
-          if (ss.dwell >= need) {
+          if (ss.dwell >= this.haltTime(i)) {
             ss.done = true;
             api?.endBoarding();
             this.app.audio.whistle();
-            this.flash((ss.boarding ? 'Boarding' : 'Halt') + ' complete · Check starter signal', 'good');
+            this.flash((ss.boarding ? 'Boarding' : 'Halt') + ' complete · ' + (this.controls.eb ? 'Release the emergency brake' : 'Check starter signal'), 'good');
           }
         }
       }
     }
-    this.guidance = {...g,plan,face,starting};
+    this.guidance = {...g,plan,face,starting,open:r.open,wait:this.settling?.wait && !this.stopState.has(i) ? Math.max(1,Math.ceil(this.settling.wait-this.settling.t)) : 0};
     this.guide.update(this.app.save.data.settings.stopGuide !== false ? this.guidance : null);
   }
   // Stop on the approach side of the home signal. The driver still has
@@ -310,6 +316,18 @@ export class Session {
     if (this.traffic) { const cur = this.trainLimit(); for (const sec of this.traffic.player.path) if (sec.s0 > this.s && sec.s0 - this.s < 2500 && sec.vmax < cur && (!best || sec.s0 < best.s0)) { best = { s0: sec.s0, v: sec.vmax }; break; } }
     return best;
   }
+  // how long the train halts at station i, and how long until that halt is over (null: it does not stand there yet)
+  haltTime(i) { const h = this.stations[i]?.halt; return h ? clamp(h*3,15,25) : 20; }
+  haltLeft(i) {
+    const ss = this.stopState.get(i), q = this.settling; if (ss?.arrived) return ss.done ? 0 : Math.max(0, this.haltTime(i) - ss.dwell);
+    return q && q.plan === this.stations[i]?.plan ? Math.max(0, (q.wait || 0) - q.t) + this.haltTime(i) : null;
+  }
+  // from here on a train has run past station st: its engine has left the platform, and 60 m past the board at least
+  overrun(st) { return Math.max(st.stop + 60, st.s1); }
+  watchMissed(st, i) {
+    const e = this.overrun(st); if (!(this.mission || this.scheduledMode) || !this.calls(i) || i === this.toIdx || !(this.prevS < e && this.s >= e) || this.stopState.get(i)?.arrived) return;
+    (this.missed ||= new Set()).add(i); this.violate('missed', `Missed scheduled stop at ${st.name}`, 300);
+  }
   // does this train call at station i? Announcement, display, stopping guide and signalman all ask here
   calls(i) { return this.required.includes(i) && !this.skipped.has(i); }
   // A station the train should run through, but the road is not clear yet: the stop at the signal is announced and shown as one
@@ -320,7 +338,8 @@ export class Session {
     if (was === i || this.s < st.s0 - 450 && this.phys.v > 7) return;
     this.signalStop = i; this.flash(`Signal stop at ${st.name} · ${this.traffic.player.reason || 'Line ahead not clear yet'}`, 'info');
   }
-  mustStop(i) { if (this.attract || this.skipped.has(i)) return false; if (this.mission || this.scheduledMode) return this.required.includes(i) || i === this.fromIdx; const st = this.stopState.get(i); return !!(st && st.arrived && !st.done); }
+  mustStop(i) { if (this.attract || this.skipped.has(i) || this.missed?.has(i)) return false; // a missed stop is over: the line opens again
+    if (this.mission || this.scheduledMode) return this.required.includes(i) || i === this.fromIdx; const st = this.stopState.get(i); return !!(st && st.arrived && !st.done); }
   // signal heads show the network's aspects (R / Y / G) and junction route indicators
   computeAspects() {
     const net = this.world.net;
@@ -385,7 +404,7 @@ export class Session {
         });
       }
       const ss = this.stopState.get(i);
-      if ((this.mission || this.scheduledMode) && this.required.includes(i) && !this.skipped.has(i) && i !== this.toIdx && this.prevS < st.stop + 60 && this.s >= st.stop + 60 && !(ss && ss.arrived)) this.violate('missed', `Missed scheduled stop at ${st.name}`, 300);
+      this.watchMissed(st, i);
     });
     if (this.elapsed > 1.8 && !this.originAnnounced && !this.attract) {
       this.originAnnounced = true;
@@ -588,7 +607,7 @@ export class Session {
       objectives, toast: this.toast.filter((t) => this.elapsed - t.t < 6), progress: (this.s - this.stations[this.fromIdx].stop) / Math.max(1, this.stations[this.toIdx].stop - this.stations[this.fromIdx].stop),
       overspeed: Math.abs(ph.v) * 3.6 > this.trainLimit() + 4, timeLeft: !this.jumpCount && this.mission && this.mission.timeLimit ? this.mission.timeLimit - Math.max(0, this.elapsed - this.departAt) : null,
       stations: this.stations.slice(this.fromIdx, this.toIdx + 1).map((st) => (st.stop - this.stations[this.fromIdx].stop) / Math.max(1, this.stations[this.toIdx].stop - this.stations[this.fromIdx].stop)),
-      dwell: (() => { for (const [i, ss] of this.stopState) if (ss.arrived && !ss.done) { const haltNeed = this.stations[i]?.halt ? Math.min(25, Math.max(15, this.stations[i].halt * 3)) : 20; return Math.max(0, haltNeed - ss.dwell); } return null; })(),
+      dwell: (() => { for (const [i, ss] of this.stopState) if (ss.arrived && !ss.done) return this.haltLeft(i); return null; })(),
     };
   }
   result() {

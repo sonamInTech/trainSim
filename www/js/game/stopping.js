@@ -3,6 +3,9 @@
 export const STOP_CONFIG = {
   perfect: .5, good: 1.5, acceptable: 3, stationary: .001, settle: .45,
   phases: [250,150,100,50,20], serviceFraction: .73, reaction: 1.2,
+  // a train that stands off its mark, but with at least half of it at the platform, has stopped there all the same: the halt
+  // counts after this many seconds (longer in reverse gear, when the driver is setting back). Else its starter stays red for ever.
+  offMark: 10, setBack: 25,
 };
 const roles = { PC:'Pantry', SLR:'Luggage', EOG:'Power', BOXN:'Freight', BLC:'Freight' };
 const classes = {AC1:'1A', AC2:'2A', AC3:'3A', AC:'3A', GS:'GEN'};
@@ -83,9 +86,12 @@ export function evaluateStop(plan, head, speed, face, lateral) {
     (p.doors.length > 0 && p.doors.every(s => inside(s+shift) && onLine(s+shift))));
   const aligned = fits && doors && onLine(head) && abs <= c.acceptable;
   const operational = stationary && abs <= c.acceptable && onLine(head) && (aligned || plan.short);
+  const at = Math.min(Math.max(head, head-f.dir*f.length), st.s1) - Math.max(Math.min(head, head-f.dir*f.length), st.s0);
+  const standing = stationary && !operational && at >= Math.min(f.length, st.s1-st.s0)/2;
   const grade = plan.short ? 'Short platform' : abs > c.acceptable ? error > 0 ? 'Overshoot' : 'Short of target'
     : !aligned ? 'Check platform' : abs <= c.perfect ? 'Perfect stop' : abs <= c.good ? 'Good stop' : 'Acceptable stop';
-  return {error,abs,stationary,fits,doors,aligned,operational,grade,
+  return {error,abs,stationary,fits,doors,aligned,operational,standing,grade,
+    open:standing && !plan.short && !!face && f.passengers > 0,
     board:operational && aligned && f.passengers > 0,
     points:stationary && aligned ? (abs <= c.perfect ? 200 : abs <= c.good ? 150 : 100) : 0};
 }

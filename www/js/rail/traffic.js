@@ -768,7 +768,7 @@ export class TrainTrafficManager {
       // holding the route: a stale reservation, a token, a line promise or a switch lock left behind).
       {
         const pl = this.player, ns = pl.nextSignal(), v = Math.abs((S.phys && S.phys.v) || 0);
-        const waiting = !S.attract && ns && ns.sig.aspect === 'R' && ns.dist < 400 && v < 0.3 && pl.readyFor(ns.sig);
+        const waiting = !S.attract && ns && ns.sig.aspect === 'R' && ns.dist < 1500 && v < 0.3 && pl.readyFor(ns.sig);
         if (!waiting) this.redWait = null;
         else {
           if (!this.redWait || this.redWait.sigId !== ns.sig.id) this.redWait = { sigId: ns.sig.id, t: 0, healed: false };
@@ -977,9 +977,9 @@ export class TrainTrafficManager {
     if (nsSig && nsSig.sig.aspect === 'R') {
       const est = this.estimateClearance(nsSig.sig, pl);
       if (est && est.etaSec > 0) {
-        out.clearEta = est.etaSec;
+        out.clearEta = this.runClock(nsSig.sig, est.etaSec);
         out.clearLabel = est.label;
-      }
+      } else if (est && est.note) out.clearNote = est.note;
     }
     let near = null;
     for (const t of this.ai) { if (t.state === 'stabled') continue; const gap = Math.abs((t.head + t.tail) / 2 - pl.head); if (gap < 1500 && (!near || gap < near.gap)) near = { t, gap }; }
@@ -987,6 +987,20 @@ export class TrainTrafficManager {
       out.traffic = (t.state === 'dwell' || t.state === 'ended') && pfn ? `${t.no} ${t.title} · at platform ${pfn}` : t.state === 'stabled' ? null : `${t.no} ${t.title} · ${opp ? (ahead ? 'approaching on the other line' : 'passed') : ahead ? 'ahead on your line' : 'behind you'}${t.v < 0.5 ? ' · standing' : ` · ${Math.round(t.v * 3.6)} km/h`}`; }
     out.count = this.ai.filter((t) => t.state !== 'stabled').length;
     return out;
+  }
+  // The time beside a red signal is a clock, not a guess: an estimate stays the same as long as the train in the way slows down, and
+  // looks as if the game hangs. While the player stands it runs down all the time, slower if the estimate grows, so that it ends when the
+  // signal must open at the latest (redLeft, STOP_MAX). When the halt is over and another train is still in the way, a new wait begins.
+  runClock(sg, est) {
+    const S = this.session, pl = this.player, now = S.elapsed, ready = pl.readyFor(sg); let q = this.etaRun;
+    if (!(pl.v < 0.3) || !q || q.id !== sg.id || q.ready !== ready && est > q.left + 3) { this.etaRun = { id: sg.id, ready, t: now, left: est }; return est; }
+    const dt = Math.max(0, now - q.t); q.t = now; q.ready = ready;
+    if (est < q.left) q.left = est;
+    else {
+      const ps = pl.platformSince, own = ready ? 0 : S.haltLeft?.(sg.station) || est, end = ps != null ? Math.max(own + 2, Math.min(own + RED_MAX, STOP_MAX - 3 - (now - ps))) : own + (own ? RED_MAX : this.redLeft());
+      q.left -= dt * clamp(q.left / Math.max(1, end), 0.36, 1);
+    }
+    return Math.max(1, Math.ceil(q.left));
   }
   whyRed(sg) {
     if (sg.kind === 'auto') { for (const sec of sg.block || []) { const h = sec.holder(); if (h && h !== 'player') { const o = this.byId(h); return o ? `Block ahead occupied by ${o.name}` : 'Block ahead occupied'; } } if (sg.token && sg.token.dir && sg.token.dir !== sg.dir) { const o = this.byId([...sg.token.holders][0]); return `Single line: ${o ? o.name : 'opposing train'} in the section`; } }
@@ -1008,6 +1022,12 @@ export class TrainTrafficManager {
           const need = S.stations[sg.station]?.halt ? Math.min(25, Math.max(15, S.stations[sg.station].halt * 3)) : 20;
           ownWait = Math.max(1, Math.ceil(need - ss.dwell));
           ownLabel = 'Scheduled halt clears in';
+        } else if (S.mustStop(sg.station) && !(ss && ss.done)) { // it opens after the halt: a time is known only once the train stands
+          const left = S.haltLeft?.(sg.station); if (left == null) return { etaSec: 0, note: 'After halt' };
+          ownWait = Math.max(1, Math.ceil(left)); ownLabel = 'Scheduled halt clears in';
+        } else if (train.holdFor) { // held for a faster train
+          const h = train.holdFor, ps = train.platformSince, left = Math.min(h.until != null ? h.until - S.elapsed : STOP_MAX - 8, ps != null ? STOP_MAX - 8 - (S.elapsed - ps) : STOP_MAX - 8);
+          ownWait = Math.max(1, Math.ceil(left)); ownLabel = 'Overtaking train clears in';
         }
       }
     }
@@ -1059,6 +1079,7 @@ export class TrainTrafficManager {
     if (!blocker) {
       if (ownWait > 0) return { etaSec: ownWait, label: ownLabel };
       const rw = train.isPlayer && this.redWait && this.redWait.sigId === sg.id ? this.redWait : null;
+      if (!rw && train.isPlayer) return { etaSec: 0 }; // no train in the way and the clock not started: no time to show, and never one that stands still
       return { etaSec: rw ? Math.max(1, Math.ceil(this.redLeft())) : RED_MAX, label: 'Route clears in' };
     }
     if (blocker.state === 'stabled') return { etaSec: Math.max(ownWait, 5), label: ownWait > 5 ? ownLabel : 'Rerouting clearance in' };

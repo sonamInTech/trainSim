@@ -1161,7 +1161,7 @@ function updateStopGuide(g) {
   const aim = plan.short ? 'Short by '+Math.ceil(plan.formation.length-plan.span)+' m · No boarding'
     : car ? '#'+car.position+' · '+car.code+' · '+car.category+' · '+car.length.toFixed(1)+' m'
     : starting ? plan.positions.length+' vehicles' : 'Target · '+plan.anchor.code;
-  setT('#stopAim',aim);
+  setT('#stopAim',g.wait ? (g.open ? 'Doors open in ' : 'Halt counts in ')+g.wait+' s' : aim);
   setT('#stopSpeed',starting ? 'Platform '+Math.round(plan.span)+' m' :
     g.speed.toFixed(g.speed<10?1:0)+' → Aim '+g.recommended+' km/h');
   hudGet('.stopMeter i').style.width = (100*clamp(1-gap/g.range,0,1))+'%';
@@ -1192,9 +1192,9 @@ function updateHud(dt) {
     const ce = hudGet('#hClearEta');
     if (ce) {
       const showEta = h.signal && h.signal.aspect === 'R' && o.clearEta != null && o.clearEta > 0;
-      const etaTxt = showEta ? `~${Math.floor(o.clearEta / 60)}:${String(Math.floor(o.clearEta % 60)).padStart(2, '0')}` : '';
+      const note = h.signal && h.signal.aspect === 'R' && !showEta && o.clearNote || '', etaTxt = showEta ? `~${Math.floor(o.clearEta / 60)}:${String(Math.floor(o.clearEta % 60)).padStart(2, '0')}` : note;
       if (ce.textContent !== etaTxt) ce.textContent = etaTxt;
-      if (ce._v !== showEta) { ce.style.display = showEta ? 'inline-block' : 'none'; ce._v = showEta; }
+      if (ce._v !== !!etaTxt) { ce.style.display = etaTxt ? 'inline-block' : 'none'; ce._v = !!etaTxt; }
     }
   }
   const remaining = Math.max(0, Math.floor(h.timeLeft || 0));

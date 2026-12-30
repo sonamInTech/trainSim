@@ -968,4 +968,29 @@ if (mine(1)) {
   }
   if (said < 12) throw new Error('only ' + said + ' stations were announced as passed, the check says nothing'); console.log(`20. ${said} stations announced as passed were passed without a stop, ${called} signal stops were announced as such.`);
 }
+// A booked stop off the mark: past the board, short of it, or run through to the starter. The halt must count, the starter must open
+// within a minute of standing, and the time shown beside the red signal must run down, never stand still (Sona waited at "~0:50" for ever).
+if (mine(3)) {
+  const { ROUTES } = await import('../www/js/world/route.js'), { Session } = await import('../www/js/game/session.js'), { planStop, readFormation, STOP_CONFIG } = await import('../www/js/game/stopping.js'), { buildConsist } = await import('../www/js/trains/database.js'), sets = ['vb', 'memu'].map((id) => { const b = buildConsist(id); return [b, readFormation(b.vehicles)]; }); let n = 0, lost = 0, longest = 0;
+  for (const route of [ROUTES.konkan, ROUTES.punjab, synthesizeCorridorRoute({ fromCode: 'SVDK', toCode: 'SINA', stopCodes: ['SVDK', 'REAI', 'BAHL', 'SINA'] })]) for (const [how, off] of [['past', 11.4], ['short', -25], ['reverse', 11.4], ['missed', 1e4], ['good', 0]]) for (const traffic of ['off', 'busy']) {
+    const P = new Path(route), L = buildLayout(route, P), net = new RailwayNetworkManager(route, P, L), at = 1, said = [], [built, f] = sets[how === 'missed' ? 1 : 0]; // only a short train can leave the board far behind and still stand before the starter
+    const S = L.stations.map((st) => { const plan = planStop(st, f); return { ...st, plan, stop: plan.target }; }), to = S.length - 1, st = S[at]; if (how === 'past' && st.stop + 12 > st.s1) continue;
+    const ses = Object.assign(Object.create(Session.prototype), { skipped: new Set(), o: { traffic }, service: null, scheduledMode: true, required: [at, to], fromIdx: 0, toIdx: to, s: S[0].stop, prevS: S[0].stop, clock: 36000, elapsed: 0, departAt: 6, stations: S, layout: L, stopConfig: STOP_CONFIG, attract: false, stopState: new Map(), toast: [], violations: [], controls: { throttle: 0, reverser: how === 'reverse' ? -1 : 1, eb: how === 'past' },
+      phys: { v: 0, tr: built.traction, brakeApplied: 1 }, consist: { formation: { id: 'vb', name: 'Test' } }, tr: { vmax: 130 }, train: { length: f.length, lat: () => 0, vehicles: built.vehicles }, guide: { update() {}, clear() {} }, flash(t) { said.push(t); this.toast.push({ text: t }); }, app: { camera: { position: new THREE.Vector3() }, scene: new THREE.Scene(), save: { settings: {}, data: { settings: {} } }, audio: { announce() {}, whistle() {} } }, world: { route, path: P, layout: L, net, lite: false, stations: new Map() } });
+    const tm = ses.traffic = new TrainTrafficManager(ses, { traffic }); ses.train.lat = (s) => tm.player.latAt(s); ses.trainLimit = () => Math.min(route.lineSpeed, 110);
+    const goal = Math.min(st.stop + off, st.s1 + 14); let stood = -1, seen = null, still = 0, open = -1;
+    for (let t = 0; t < 1800 && open < 0; t += 0.25) {
+      const ns = tm.player.nextSignal(), red = ns && (ns.sig.aspect === 'R' ? ns.dist : ns.sig.aspect === 'Y' ? ns.dist + 500 : 1e9), rest = Math.min(goal - ses.s, (red ?? 1e9) - 12), v = Math.min(ses.trainLimit() / 3.6, ses.phys.v + 0.12, Math.sqrt(Math.max(0, 0.9 * rest)));
+      ses.phys.v = rest < 0.02 ? 0 : v; ses.prevS = ses.s; ses.s += Math.min(ses.phys.v * 0.25, Math.max(0, rest)); tm.fastForward(0.25, 0.25); ses.updateGuidance(0.25, 0, 1, 110); ses.watchMissed(st, at);
+      if (stood < 0 && ses.phys.v === 0 && goal - ses.s < 0.05) stood = t; if (stood < 0) continue;
+      const sg = tm.player.nextSignal()?.sig; if (!sg || sg.aspect !== 'R') { open = t - stood; break; }
+      const eta = tm.info().clearEta ?? null; still = eta !== null && eta === seen ? still + 0.25 : 0; seen = eta; if (still > 3) throw new Error(`${route.id} ${how}: the time beside the red signal stands still at ${eta} s`);
+      if (t - stood > 75) break;
+    }
+    const lim = how === 'reverse' ? 72 : 60; if (stood < 0 || open < 0 || open > lim) throw new Error(`${route.id} ${how} ${traffic}: starter ${stood < 0 ? 'never reached' : 'still red ' + (open < 0 ? 'after 75' : open) + ' s after the stop'} · ${said.join(' | ')}`);
+    const ss = ses.stopState.get(at); const gone = how === 'missed' && !ss; if (gone) lost++; if (gone ? ses.violations.length !== 1 : !ss?.done || (how === 'good' && !st.plan.short) !== ss.points > 0 || ses.violations.length) throw new Error(`${route.id} ${how}: wrong account of the stop ${JSON.stringify(ss)} ${ses.violations.length}`);
+    n++; longest = Math.max(longest, open); tm.dispose();
+  }
+  if (!lost) throw new Error('no stop was missed, the check says nothing'); console.log(`22. ${n} booked stops off the board: ${n - lost} halts counted, ${lost} missed, every starter opened, after ${longest} s at the most.`);
+}
 if (PART === undefined) console.log('ALL TESTS PASSED!');
