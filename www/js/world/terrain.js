@@ -5,7 +5,7 @@ import { section, cutSlope, CREST } from './tunnel.js';
 import { forestAt } from './forest.js';
 import { crossing, riverSection, waterwayHeight } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
-import { townMapAt, CROP } from './townMap.js';
+import { townMapAt, townNear, CROP } from './townMap.js';
 // Procedural terrain in a track-aligned frame (s along the line, d across it).
 // Natural relief is region noise around the line's own level; near the line it blends into
 // the formation (cuttings and embankments), flattened around stations and opened under bridges.
@@ -239,10 +239,10 @@ export class Ground {
         nat = this.hilly ? lerp(nat,p.y-.3+.068*Math.max(0,Math.abs(d)-110),k) : lerp(nat, crossY, k * 0.92);
       }
     }
-    const town = this.route._maps && townMapAt(this.route, s, 108);
+    const town = this.route._maps && townNear(this.route, s, this.hilly ? 520 : 108); // in the hills the level ground of a town runs out in a long slope, not in a wall
     if (town) { // the surroundings of a station after the map
       const z = town.zone, ds = Math.max(z.s0 - s, s - z.s1);
-      nat = lerp(nat, form + town.relief(s, d), 1 - smooth(8, 108, ds));
+      nat = lerp(nat, form + town.relief(s, d), 1 - smooth(8, this.hilly ? 520 : 108, ds));
     }
     for (const bench of this.benches) {
       if (bench.map) continue;
@@ -259,7 +259,7 @@ export class Ground {
       const out = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0; if (out > 130) continue;
       const dc = d - this.bore.c, ad = Math.abs(dc), lat = ad < 70 ? 14 + 16 * Math.cos(ad / 70 * HALF_PI) : 14 * (1 - smooth(70, 170, ad));
       const rough = 1 + 0.16 * noise2(x / 23, z / 23) + 0.1 * noise2(x / 9, z / 9);
-      const hill = Math.max(nat, p.y + lat * rough * (out > 0 ? 1 - smooth(0, 120, out) : 1));
+      const hill = Math.max(nat, p.y + lat * rough * (out > 0 ? 1 - smooth(0, 120, out) : 1) - (Math.max(0, ad - 62) * 0.62 + Math.max(0, out - 46) * 0.7) * rough); // and it comes down again on all sides, as steep as earth and trees hold
       // the hill dips to the crest of the portal and climbs again behind it
       const dip = (out > 0 ? 1 - smooth(40, 130, out) : 1 - smooth(4, 52, Math.min(s - t.s0, t.s1 - s))) * (1 - smooth(this.bore.R + 6, 58, ad));
       nat = lerp(hill, p.y + CREST * (1 - 0.75 * smooth(4, 90, out)) * (out > 0 ? 0.85 + 0.15 * rough : 1), dip);

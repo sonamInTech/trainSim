@@ -2,7 +2,7 @@
 // and the shared foliage shading (wind gusts, the rush of air beside a passing train, light through leaves).
 import { THREE, PI, rng, lerp, clamp } from '../lib/util.js';
 import { shared } from './props.js';
-import { NATURAL_GREEN } from './look.js';
+import { NATURAL_GREEN, SNOWY } from './look.js';
 import { atlasImage } from './photo.js';
 
 const TAU = PI * 2;
@@ -56,12 +56,17 @@ function leafyMips(d0, W, H, T, loose) { // loose: crowns, open to the sky all t
   return mips;
 }
 
-/* ---------------- leaf atlas (left half: 2x2 leaf sprays, right half: bark) ---------------- */
+/* ---------------- leaf atlas: 3 x 3 leaf sprays, beside them three barks and the leaf of the fan palm (made by scripts/ground/plants) ---------------- */
+const LW = 2048, LH = 1536, at = (x, y, w, h) => [x / LW, 1 - (y + h) / LH, w / LW, h / LH]; // [u, v of the lower left corner, width, height]
+export const SPRAY = { dense: at(0, 0, 512, 512), feather: at(512, 0, 512, 512), frond: at(1024, 2, 512, 234), banana: at(1024, 244, 512, 128), long: at(0, 512, 512, 512), compound: at(512, 512, 512, 512), palmate: at(1024, 512, 512, 512), broad: at(0, 1024, 512, 512), fir: at(512, 1024, 512, 512), pine: at(1024, 1024, 512, 512), fan: at(1536, 1152, 384, 384) };
+export const BARK = [at(1536, 0, 512, 384), at(1536, 384, 512, 384), at(1536, 768, 512, 384)], SOLID = [2000 / LW, 1 - 1344 / LH]; // rough; pale and mossy; ringed palm. SOLID: a spot without a picture
+const lighten = (t) => { t.userData.leafy = true; t.onUpdate = () => { t.mipmaps.length = 0; t.image.data = null; t.onUpdate = null; }; return t; }; // the graphics card has it now: the copy in memory goes
 let LEAF = null;
 export function leafAtlas() {
   if (LEAF) return LEAF;
-  const S = 1024, cv = document.createElement('canvas'); cv.width = S * 2; cv.height = S; const g = cv.getContext('2d'), r = rng(5);
-  { const im = atlasImage('leaves'); if (im) { g.drawImage(im, 0, 0, S * 2, S); LEAF = bleedTexture(cv, g, 512, 1); LEAF.anisotropy = 2; return LEAF; } } // photographed leaves and bark
+  const lite = ['mobile', 'low'].includes((window.__gfx || {}).preset), z = lite ? 0.5 : 1, cv = document.createElement('canvas'); cv.width = LW * z; cv.height = LH * z; const g = cv.getContext('2d'), r = rng(5);
+  { const im = atlasImage('leaves'); if (im) { g.drawImage(im, 0, 0, cv.width, cv.height); LEAF = lighten(bleedTexture(cv, g, 128 * z, 1)); LEAF.anisotropy = 2; return LEAF; } } // photographed leaves and bark
+  g.scale(z, z);
   const leaf = (x, y, len, wid, a, v, warm = 0) => {
     g.save(); g.translate(x, y); g.rotate(a);
     g.fillStyle = `rgb(${v * (0.8 + warm) | 0},${v | 0},${v * (0.6 - warm * 0.5) | 0})`; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(len * 0.25, -wid, len * 0.7, -wid * 0.8, len, 0); g.bezierCurveTo(len * 0.7, wid * 0.8, len * 0.25, wid, 0, 0); g.fill();
@@ -71,8 +76,8 @@ export function leafAtlas() {
     g.restore();
   };
   // a leafy spray: curved twigs fanning out from near the centre with alternate leaves, drawn dark (inside) to light
-  const spray = (cx, cy, R, { twigs, len, wid, gap, ang = 0.85, hang = 0, layers = 3 }) => {
-    g.save(); g.beginPath(); g.rect(cx - 254, cy - 254, 508, 508); g.clip();
+  const spray = (i, j, R, { twigs, len, wid, gap, ang = 0.85, hang = 0, layers = 3 }) => {
+    const cx = i * 512 + 256, cy = j * 512 + 256; g.save(); g.beginPath(); g.rect(cx - 254, cy - 254, 508, 508); g.clip();
     for (let L = 0; L < layers; L++) for (let t = 0; t < twigs; t++) {
       let a = ((t + r() * 0.9) / twigs) * TAU + L * 0.7, x = cx + (r() - 0.5) * R * 0.5, y = cy + (r() - 0.5) * R * 0.5;
       const reach = R * (0.45 + 0.5 * r()) * (1 - L * 0.1), bend = (r() - 0.5) * 0.012, n = Math.floor(reach / gap);
@@ -87,31 +92,31 @@ export function leafAtlas() {
     }
     g.restore();
   };
-  spray(256, 256, 236, { twigs: 13, len: 29, wid: 8.5, gap: 12, ang: 0.85 });                 // 0 broad leaves (neem, mango, forest)
-  spray(768, 256, 232, { twigs: 12, len: 17, wid: 5, gap: 9, ang: 1.15, layers: 3 });        // 1 fine pinnate leaves (khejri, babool)
-  // 2 palm frond (rib along x, leaflets angled back)
-  g.strokeStyle = 'rgb(176,172,118)'; g.lineWidth = 6; g.beginPath(); g.moveTo(16, 768); g.lineTo(500, 768); g.stroke();
-  for (let x = 24; x < 500; x += 7) for (const sd of [-1, 1]) { const L = 176 * Math.sin(Math.min(1, x / 480) * PI * 0.92) + 20; leaf(x, 768, L * (0.86 + r() * 0.2), 6, sd * (0.9 + 0.25 * (x / 500) + (r() - 0.5) * 0.12), 130 + r() * 105, r() * 0.15); }
-  spray(768, 768, 226, { twigs: 13, len: 50, wid: 5.5, gap: 15, ang: 0.55, hang: 0.03 });      // 3 long narrow leaves (bamboo, cedar sprays)
-  // opaque corner used by trunks so alpha-tested shadows stay solid
-  g.fillStyle = '#b4a890'; g.fillRect(S - 24, S - 24, 24, 24);
-  // right half: bark (light neutral so vertex colours tint it per species): fissures, plates, lichen
-  { const x0 = S; g.fillStyle = '#c9c1b4'; g.fillRect(x0, 0, S, S);
-    for (let i = 0; i < 900; i++) { const x = x0 + r() * S, y = r() * S, h = 20 + r() * 120; g.fillStyle = `rgba(${r() < 0.5 ? '40,32,24' : '235,228,215'},${0.1 + r() * 0.25})`; g.fillRect(x, y, 1 + r() * 3, h); }
-    for (let i = 0; i < 260; i++) { const x = x0 + r() * S, y = r() * S; g.strokeStyle = `rgba(30,24,18,${0.25 + r() * 0.35})`; g.lineWidth = 1 + r() * 2.5; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo(x + (r() - 0.5) * 8, y + k * (8 + r() * 14)); g.stroke(); }
-    for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${140 + r() * 40},${160 + r() * 30},${112},0.2)`; g.beginPath(); g.ellipse(x0 + r() * S, r() * S, 4 + r() * 16, 3 + r() * 10, 0, 0, TAU); g.fill(); } }
-  LEAF = bleedTexture(cv, g); LEAF.anisotropy = 8; return LEAF;
+  spray(0, 0, 236, { twigs: 14, len: 24, wid: 7.5, gap: 11 }); spray(1, 0, 232, { twigs: 12, len: 17, wid: 5, gap: 9, ang: 1.15 }); spray(0, 1, 226, { twigs: 13, len: 50, wid: 5.5, gap: 15, ang: 0.55, hang: 0.03 });
+  spray(1, 1, 236, { twigs: 14, len: 18, wid: 7, gap: 9 }); spray(2, 1, 230, { twigs: 11, len: 52, wid: 15, gap: 24 }); spray(0, 2, 236, { twigs: 13, len: 34, wid: 11, gap: 15 });
+  spray(1, 2, 226, { twigs: 15, len: 14, wid: 2.4, gap: 5, ang: 1 }); spray(2, 2, 226, { twigs: 13, len: 30, wid: 2, gap: 8, ang: 0.5 });
+  // the leaf of a palm (rib along x, leaflets angled back), of a banana, and a fan
+  g.strokeStyle = 'rgb(176,172,118)'; g.lineWidth = 5; g.beginPath(); g.moveTo(1030, 119); g.lineTo(1524, 119); g.stroke();
+  for (let x = 6; x < 494; x += 6) for (const sd of [-1, 1]) { const L = 104 * Math.sin(Math.min(1, x / 480) * PI * 0.92) + 12; leaf(1030 + x, 119, L * (0.86 + r() * 0.2), 4.5, sd * (0.9 + 0.25 * (x / 500) + (r() - 0.5) * 0.12), 130 + r() * 105, r() * 0.15); }
+  g.fillStyle = 'rgb(126,152,70)'; g.beginPath(); g.ellipse(1280, 308, 250, 56, 0, 0, TAU); g.fill(); g.strokeStyle = 'rgba(214,220,140,.9)'; g.lineWidth = 5; g.beginPath(); g.moveTo(1030, 308); g.lineTo(1530, 308); g.stroke();
+  for (let i = 0; i < 44; i++) leaf(1728, 1344, 178, 13, -PI / 2 + (i / 43 - 0.5) * TAU * 0.94, 110 + r() * 60, 0.05);
+  g.fillStyle = '#b4a890'; g.fillRect(1952, 1152, 96, 384); // a plain spot
+  // barks (light and neutral, so that vertex colours tint them): fissures, plates, lichen, rings
+  for (let b = 0; b < 3; b++) { const x0 = 1536, y0 = b * 384; g.save(); g.beginPath(); g.rect(x0, y0, 512, 384); g.clip(); g.fillStyle = ['#b5ada0', '#cfc9bd', '#c4b9a6'][b]; g.fillRect(x0, y0, 512, 384);
+    for (let i = 0; i < [420, 150, 60][b]; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '40,32,24' : '235,228,215'},${0.1 + r() * 0.25})`; g.fillRect(x0 + r() * 512, y0 + r() * 384 - 40, 1 + r() * 3, 16 + r() * 80); }
+    if (b === 1) for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${130 + r() * 40},${150 + r() * 30},100,.25)`; g.beginPath(); g.ellipse(x0 + r() * 512, y0 + r() * 384, 4 + r() * 16, 3 + r() * 10, 0, 0, TAU); g.fill(); } if (b === 2) for (let y = 0; y < 384; y += 34) { g.fillStyle = 'rgba(40,32,24,.4)'; g.fillRect(x0, y0 + y + r() * 6, 512, 4); } g.restore(); }
+  LEAF = bleedTexture(cv, g); LEAF.anisotropy = 4; return LEAF;
 }
 
-/* ---------------- ground-cover atlas: 4 x 3 tiles, plants rooted on each tile's lower edge ---------------- */
-const COLS = 4, ROWS = 3;
-export const COVER = { lush: 0, meadow: 1, dry: 2, weeds: 3, wheat: 4, wheatGold: 5, mustard: 6, cane: 7, flowersY: 8, flowersW: 9, flowersP: 10, kans: 11 };
+/* ---------------- ground-cover atlas: 4 x 4 tiles, plants rooted on each tile's lower edge ---------------- */
+const COLS = 4, ROWS = 4;
+export const COVER = { lush: 0, meadow: 1, dry: 2, weeds: 3, wheat: 4, wheatGold: 5, mustard: 6, cane: 7, flowersY: 8, flowersW: 9, flowersP: 10, kans: 11, fern: 12, bigleaf: 13, bushA: 14, bushB: 15 };
 let COVER_TEX = null;
 export function coverAtlas() {
   if (COVER_TEX) return COVER_TEX;
   const lite = ['mobile', 'low'].includes((window.__gfx || {}).preset), S = lite ? 256 : 512, cv = document.createElement('canvas'); cv.width = S * COLS; cv.height = S * ROWS;
   const g = cv.getContext('2d'), k = S / 512;
-  { const im = atlasImage('cover'); if (im) { g.drawImage(im, 0, 0, cv.width, cv.height); COVER_TEX = bleedTexture(cv, g, cv.width / 4); COVER_TEX.anisotropy = 1; return COVER_TEX; } } // photographed plants
+  { const im = atlasImage('cover'); if (im) { g.drawImage(im, 0, 0, cv.width, cv.height); COVER_TEX = lighten(bleedTexture(cv, g, cv.width / 4)); COVER_TEX.anisotropy = 1; return COVER_TEX; } } // photographed plants
   g.scale(k, k); const T = 512;
   const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t)), rgb = (c, m = 1) => `rgb(${clamp(c[0] * m, 0, 255) | 0},${clamp(c[1] * m, 0, 255) | 0},${clamp(c[2] * m, 0, 255) | 0})`;
   const tile = (id, seed, draw) => { const x = (id % COLS) * T, y = Math.floor(id / COLS) * T, r = rng(seed); g.save(); g.beginPath(); g.rect(x + 3, y + 3, T - 6, T - 3); g.clip(); g.translate(x, y + T); draw(r); g.restore(); };
@@ -127,7 +132,7 @@ export function coverAtlas() {
   tile(COVER.lush, 1, (r) => grass(r, 150, 170, 470, 13, 190, [G0, ...G]));
   tile(COVER.meadow, 2, (r) => { grass(r, 120, 120, 380, 11, 210, [[74, 84, 38], [130, 146, 72], [156, 162, 88], [178, 170, 104]]); for (let i = 0; i < 26; i++) { const [x, y] = blade(X(r, 90), 330 + r() * 140, 4, (r() - 0.5) * 120, [120, 124, 64], [186, 172, 112]); for (let j = 0; j < 7; j++) dot(x + (r() - 0.5) * 9, y + j * 8, 4.5, [176 + r() * 24, 162 + r() * 16, 108]); } });
   tile(COVER.dry, 3, (r) => grass(r, 110, 130, 440, 9, 260, [D0, ...D]));
-  tile(COVER.weeds, 4, (r) => { grass(r, 40, 100, 260, 10, 150, [G0, ...G]); for (let i = 0; i < 20; i++) { const x0 = X(r, 90), h = 150 + r() * 260, lean = (r() - 0.5) * 130; blade(x0, h, 6, lean, [80, 84, 44], [120, 132, 64]); for (let j = 2; j < 11; j++) for (const sd of [-1, 1]) { const t = j / 11, x = x0 + lean * t * t, y = -h * t, L = (46 + r() * 24) * (1.15 - t * 0.6), a = sd > 0 ? -0.35 - r() * 0.4 : PI + 0.35 + r() * 0.4, c = mix(G[0], G[3], r()); g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = rgb(c, 0.75 + 0.35 * t); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.4, -L * 0.36, L, 0); g.quadraticCurveTo(L * 0.4, L * 0.36, 0, 0); g.fill(); g.strokeStyle = 'rgba(220,230,170,.35)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, 0); g.lineTo(L * 0.9, 0); g.stroke(); g.restore(); } } });
+  for (const id of [COVER.weeds, COVER.fern, COVER.bigleaf, COVER.bushA, COVER.bushB]) tile(id, 4 + id, (r) => { grass(r, 40, 100, 260, 10, 150, [G0, ...G]); for (let i = 0; i < 20; i++) { const x0 = X(r, 90), h = 150 + r() * 260, lean = (r() - 0.5) * 130; blade(x0, h, 6, lean, [80, 84, 44], [120, 132, 64]); for (let j = 2; j < 11; j++) for (const sd of [-1, 1]) { const t = j / 11, x = x0 + lean * t * t, y = -h * t, L = (46 + r() * 24) * (1.15 - t * 0.6), a = sd > 0 ? -0.35 - r() * 0.4 : PI + 0.35 + r() * 0.4, c = mix(G[0], G[3], r()); g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = rgb(c, 0.75 + 0.35 * t); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.4, -L * 0.36, L, 0); g.quadraticCurveTo(L * 0.4, L * 0.36, 0, 0); g.fill(); g.strokeStyle = 'rgba(220,230,170,.35)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, 0); g.lineTo(L * 0.9, 0); g.stroke(); g.restore(); } } });
   const cereal = (r, c0, cs, ear) => { grass(r, 74, 240, 420, 13, 150, [c0, ...cs]); for (let i = 0; i < 40; i++) { const [x, y] = blade(X(r, 36), 400 + r() * 70, 6, (r() - 0.5) * 60, c0, cs[0]); const a = (r() - 0.5) * 0.5; for (let j = 0; j < 9; j++) { const px = x + Math.sin(a) * j * 6, py = y + j * 7 - 26; dot(px - 3.5, py, 4.6, ear.map((v) => v * (0.85 + r() * 0.25))); dot(px + 3.5, py + 3, 4.6, ear.map((v) => v * (0.8 + r() * 0.25))); } g.strokeStyle = rgb(ear, 1.08); g.lineWidth = 1.3; for (let j = 0; j < 7; j++) { g.beginPath(); g.moveTo(x, y - 14); g.lineTo(x + (r() - 0.5) * 34, y - 40 - r() * 26); g.stroke(); } } };
   tile(COVER.wheat, 5, (r) => cereal(r, [62, 86, 34], [[112, 148, 66], [130, 164, 78]], [158, 172, 98]));
   tile(COVER.wheatGold, 6, (r) => cereal(r, [140, 112, 58], [[202, 170, 92], [216, 186, 110]], [226, 194, 116]));
@@ -149,9 +154,11 @@ export function coverAtlas() {
 const K = (id, w, h, o = {}) => ({ tile: id, w, h, geo: o.geo || 'low', base: o.base ?? 0.5, amp: o.amp ?? 0.2, tint: o.tint || [1, 1, 1] });
 export const COVER_KIND = {
   lush: K(COVER.lush, 1.05, 0.62), meadow: K(COVER.meadow, 1.0, 0.56), dry: K(COVER.dry, 0.95, 0.52), tall: K(COVER.meadow, 1.2, 1.05),
-  carpet: K(COVER.lush, 0.95, 0.34, { base: 0.72, amp: 0.16 }), carpetDry: K(COVER.dry, 0.95, 0.3, { base: 0.74, amp: 0.16 }), weeds: K(COVER.weeds, 1.0, 0.72), kans: K(COVER.kans, 1.9, 2.3),
+  carpet: K(COVER.lush, 0.95, 0.34, { base: 0.72, amp: 0.16 }), carpetDry: K(COVER.dry, 0.95, 0.3, { base: 0.74, amp: 0.16 }), weeds: K(COVER.weeds, 1.0, 0.72),
+  fern: K(COVER.fern, 1.45, 0.98, { base: 0.6, amp: 0.13 }), bigleaf: K(COVER.bigleaf, 1.35, 1.1, { base: 0.55, amp: 0.1 }), scrub: K(COVER.bushA, 2.3, 1.7, { geo: 'bush', base: 0.5, amp: 0.05 }), bramble: K(COVER.bushB, 2.2, 1.75, { geo: 'bush', base: 0.5, amp: 0.05 }), herb: K(COVER.bushB, 1.15, 0.72, { base: 0.6, amp: 0.1 }),
+  kans: K(COVER.kans, 1.9, 2.3),
   flowersY: K(COVER.flowersY, 0.85, 0.5), flowersW: K(COVER.flowersW, 0.85, 0.48), flowersP: K(COVER.flowersP, 0.95, 0.6), flowersR: K(COVER.flowersP, 0.95, 0.62, { tint: [1.12, 0.86, 0.72] }),
-  wheat: K(COVER.wheat, 1.5, 0.86, { geo: 'crop', amp: -0.12 }), wheatGold: K(COVER.wheatGold, 1.5, 0.92, { geo: 'crop', amp: -0.12 }), young: K(COVER.lush, 1.15, 0.42, { geo: 'crop', base: 0.75, amp: -0.12, tint: [0.92, 1.06, 0.8] }),
+  wheat: K(COVER.wheat, 1.5, 0.86, { geo: 'crop', amp: -0.12 }), wheatGold: K(COVER.wheatGold, 1.5, 0.92, { geo: 'crop', amp: -0.12 }), young: K(COVER.lush, 1.15, 0.42, { geo: 'crop', base: 0.75, amp: -0.12, tint: [0.56, 0.82, 0.36] }),
   mustard: K(COVER.mustard, 1.5, 1.12, { geo: 'crop', amp: -0.12 }), cane: K(COVER.cane, 2.1, 3.0, { geo: 'tall', amp: -0.12 }),
 };
 // a tussock: three cards around the middle, each leaning outwards, so that from above it is a tuft and not a star
@@ -176,7 +183,7 @@ function fan(seed, spread, lean, split) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
 let FANS = null;
-export function coverFan(kind) { FANS ||= { low: tussock(38, 0.12, 0.2), crop: fan(41, 0.5, 0.08, 1), tall: fan(43, 0.6, 0.15, 2) }; return FANS[kind].clone(); }
+export function coverFan(kind) { FANS ||= { low: tussock(38, 0.12, 0.2), crop: fan(41, 0.5, 0.08, 1), bush: fan(47, 0.3, 0.22, 1), tall: fan(43, 0.6, 0.15, 2) }; return FANS[kind].clone(); }
 
 /* ---------------- shared foliage shading ---------------- */
 // air pushed aside by the player's train: a = head, b = tail (world), k = strength from the train's speed
@@ -212,8 +219,11 @@ const WIND_PARS = 'uniform float uTime, uWakeK, uWindK; uniform vec3 uWakeA, uWa
 // and blades as if they faced the ground.)
 export function foliageFragment(src) { return src.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = [^;]+;/, 'float faceDirection = 1.0;')); }
 // mip levels average thin leaves away; scale alpha back up with the level so crowns and turf keep their density
-const alphaKeep = (w, h, k) => `#include <map_fragment>
+export const alphaKeep = (w, h, k) => `#include <map_fragment>
   { vec2 tx = vMapUv * vec2(${w.toFixed(1)}, ${h.toFixed(1)}); vec2 dx = dFdx(tx), dy = dFdy(tx); float lv = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); diffuseColor.a *= 1.0 + lv * ${k.toFixed(2)}; }`;
+// a card of leaves seen from its edge would be a dark spike: it thins out before that. Not the bark, nor the long leaves of palm and banana
+const EDGE_ON = `
+  if (vMapUv.x < 0.5 || vMapUv.x < 0.75 && vMapUv.y < 0.6667) { vec3 fc = cross(dFdx(vViewPosition), dFdy(vViewPosition)); diffuseColor.a *= smoothstep(0.1, 0.42, abs(dot(fc, normalize(vViewPosition))) / (length(fc) + 1e-12)); }`;
 // opts: amp sway per metre above hMin; trans light passing through; lod: cross-fade with the far version of the tree
 export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0.05, lod = false, keep = 0.22, night }) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.85, metalness: 0, ...params }), img = params.map.image, tw = img.width, th = img.height;
@@ -234,11 +244,12 @@ export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0
   #ifdef USE_INSTANCING_COLOR
     if (instanceColor.r > 3.0) { inWood = ${WOOD_LOD.toFixed(2)}; vColor.r -= 4.0 * color.r; } // forest trees carry a mark in their tint
   #endif
-  vLod = 1.0 - smoothstep(uTreeLod.x * inWood, uTreeLod.y * inWood, distance(ip.xz, cameraPosition.xz)); if (vLod <= 0.0) transformed *= 0.0;` : ''}`);
-    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.mipmaps.length ? 0 : keep)).replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.8) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(glow));
+  { float td = distance(ip.xz, cameraPosition.xz); vLod = 1.0 - smoothstep(uTreeLod.x * inWood, uTreeLod.y * inWood, td); if (td < 40.0) vLod *= mix(0.12, 1.0, smoothstep(2.5, 6.5, distance(ip + im3 * position, cameraPosition))); } // leaves right before the camera let the view through
+  if (vLod <= 0.0) transformed *= 0.0;` : ''}`);
+    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.userData.leafy ? 0 : keep) + EDGE_ON).replace('#include <color_fragment>', '#include <color_fragment>\n' + SNOWY + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.8) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(glow));
     sh.fragmentShader = 'uniform float uNightL;\n' + (lod ? 'varying float vLod;\n' + DITHER : '') + fs;
   };
-  m.customProgramCacheKey = () => 'fol3-' + [key, amp, hMin, trans, glow, lod, keep].join();
+  m.customProgramCacheKey = () => 'fol6-' + [key, amp, hMin, trans, glow, lod, keep].join();
   return m;
 }
 // aCov per instance: tile, distance (m) at which it has dissolved completely, sway, foot shade
@@ -253,6 +264,7 @@ export function coverMaterial(night) {
   vec3 ip = instanceMatrix[3].xyz; mat3 im3 = mat3(instanceMatrix); float is2 = max(1e-4, dot(im3[0], im3[0])), sy = length(im3[1]), Y = position.y * sy;
   float dist = distance(ip.xz, cameraPosition.xz) * uCoverK;
   vLod = 1.0 - smoothstep(aCov.y * 0.8, aCov.y, dist);
+  vLod *= mix(1.0, smoothstep(2.8, 6.2, distance(ip + vec3(0.0, sy * 0.5, 0.0), cameraPosition)), smoothstep(0.4, 0.75, sy)); // no tall plant stands right in front of the camera and hides the train
   if (vLod <= 0.0) { transformed *= 0.0; vPatch = vec3(1.0); } else {
     ${GUST}
     float sw = max(0.0, Y - 0.05) * abs(aCov.z) * uWindK;
@@ -264,8 +276,8 @@ export function coverMaterial(night) {
       vPatch = mix(vec3(0.93, 1.0, 0.86), vec3(1.16, 1.0, 0.78), thinP) * (0.82 + 0.36 * pm.g); }
     vPatch *= mix(aCov.w, 1.05, min(1.0, position.y * 1.3));
   }`);
-    sh.fragmentShader = 'uniform float uNightL; varying vec3 vPatch; varying float vLod;\n' + DITHER + foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' + alphaKeep(map.image.width, map.image.height, map.mipmaps.length ? 0 : 0.22) + '\n  diffuseColor.rgb *= vPatch;').replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN)
+    sh.fragmentShader = 'uniform float uNightL; varying vec3 vPatch; varying float vLod;\n' + DITHER + foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' + alphaKeep(map.image.width, map.image.height, map.userData.leafy ? 0 : 0.22) + '\n  diffuseColor.rgb *= vPatch;').replace('#include <color_fragment>', '#include <color_fragment>\n' + NATURAL_GREEN)
       .replace('#include <lights_fragment_end>', sunThrough(0.26)).replace('#include <emissivemap_fragment>', selfGlow(0.03));
   };
-  m.customProgramCacheKey = () => 'cover3'; return m;
+  m.customProgramCacheKey = () => 'cover5'; return m;
 }

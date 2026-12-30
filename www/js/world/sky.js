@@ -192,6 +192,8 @@ export class SkySystem {
   }
   set(hours, weatherId) { this.hours = hours; this.weatherId = weatherId; this.weather = WEATHER[weatherId] || WEATHER.clear; this.apply(); }
   setShadowQuality(size, half) { this.shadowHalf = half; this.shadowSize = size; const sh = this.sun.shadow; Object.assign(sh.camera, { left: -half, right: half, top: half, bottom: -half }); sh.camera.updateProjectionMatrix(); if (sh.mapSize.x !== size) { sh.mapSize.set(size, size); if (sh.map) { sh.map.dispose(); sh.map = null; } } }
+  // tells the plants which square the shadow map covers; a new one when it has moved by some metres (NearSet keeps 7 m to spare)
+  shadeBox(B) { if (!this.boxR) return; const c = this.sun.target.position; if (B.half !== this.shadowHalf || B.c.distanceToSquared(c) > 16 || B.r.dot(this.boxR) < 0.9995 || B.u.dot(this.boxU) < 0.9995) { B.half = this.shadowHalf; B.c.copy(c); B.r.copy(this.boxR); B.u.copy(this.boxU); B.n++; } }
   get isNight() { return this.night > 0.5; }
   apply() {
     const h = this.hours, w = this.weather;
@@ -229,12 +231,12 @@ export class SkySystem {
     // sunlight: the transmittance of the atmosphere along the sun's path colours it (white at noon, amber low down)
     const sky = (x, y, z) => skyCPU(new V3(x, Math.max(0.0, y), z).normalize(), sd, turb, Math.max(0.6, ray), mie, 0.78);
     const sunT = sky(sd.x, Math.max(sd.y, 0.02), sd.z).fex; const sm = Math.max(sunT.r, sunT.g, sunT.b, 1e-3);
-    const sunCol = new THREE.Color(sunT.r / sm, sunT.g / sm, sunT.b / sm).lerp(new THREE.Color(1, 0.94, 0.87), lerp(0.25, 0.5, day)); // daylight as a camera with a set white balance sees it
+    const sunCol = new THREE.Color(sunT.r / sm, sunT.g / sm, sunT.b / sm).lerp(new THREE.Color(1, 0.93, 0.835), lerp(0.25, 0.5, day)); // daylight as a camera with a set white balance sees it
     U.cSun.value.copy(sunCol).multiplyScalar(lerp(0.6, 1.1, day));
     // horizon (fog) and zenith colours, averaged round the compass
     const hor = new THREE.Color(0, 0, 0), top = sky(0, 1, 0).col.multiplyScalar(gain);
     for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; hor.add(sky(Math.cos(a), 0.06, Math.sin(a)).col.multiplyScalar(gain / 8)); }
-    const pale = 0.45 * day * (1 - 0.75 * gold) * (1 - w.dark); U.pale.value = pale; for (const c of [hor, top]) { const l = c.r * 0.25 + c.g * 0.55 + c.b * 0.2; c.lerp(new THREE.Color(l * 0.97, l, l * 1.035), pale); }
+    const pale = 0.3 * day * (1 - 0.75 * gold) * (1 - w.dark); U.pale.value = pale; for (const c of [hor, top]) { const l = c.r * 0.25 + c.g * 0.55 + c.b * 0.2; c.lerp(new THREE.Color(l * 0.97, l, l * 1.035), pale); }
     const over = new THREE.Color(this.region === 'rajasthan' ? '#c7bba6' : '#b9bfc3').multiplyScalar(lerp(0.25, 1, day) * lerp(1, 0.62, w.dark));
     U.cOver.value.copy(over); U.cNight.value.setRGB(0.012, 0.018, 0.04);
     const cold = new THREE.Color(1, 1, 1).lerp(new THREE.Color(0.72, 0.9, 1.12), w.blue || 0); U.deckHi.value.copy(over).multiplyScalar(w.hi || 1).multiply(cold); U.deckLo.value.copy(over).multiplyScalar(w.lo || 1).multiply(cold);
@@ -244,7 +246,7 @@ export class SkySystem {
     if (w.deck > 0.9) hor.lerp(new THREE.Color().copy(U.deckHi.value).lerp(U.deckLo.value, 0.35), 0.6 * (1 - this.night));
     U.cHor.value.copy(hor); this.horizon = hor; this.zenith = top;
     // sun: physically tinted by day, cool blue moonlight at night
-    this.sun.intensity = 5.2 * day * w.light + this.night * 0.38 * (1 - w.dark * 0.6);
+    this.sun.intensity = 5.6 * day * w.light + this.night * 0.38 * (1 - w.dark * 0.6);
     this.sun.color.copy(sunCol).lerp(new THREE.Color(0.55, 0.68, 1.0), this.night);
     this.sun.castShadow = day * w.light > 0.15 || this.night > 0.5;
     this.hemi.intensity = lerp(0.16, 0.98, day) * lerp(1, 1.12, w.dark) * lerp(w.amb || 1, 1, this.night);
@@ -294,7 +296,7 @@ export class SkySystem {
     const c = focus.clone().addScaledVector(fwd, 25);
     const texel = (2 * this.shadowHalf) / this.shadowSize, u = c.dot(right), v = c.dot(up);
     c.addScaledVector(right, Math.round(u / texel) * texel - u).addScaledVector(up, Math.round(v / texel) * texel - v);
-    this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(ld, 200);
+    this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(ld, 200); (this.boxR ||= new V3()).copy(right); (this.boxU ||= new V3()).copy(up);
     if (this.rain.visible) {
       this.rain.material.opacity = 0.36 * (1 - 0.62 * this.night); // drops do not shine of themselves
       const p = this.rain.geometry.attributes.position.array, cp = camera.position, w = this.weather.rain, N = this.drops.length / 3;

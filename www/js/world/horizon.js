@@ -4,18 +4,18 @@ import { THREE, PI, rng, lerp, clamp, smooth } from '../lib/util.js';
 
 // per region: cover colours [low, high], ridge character (1 = sharp peaks, 0 = rolling), flat-topped mesas, and
 // layers from far to near: [height, base line (from the top), haze, treeline roughness]
-const plain = { low: '#4d6142', high: '#5d6f4c', sharp: 0.1, layers: [[0.05, 0.9, 0.72, 0.03], [0.05, 0.93, 0.5, 0.045]] };
+const plain = { low: '#3f5f36', high: '#4f6b40', sharp: 0.1, layers: [[0.05, 0.9, 0.72, 0.03], [0.05, 0.93, 0.5, 0.045]] };
 const CFG = {
   punjab: plain, gangetic: plain, bengal: { ...plain, low: '#3b5a38' }, kerala: { ...plain, low: '#2f5636', layers: [[0.2, 0.86, 0.78, 0.01], [0.08, 0.92, 0.5, 0.05]] },
   coastal_tn: { ...plain, layers: [[0.13, 0.87, 0.8, 0], [0.05, 0.92, 0.5, 0.045]] }, coastal_ap: { ...plain, low: '#40603c', layers: [[0.16, 0.86, 0.8, 0], [0.06, 0.92, 0.5, 0.045]] },
-  ghats: { low: '#35543a', high: '#6a6f58', sharp: 0.35, mesa: 0.8, layers: [[0.5, 0.72, 0.84, 0], [0.42, 0.8, 0.68, 0.004], [0.26, 0.88, 0.46, 0.012]] },
-  konkan: { low: '#33563a', high: '#6e6a50', sharp: 0.3, mesa: 0.5, layers: [[0.42, 0.74, 0.84, 0], [0.34, 0.82, 0.68, 0.005], [0.2, 0.89, 0.46, 0.014]] },
-  foothill: { low: '#3c5a3c', high: '#59694b', sharp: 0.55, layers: [[0.5, 0.74, 0.86, 0], [0.3, 0.82, 0.7, 0.004], [0.16, 0.89, 0.46, 0.014]] },
+  ghats: { low: '#2c5230', high: '#4d6a40', sharp: 0.35, mesa: 0.8, layers: [[0.5, 0.72, 0.84, 0], [0.42, 0.8, 0.68, 0.004], [0.26, 0.88, 0.46, 0.012]] },
+  konkan: { low: '#2b5431', high: '#55683f', sharp: 0.3, mesa: 0.5, layers: [[0.42, 0.74, 0.84, 0], [0.34, 0.82, 0.68, 0.005], [0.2, 0.89, 0.46, 0.014]] },
+  foothill: { low: '#325734', high: '#4d6840', sharp: 0.55, layers: [[0.5, 0.74, 0.86, 0], [0.3, 0.82, 0.7, 0.004], [0.16, 0.89, 0.46, 0.014]] },
   assam: { low: '#2f5a3a', high: '#4c6c48', sharp: 0.4, layers: [[0.4, 0.76, 0.85, 0], [0.26, 0.83, 0.68, 0.005], [0.15, 0.89, 0.45, 0.016]] },
   himalaya: { low: '#3d5142', high: '#f4f8ff', rock: '#6d7480', sharp: 1, snow: [0.42, 0.62], layers: [[0.52, 0.68, 0.5, 0], [0.36, 0.78, 0.46, 0], [0.2, 0.88, 0.42, 0.014]] },
-  deccan: { low: '#6a6244', high: '#8a7660', sharp: 0.1, mesa: 0.9, layers: [[0.2, 0.84, 0.82, 0], [0.13, 0.89, 0.62, 0.008]] },
-  coalbelt: { low: '#575648', high: '#66625a', sharp: 0.2, layers: [[0.16, 0.86, 0.84, 0], [0.1, 0.9, 0.62, 0.012]] },
-  rajasthan: { low: '#8c7350', high: '#a88a66', sharp: 0.6, layers: [[0.26, 0.82, 0.8, 0], [0.16, 0.88, 0.6, 0]] },
+  deccan: { low: '#50623a', high: '#77754f', sharp: 0.1, mesa: 0.9, layers: [[0.2, 0.84, 0.82, 0], [0.13, 0.89, 0.62, 0.008]] },
+  coalbelt: { low: '#46573a', high: '#5b6349', sharp: 0.2, layers: [[0.16, 0.86, 0.84, 0], [0.1, 0.9, 0.62, 0.012]] },
+  rajasthan: { low: '#7a7048', high: '#a08a62', sharp: 0.6, layers: [[0.26, 0.82, 0.8, 0], [0.16, 0.88, 0.6, 0]] },
 };
 const FLAT = ['punjab', 'gangetic', 'bengal', 'coastal_tn', 'coastal_ap'];
 

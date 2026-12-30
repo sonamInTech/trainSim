@@ -12,6 +12,7 @@ import { precinctGen } from './precinctBuild.js';
 import { buildFlyover, flyoverFoot } from './flyover.js';
 import { Builder } from './buildings.js';
 import { waterMaterial, plantTrees } from './nature.js';
+import { reachOf } from './trees.js';
 import { crossTrackRadius } from './corridor.js';
 import { dominantRegionAt } from './route.js';
 import { cityLook } from './cityStyles.js';
@@ -184,8 +185,9 @@ export class TownLand {
   *scatter(f) {
     const { st, zone } = f, r = rng(st.index * 517 + 3), S = this.styleAt({ x: f.x, z: f.z }).S, kinds = S.garden || ['neem'], max = this.lite ? 500 : 5200, n = this.lite ? 5000 : 30000; let k = 0;
     for (let i = 0; i < n && k < max; i++) { if (i % 90 === 89) yield; const s = lerp(zone.s0 + 20, zone.s1 - 20, r()), d = (r() < 0.5 ? -1 : 1) * (15 + 590 * r() ** 1.7), c = f.cover(s, d); if (c === WATER || !c) continue; const wood = c === TREES ? 1 : c === SHRUB ? 0.25 : c === BUILT ? 0.24 + 0.46 * (S.green ?? 0.5) : 0.08, bank = f.wetAt(s + 9, d) > 0.4 || f.wetAt(s, d + 9) > 0.4 || f.wetAt(s, d - 9) > 0.4; if (r() > (bank ? 0.5 : wood) || f.wetAt(s, d) > 0.1) continue;
-      const q = this.slot(f, s, d); if (q < 0 || f.taken[q] || this.net.nearTrack(s, d) < 9) continue; if (f.pre.core(s, d, 3)) continue; if (zone.flyovers.some((e) => Math.abs(s - e) < 13)) continue; const p = this.path.world(s, d); if (f.roads.hit(p.x, p.z) < 1.8 || f.rails(p.x, p.z, 8)) continue;
-      f.taken[q] = 2; k++; this.cellAt(f, p.x, p.z).trees.push([p.x, this.level(s, d), p.z, kinds[Math.floor(r() * kinds.length)], 0.62 + r() * 0.6, r() * 6.28]); }
+      const q = this.slot(f, s, d); const free = this.net.nearTrack(s, d); if (q < 0 || f.taken[q] || free < 9) continue; if (f.pre.core(s, d, 3)) continue; if (zone.flyovers.some((e) => Math.abs(s - e) < 13)) continue; const p = this.path.world(s, d); if (f.roads.hit(p.x, p.z) < 1.8 || f.rails(p.x, p.z, 8)) continue;
+      const kind = kinds[Math.floor(r() * kinds.length)], size = Math.min(0.62 + r() * 0.6, (free - 4) / reachOf(kind)); if (size < 0.45) continue; // beside a siding only a young tree, no branch over the wires
+      f.taken[q] = 2; k++; this.cellAt(f, p.x, p.z).trees.push([p.x, this.level(s, d), p.z, kind, size, r() * 6.28]); }
   }
   *waterOf(f) {
     const g = new THREE.Group(), pos = [], idx = []; for (const w of f.water) { yield; const V = w.L.map((r) => r.map(([s, d]) => new THREE.Vector2(s, d))), A = V.flat(), o = pos.length / 3; for (const q of A) { const p = this.path.world(q.x, q.y); pos.push(p.x, this.path.at(q.x, SP).y - 0.64 + w.y, p.z); } let T; try { T = THREE.ShapeUtils.triangulateShape(V[0], V.slice(1)); } catch (e) { continue; }

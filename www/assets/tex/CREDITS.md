@@ -4,11 +4,16 @@ All third-party scans are CC0 (public domain) from Poly Haven, repackaged for th
 - masonry (tunnel linings and portals): "Medieval Blocks 03", Rob Tuytel, https://polyhaven.com/a/medieval_blocks_03
 - grain, paver: made from "White Plaster 02", Rob Tuytel, https://polyhaven.com/a/white_plaster_02
   and "Smooth Concrete Floor", Dimitrios Savva, https://polyhaven.com/a/smooth_concrete_floor
-- cover (grass, weeds, flowers, crops; the 3D scans photographed from the side): "Grass Medium 01", "Weed Plant 02",
+- cover (grass, weeds, ferns, big-leaved plants, bushes, flowers, crops; the 3D scans photographed from the side, laid by scripts/ground/plants): "Fern 02",
+  "Anthurium Botany 01", "Calathea Orbifolia 01" by Rob Tuytel and Rico Cilliers; "Shrub Sorrel 01", "Tree Small 02" by Rico Cilliers; "Grass Medium 01", "Weed Plant 02",
   "Nettle Plant", "Dandelion 01", "Celandine 01" by Rob Tuytel and Rico Cilliers; "Grass Medium 02",
   "Grass Bermuda 01", "Shrub 03" by Rico Cilliers; "Flower Heliophila" by Jenelle van Heerden; "Periwinkle Plant"
   by Amal Kumar. Ears of wheat, mustard petals, cane stems and kans plumes were modelled for the game.
-- leaves (sprays laid from single scanned leaves, and bark): "Island Tree 01", "Jacaranda Tree", Rob Tuytel and Rico Cilliers
+- leaves (sprays cut out of scanned trees, and bark; made by scripts/ground/plants): "Island Tree 01", "Island Tree 02", "Jacaranda Tree",
+  "Pachira Aquatica 01", "Fir Sapling", "Pine Sapling Small", Rob Tuytel and Rico Cilliers; "Tree Small 02", Rico Cilliers; bark from "Tree Bark 03",
+  Rob Tuytel, and "Palm Tree Bark", Dimitrios Savva and Rico Cilliers. Fern and coconut fronds, fan leaf and banana leaf were modelled for the game.
+- grass, grass-d (turf seen from above, laid from "Grass Medium 01/02" and "Grass Bermuda 01") and floor (floor of a forest, from "Forest Leaves 02",
+  Rob Tuytel): made by scripts/ground/plants
 - ground (made by scripts/ground/build.py; authors on each page): turf "Forest Ground 01" (forrest_ground_01), earth "Dry Mud Field 001", laterite "Red Laterite Soil
   Stones", sand "Sandy Gravel 02", stony "Rocky Trail", aerial "Aerial Ground Rock", litter "Forest Leaves 03". rock: "Rock 08", Rob Tuytel
 - ballast, ballast-n, ballast-x: procedural fractured granite, baked with scripts/ground/ballast.py

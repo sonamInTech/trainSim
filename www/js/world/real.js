@@ -28,6 +28,7 @@ import { LAYER as LAY } from './facades.js';
 import { NIGHT_U, waterMaterial } from './nature.js';
 import { factory, PART } from './industry.js';
 import { Roads } from './roads.js';
+import { greenAt, greenDot, share as grown } from './lush.js';
 import { gatePlan, gateHas } from './gates.js';
 
 const FILES = new Map(), SEC = 12000, Q = 3840, SP = {};
@@ -63,10 +64,11 @@ export class RealLand {
     this.yards = net.yards; this.sidings = { runs: new Map(), close: (x, z, r = 4) => net.yards.near(x, z, r) < r };
     this.ponds = this.corridor ? new PondBed() : null;
     this.mid = route.double ? 2.65 : 0;
-    this.rough = this.corridor ? 0.08 : this.hilly ? 1.5 : 0.3; this.clock = 0;
+    this.scrub = 0.55 * (greenAt(route, path.length / 2)[4] - 0.4); this.scrub = clamp(this.scrub, 0, 0.6); this.rough = this.corridor ? 0.08 : this.hilly ? 1.5 : 0.3; this.clock = 0;
     // colours from space: the squares round the viewer in full (10 m a dot), everything else from the coarse picture
     const tex = new THREE.DataArrayTexture(new Uint8Array(384 * 384 * 4 * LAYERS), 384, 384, LAYERS); tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true; this.satTex = tex; this.layers = Array(LAYERS).fill(null);
-    const F = data.far, ft = new THREE.DataTexture(new Uint8Array(F.sat.data.buffer), F.w, F.h); ft.minFilter = THREE.LinearMipmapLinearFilter; ft.magFilter = THREE.LinearFilter; ft.generateMipmaps = true; ft.needsUpdate = true; this.farTex = ft;
+    const F = data.far; if (!F.lush) { F.lush = true; const G = greenAt(route, path.length / 2), N = 12, at = Array.from({ length: N + 1 }, (_, i) => { const s = path.length * i / N, w = path.world(s); return [w.x, w.z, greenAt(route, s)]; }), d = F.sat.data; for (let j = 0, n = 0; j < F.h; j++) for (let i = 0; i < F.w; i++, n++) { const x = F.x0 + i * F.res, z = F.z0 + j * F.res; let m = 1e18, g = G; if (route.biomes) for (const a of at) { const e = (a[0] - x) ** 2 + (a[1] - z) ** 2; if (e < m) { m = e; g = a[2]; } } greenDot(d, n * 4, grown(F.c[n], g, x, z), g); } } /* the land after the rains */
+    const ft = new THREE.DataTexture(new Uint8Array(F.sat.data.buffer), F.w, F.h); ft.minFilter = THREE.LinearMipmapLinearFilter; ft.magFilter = THREE.LinearFilter; ft.generateMipmaps = true; ft.needsUpdate = true; this.farTex = ft;
     this.uni = { uSat: { value: tex }, uSatIdx: { value: new Int32Array(81).fill(-1) }, uSatO: { value: new THREE.Vector2(0, 0) }, uSatFar: { value: ft }, uFarR: { value: new THREE.Vector4(F.x0 - F.res / 2, F.z0 - F.res / 2, 1 / (F.w * F.res), 1 / (F.h * F.res)) }, uSunW: { value: new THREE.Vector3(0, 1, 0) } };
   }
   /* ---------- sections coming and going ---------- */
@@ -74,7 +76,9 @@ export class RealLand {
     if (this.secs.has(D.k)) return; const S = { D, sq: [], cells: [], lanes: [], water: null, icons: [] }; this.secs.set(D.k, S); const P = this.path, [ox, oz] = D.o;
     for (let i = 0; i < D.sq.length; i++) { const [a, b] = D.sq[i], q = { a, b, x0: a * Q, z0: b * Q, h: D.h.subarray(i * 17161, (i + 1) * 17161), c: D.c.subarray(i * 36864, (i + 1) * 36864), sat: D.sat.subarray(i * 589824, (i + 1) * 589824), idx: new Int16Array(36864).fill(-1), taken: new Uint8Array(147456), layer: -1, k: D.k };
       const best = new Float32Array(36864).fill(1e9), m = 32; for (let j = 0, n = 0; j <= this.n10; j++) { const x = P.X[j * 10] - q.x0, z = P.Z[j * 10] - q.z0; if (x < -640 || z < -640 || x > Q + 640 || z > Q + 640) { const far = Math.max(-x, -z, x - Q, z - Q); if (far > 700) j += Math.floor((far - 640) / 10); continue; } const ci = Math.round((x - 10) / 20), cj = Math.round((z - 10) / 20); for (let r = Math.max(0, cj - m); r <= Math.min(191, cj + m); r++) for (let c = Math.max(0, ci - m); c <= Math.min(191, ci + m); c++) { const dx = 10 + c * 20 - x, dz = 10 + r * 20 - z, d = dx * dx + dz * dz, k = r * 192 + c; if (d < best[k] && d < 409600) { best[k] = d; q.idx[k] = j; } } if (++n % 24 === 0) yield; }
+      if (!D.lush) { const G = [], sc = this.route.biomes ? best.reduce((a, v, k) => (v < a[0] ? [v, q.idx[k] * 10] : a), [1e9, D.k * SEC + SEC / 2])[1] : 0; for (let j = 0; j < 192; j++) { if (j % 6 === 5) yield; for (let c = 0; c < 192; c++) { const n = j * 192 + c, s = this.route.biomes ? (q.idx[n] < 0 ? sc : q.idx[n] * 10) : 0, g = G[s / 500 | 0] ||= greenAt(this.route, s), k = grown(q.c[n], g, q.x0 + c * 20, q.z0 + j * 20), bank = q.c[n] === WATER ? 0 : 1 - smooth(26, 48, Math.sqrt(best[n])); if (k > 0.01 || bank > 0) for (let e = 0; e < 4; e++) greenDot(q.sat, ((j * 2 + (e >> 1)) * 384 + c * 2 + (e & 1)) * 4, k, g, bank); } } }
       S.sq.push(q); }
+    D.lush = true;
     for (const q of S.sq) this.sq.set(key(q.a, q.b), q); this.last = null; this.moved = true;
     // room for the landmarks: nothing else grows or stands there
     for (const i of this.route.icons || []) { const R = i.r || 0; if (!S.sq.some((q) => i.x > q.x0 - R && i.x < q.x0 + Q + R && i.z > q.z0 - R && i.z < q.z0 + Q + R)) continue; S.icons.push(i); for (let u = -R; u <= R; u += 9) for (let v = -R; v <= R; v += 9) if (u * u + v * v < R * R) this.mark(i.x + u, i.z + v); if (i.l && !this.fields.includes(i)) { const c = Math.cos(i.a) * i.l / 2, s = -Math.sin(i.a) * i.l / 2; i.h0 = this.raw(i.x - c, i.z - s); i.h1 = this.raw(i.x + c, i.z + s); this.fields.push(i); } if (i.l) for (let u = -i.l / 2; u <= i.l / 2; u += 9) for (let v = -465; v <= 60; v += 9) if (v > -130 || u > i.l * 0.15 && u < i.l * 0.36) this.mark(i.x + u * Math.cos(i.a) + v * Math.sin(i.a), i.z - u * Math.sin(i.a) + v * Math.cos(i.a)); }
@@ -164,7 +168,9 @@ export class RealLand {
     for (const c of this.lcs) if (Math.abs(s - c.s) < 11) h = Math.max(h, p.y - 0.3 - Math.max(0, Math.abs(d - this.mid) - 9) * 0.07 - Math.max(0, Math.abs(s - c.s) - 6) * 0.3);
     return h;
   }
-  woods(s, d) { const w = this.path.world(s, d, 0), c = this.cover(w.x + 11 * noise2(w.x / 17, w.z / 17), w.z + 11 * noise2(w.x / 17 + 9, w.z / 17)); if (c === BUILT && this.route.works) { const o = this.hue(w.x, w.z); return o && o[1] - o[0] > 0.004 ? 0.62 : 0.06; } return c === TREES ? 1 : c === SHRUB ? 0.5 : 0; } // trees between the houses where the picture shows green
+  // water within r metres of dry ground: where palms, reeds and thickets crowd
+  bankAt(x, z, r) { return this.wet(x, z) < 0.12 && (this.wet(x + r, z) > 0.4 || this.wet(x - r, z) > 0.4 || this.wet(x, z + r) > 0.4 || this.wet(x, z - r) > 0.4); }
+  woods(s, d) { const w = this.path.world(s, d, 0), c = this.cover(w.x + 11 * noise2(w.x / 17, w.z / 17), w.z + 11 * noise2(w.x / 17 + 9, w.z / 17)); if (c === BUILT && this.route.works) { const o = this.hue(w.x, w.z); return o && o[1] - o[0] > 0.004 ? 0.62 : 0.06; } return c === TREES ? 1 : c === SHRUB ? 0.5 + this.scrub * 0.75 : 0; } // trees between the houses where the picture shows green
   // may nothing grow at (s, d)? small: grass and flowers
   // the yard before a station's building, planned as on the classic lines (precinct.js) once the land, the roads and the sidings round it
   // are there. A few stations of Bihar were drawn after the satellite picture and keep their own building and forecourt (ownHouse)
@@ -226,11 +232,11 @@ export class RealLand {
   bare(s, d, small) {
     if (small && this.gate(s, d, 0.3)) return true;
     if (this.inYard(s, d, small ? 1 : 5)) return true;
-    if (!small && Math.abs(d - this.mid) < 22 && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and the outside camera its view
+    if (!small && (d < this.mid ? this.mid - d < 21 : d - this.mid < 15.5) && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and on the left the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
     if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x, z, small ? 3.6 : 8)) return true;
     const g = this.square(x, z); if (!g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] || this.wet(x, z) > 0.12 || this.roads.hit(x, z) < (small ? 1.1 : 3)) return true;
-    const c = this.cover(x, z); if (c === BUILT) return hash2(x * 3 | 0, z * 3 | 0) < (small ? 0.5 : 0.6); if (c === CROP) return small ? this.crop(x, z) !== 0 : hash2(x * 3 | 0, z * 3 | 0) < 0.93; return c === BARE && hash2(x | 0, z | 0) < 0.8;
+    const c = this.cover(x, z); if (c === BUILT) return hash2(x * 3 | 0, z * 3 | 0) < (small ? 0.5 : 0.6); if (c === CROP) return small ? Math.abs(d - this.mid) > 17.5 && this.crop(x, z) !== 0 : hash2(x * 3 | 0, z * 3 | 0) < (noise2(x / 85 + 4, z / 85) > 0.3 ? 0.22 : 0.78); /* single trees on the bunds, and here and there a grove; the railway's own margin is grass */ return c === BARE && hash2(x | 0, z | 0) < 0.8;
   }
   taking(s, d, x, z) { const g = this.square(x, z); return !g || this.inYard(s, d, 3) || this.roads.hit(x, z) < 1.4 || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0 || this.net.nearTrack(s, d) < 15 || this.layout.stations.some((st) => s > st.s0 - 40 && s < st.s1 + 40 && d > stationLand(st)[0] - 4 && d < stationLand(st)[1] + 2); }
   // what stands on a field, read from its colour seen from space: 0 nothing sown (weeds), 1 stubble or ploughed, else a plant of COVER_KIND
@@ -244,7 +250,7 @@ export class RealLand {
   // that valleys lie in shade until the sun has cleared the ridge
   skyAt(x, z, y, bake, sky, i) { let sum = 0; for (let e = 0; e < 8; e++) { const ux = DIR8[e * 2], uz = DIR8[e * 2 + 1]; let m = 0; for (let k = 0; k < FARS.length; k++) { const d = FARS[k], t = (this.raw(x + ux * d, z + uz * d) - y - 1.5) / d; if (t > m) m = t; } const a = Math.atan(m); sum += Math.sin(a); if (!(e & 1)) bake[i * 4 + (e >> 1)] = Math.min(255, a / 1.5708 * 255); } sky[i * 4] = Math.round(255 * clamp(1 - sum / 8 * 1.15, 0.25, 1)); }
   /* ---------- meshes of the ground ---------- */
-  paint(x, z, slope, r, col, land, i) { const n = 0.88 + 0.18 * noise2(x / 35, z / 35), rock = this.hilly ? smooth(1.0, 1.7, slope + 0.35 * noise2(x / 30, z / 30)) : 0; col[i * 4] = 255 * lerp(0.36 * n, 0.4, rock); col[i * 4 + 1] = 255 * lerp(0.5 * n, 0.36, rock); col[i * 4 + 2] = 255 * lerp(0.28 * n, 0.31, rock); land[i * 4] = 255 * this.share(TREES, x, z, r); land[i * 4 + 1] = 255 * this.share(CROP, x, z, r) * (1 - smooth(0.25, 0.5, slope)); land[i * 4 + 2] = 255 * this.share(BUILT, x, z, r); land[i * 4 + 3] = 255 * rock; }
+  paint(x, z, slope, r, col, land, i) { const n = 0.88 + 0.18 * noise2(x / 35, z / 35), rock = this.hilly ? smooth(1.0, 1.7, slope + 0.35 * noise2(x / 30, z / 30)) : 0; col[i * 4] = 255 * lerp(0.36 * n, 0.4, rock); col[i * 4 + 1] = 255 * lerp(0.5 * n, 0.36, rock); col[i * 4 + 2] = 255 * lerp(0.28 * n, 0.31, rock); land[i * 4] = 255 * Math.min(1, this.share(TREES, x, z, r) + this.scrub * this.share(SHRUB, x, z, r)); land[i * 4 + 1] = 255 * this.share(CROP, x, z, r) * (1 - smooth(0.25, 0.5, slope)); land[i * 4 + 2] = 255 * this.share(BUILT, x, z, r); land[i * 4 + 3] = 255 * rock; }
   mesh(pos, uv, col, land, bake, sky, idx, mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aLand', new THREE.BufferAttribute(land, 4, true)); g.setAttribute('aHor', new THREE.BufferAttribute(bake, 4, true)); g.setAttribute('aSky', new THREE.BufferAttribute(sky, 4, true)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m; }
   // the strip along the rails
   *stripGen(s0, s1, mat) {
@@ -488,8 +494,9 @@ vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = 
     { float l0 = dot(sat, vec3(0.3, 0.59, 0.11)), hi = max(sat.r, max(sat.g, sat.b)), grey = 1.0 - smoothstep(0.1, 0.28, (hi - min(sat.r, min(sat.g, sat.b))) / (hi + 1e-4)); sat = mix(sat, gHue * (0.17 + 0.06 * n2.g), 0.9 * grey * smoothstep(0.2, 0.33, l0)); }
     float lum = dot(sat, vec3(0.3, 0.59, 0.11)), clear = smoothstep(9.0, 22.0, ad);
     // the photo from space gives the colour, the ground close by its grain
-    float lean = 1.0 - abs(normalize(cross(dFdx(vWPos), dFdy(vWPos))).y), bareK = max(gBare, 0.85 * smoothstep(0.03, 0.14, lean)); // a cut or a steep bank shows the earth below
+    float lean = 1.0 - abs(normalize(cross(dFdx(vWPos), dFdy(vWPos))).y), bareK = max(gBare, (0.85 - 0.7 * gLush) * smoothstep(0.03, 0.14, lean)); // a cut or a steep bank shows the earth below, but not where the rains let it grow over
     vec3 tone = mix(sat, gHue * max(lum, gLight), bareK * 0.8 * (1.0 - smoothstep(60.0, 700.0, far))) * (0.8 + 0.4 * n1.b) * mix(1.0, 0.8 + 0.4 * n2.g, 0.5) * mix(vec3(1.0), gPhoto, 0.92); float crop = smoothstep(0.35, 0.6, vLand.y);
+    if (crop > 0.01) { vec2 dx0 = satDx, dy0 = satDy; satDx = vec2(0.055, 0.0); satDy = vec2(0.0, 0.055); vec3 mean = max(fromSpace(w, vec2(0.0)), vec3(0.004)); satDx = dx0; satDy = dy0; tone *= mix(vec3(1.0), pow(clamp(sat / mean, vec3(0.45), vec3(2.1)), vec3(0.62)), crop); } // one field against the next, as the eye sees it from a train and not as the hazy photo
     #ifdef BIHAR_FIELDS
     // Contrast between neighbouring 10 m Sentinel samples locates likely
     // field edges. Fade in the distance and avoid artificial parcel grids.
@@ -501,14 +508,17 @@ vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = 
       tone *= 1.0 - 0.22 * edge * crop * (1.0 - smoothstep(90.0, 450.0, far));
     }
     #else
-    if (crop > 0.01) { float a = fHash(floor(w / 430.0)) * 3.0, fw = clamp(far * 0.0012, 0.02, 0.5); vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * w, b = abs(fract(q / vec2(47.0, 31.0)) - 0.5); tone *= mix(1.0, 0.84 + 0.16 * smoothstep(-0.3, 0.8, sin(q.x * 5.2 + n1.g * 2.0)), crop * clamp(1.0 - far * 0.018, 0.0, 1.0)); tone = mix(tone, vec3(0.12, 0.125, 0.05), crop * 0.55 * smoothstep(0.5 - fw * 0.1, 0.5 - fw * 0.03, max(b.x, b.y)) * (1.0 - smoothstep(150.0, 420.0, far))); }
+    if (crop > 0.01) { float a = fHash(floor(w / 430.0)) * 3.0, fw = clamp(far * 0.0012, 0.02, 0.5); vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * w, b = abs(fract(q / vec2(47.0, 31.0)) - 0.5); { float h = fHash(floor(q / vec2(47.0, 31.0)) + a * 7.0), h2 = fHash(floor(q / vec2(47.0, 31.0)) * 1.7 + 3.1 + a); tone *= mix(vec3(1.0), (0.74 + 0.52 * h) * mix(vec3(0.86, 1.04, 0.8), vec3(1.16, 1.02, 0.84), h2 * h2), crop * 0.85 * (1.0 - smoothstep(900.0, 2600.0, far))); } tone *= mix(1.0, 0.84 + 0.16 * smoothstep(-0.3, 0.8, sin(q.x * 5.2 + n1.g * 2.0)), crop * clamp(1.0 - far * 0.018, 0.0, 1.0)); tone = mix(tone, vec3(0.12, 0.125, 0.05), crop * 0.55 * smoothstep(0.5 - fw * 0.1, 0.5 - fw * 0.03, max(b.x, b.y)) * (1.0 - smoothstep(150.0, 420.0, far))); }
     #endif
+    tone = mix(tone, vec3(0.05, 0.078, 0.018) * (0.7 + 0.7 * n1.r) * mix(gSoil, vec3(1.0), 0.4), gMoss * 0.7 * smoothstep(0.05, 0.2, lean) * (1.0 - vLand.w)); // moss on the cuttings
     float wet = uWet; tone = mix(tone, vec3(0.062, 0.112, 0.022) * (0.65 + 0.7 * n1.b) * (0.75 + 0.5 * n2.g), wet * (1.0 - vLand.w * 0.7) * (1.0 - smoothstep(0.3, 0.8, vLand.z)) * 0.72);
     diffuseColor.rgb = mix(diffuseColor.rgb, tone, max(clear, smoothstep(3.0, 6.0, ad)) * mix(0.9, 0.96, smoothstep(20.0, 160.0, far)));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.105, 0.08) * (0.6 + 0.8 * n1.g), vLand.w * 0.55 * (1.0 - 0.5 * smoothstep(300.0, 1500.0, far)));
-    float wood = smoothstep(0.2, 0.55, vLand.x + jit.z * 0.4) * (1.0 - vLand.w * 0.6); if (wood > 0.01) { if (far < 90.0) { vec3 lf = rel(texture2D(uLitter, vWPos.xz * 0.43).rgb); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.135, 0.1, 0.06) * lf * lf * (0.7 + 0.6 * n1.g), wood * gFall * clear * (1.0 - smoothstep(40.0, 90.0, far))); } // fallen leaves under the trees
-      float cr = texture2D(uNoise, w * 0.021).r * 0.5 + texture2D(uNoise, w * 0.0083 + 0.3).g * 0.5, k = smoothstep(0.3, 0.7, cr); vec3 can = mix(vec3(0.017, 0.03, 0.009), vec3(0.075, 0.1, 0.028), k) * (0.8 + 0.5 * n3.g); can = mix(can, sat * mix(0.55, 1.15, k), 0.5 * smoothstep(400.0, 1600.0, far)); diffuseColor.rgb = mix(diffuseColor.rgb, can, wood * mix(gFall * 0.47, 0.9, smoothstep(50.0, 240.0, far)) * clear); } }`)
+    float wood = smoothstep(0.2, 0.55, vLand.x + jit.z * 0.4) * (1.0 - vLand.w * 0.6); if (wood > 0.01) { if (far < 90.0) { vec3 lf = rel(texture2D(uLitter, vWPos.xz * 0.43).rgb); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.125, 0.094, 0.055), vec3(0.058, 0.084, 0.022), max(gMoss, 0.35 * gLush) * 0.85) * lf * lf * (0.7 + 0.6 * n1.g), wood * gFall * clear * (1.0 - smoothstep(40.0, 90.0, far))); } // fallen leaves and moss under the trees
+      float cr = texture2D(uNoise, w * 0.0046).r * 0.55 + texture2D(uNoise, w * 0.0118 + 0.3).g * 0.45, k = smoothstep(0.33, 0.66, cr); /* crowns 7 to 10 m wide */ vec3 can = mix(vec3(0.016, 0.031, 0.008), vec3(0.07, 0.108, 0.024), k) * (0.8 + 0.5 * n3.g); can = mix(can, sat * mix(0.55, 1.15, k), 0.5 * smoothstep(400.0, 1600.0, far)); diffuseColor.rgb = mix(diffuseColor.rgb, can, wood * mix(gFall * 0.47, 0.9, smoothstep(50.0, 240.0, far)) * clear);
+      // the roof of a far forest is a field of round crowns, each with a sunny and a shaded side
+      if (uRelief > 0.0 && far > 70.0) { vec2 e = vec2(2.6 * 0.0046, 0.0), uv = w * 0.0046; float cx = texture2D(uNoise, uv + e.xy).r - texture2D(uNoise, uv - e.xy).r, cz = texture2D(uNoise, uv + e.yx).r - texture2D(uNoise, uv - e.yx).r; gBump += vec3(-cx, 0.0, -cz) * 2.6 * wood * smoothstep(70.0, 260.0, far) * (1.0 - smoothstep(1800.0, 4200.0, far)); } } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   { reflectedLight.indirectDiffuse *= vSkyC.a * (1.0 - 0.3 * vLand.x * (1.0 - smoothstep(60.0, 260.0, length(vViewPosition)))); float el = asin(clamp(uSunW.y, -1.0, 1.0)); if (el > 0.0) { vec2 a = normalize(uSunW.xz + 1e-5); vec4 q = vec4(max(a.x, 0.0), max(a.y, 0.0), max(-a.x, 0.0), max(-a.y, 0.0)); q *= q; float sun = smoothstep(-0.02, 0.03, el - dot(q, vHor) * 1.5708); reflectedLight.directDiffuse *= sun; reflectedLight.directSpecular *= sun; } }`);
-  }; mat.customProgramCacheKey = () => key() + (land.corridor ? '-bihar13' : '-real12'); return mat;
+  }; mat.customProgramCacheKey = () => key() + (land.corridor ? '-bihar17' : '-real16'); return mat;
 }

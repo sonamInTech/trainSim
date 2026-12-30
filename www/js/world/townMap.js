@@ -8,7 +8,7 @@ import { clamp, lerp, smooth, noise2 } from '../lib/util.js';
 import { TOWNS, PACKS } from '../data/real/towns.js';
 
 const EDGE = 640, FADE = 340;
-const LUSH = { kerala: 1, assam: 1, bengal: 0.95, konkan: 0.9, himalaya: 0.95, foothill: 0.85, ghats: 0.85, gangetic: 0.72, coastal_ap: 0.75, coastal_tn: 0.7, coalbelt: 0.75, punjab: 0.68, deccan: 0.6, rajasthan: 0.3 };
+const LUSH = { kerala: 1, assam: 1, bengal: 0.97, konkan: 0.96, himalaya: 0.95, foothill: 0.92, ghats: 0.95, gangetic: 0.85, coastal_ap: 0.86, coastal_tn: 0.8, coalbelt: 0.78, punjab: 0.8, deccan: 0.76, rajasthan: 0.42 };
 export const TREES = 1, SHRUB = 2, GRASS = 3, CROP = 4, BUILT = 5, WATER = 8;
 const codeOf = (st) => String(st.code || st.id || '').toUpperCase();
 const bin = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
@@ -155,5 +155,7 @@ export class TownFrame {
 }
 export const mapped = (route) => route._maps || null;
 export function townMapAt(route, s, m = 0) { const L = route && route._maps; if (L) for (const f of L) if (s > f.zone.s0 - m && s < f.zone.s1 + m) return f; return null; }
+// the nearest one, up to m metres outside its zone
+export function townNear(route, s, m) { let b = null, e = m; for (const f of (route && route._maps) || []) { const o = Math.max(f.zone.s0 - s, s - f.zone.s1); if (o < 0) return f; if (o < e) { e = o; b = f; } } return b; }
 export const hasTown = (st) => DATA.has(codeOf(st)) && !!TOWNS[codeOf(st)];
 export const townFlyovers = (st) => DATA.get(codeOf(st)).over.map(([u, k]) => [st.s + (st.mapFlip ? -u : u), k]);

@@ -3,6 +3,7 @@ import { roadRows, sampleRoad, ribbonGeometry } from './roadRibbon.js';
 import { photo, weather } from './photo.js';
 import { waterStrip } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
+import { nearWater } from './waterways.js';
 // Line-side features: colour-light signals, boards, level crossings, bridges, tunnels,
 // villages, roads, landmarks and instanced vegetation/animal scatter.
 import { Kit, civil, CONC, STONES, mul } from './civil.js';
@@ -11,11 +12,12 @@ import { THREE, V3, PI, Batch, box, boxUV, cyl, canvasTex, rng, FONT, lerp, clam
 import { frameAt, stationMaterials } from './station.js';
 import { sweep } from './track.js';
 import { PREFAB, VC, FOLIAGE, shared } from './props.js';
+import { reachOf } from './trees.js';
 import { TREES, initTrees, treeMesh, treeVariants, NearSet, woodsMesh, plantTrees, waterMaterial, fieldLayout, FIELD_PERIOD } from './nature.js';
 import { crowd, dressAnimal, MODE } from './creatures.js';
 import { NIGHT } from './life.js';
 import { biomeWeightsAt, dominantRegionAt } from './route.js';
-import { forestAt, forestGen, farMix } from './forest.js';
+import { forestAt, forestGen, farMix, snowy } from './forest.js';
 import { WOOD_LOD } from './foliage.js';
 import { Builder, wl } from './buildings.js';
 import { villageHouse, villageLook, SHRINES } from './landmarks.js';
@@ -376,21 +378,23 @@ export function buildLandmark(path, ground, lm, region, seed) {
 }
 /* ---------- instanced vegetation & animals per chunk ---------- */
 const PMAT = { bank: new THREE.MeshStandardMaterial({ color: 0x5e4c36, roughness: 0.95 }) };
+const BANK = { rajasthan: ['babool', 'shrub', 'dryshrub', 'khejri'], punjab: ['sheesham', 'shrub', 'thicket', 'jamun'], himalaya: ['shrub', 'oak', 'rhodo'], gangetic: ['shrub', 'thicket', 'jamun', 'bamboo', 'palmyra', 'banana', 'shrub'], deccan: ['shrub', 'thicket', 'jamun', 'palm', 'babool'], foothill: ['shrub', 'thicket', 'sheesham', 'bamboo'], coalbelt: ['shrub', 'thicket', 'jamun', 'sal'], coastal_tn: ['palm', 'palmyra', 'shrub', 'thicket', 'banana'] };
+for (const k of ['ghats', 'konkan', 'kerala', 'assam', 'bengal', 'coastal_ap']) BANK[k] = ['palm', 'thicket', 'shrub', 'bamboo', 'banana', 'jamun', 'thicket', 'palm'];
 const VEG = {
-  punjab: [['neem', 0.26], ['sheesham', 0.16], ['tall', 0.8], ['mango', 0.12], ['banyan', 0.012], ['shrub', 0.35], ['haystack', 0.08], ['buffalo', 0.06], ['cow', 0.04], ['gulmohar', 0.03], ['bougain', 0.03]],
-  rajasthan: [['khejri', 0.42], ['babool', 0.3], ['dryshrub', 0.75], ['camel', 0.05], ['neem', 0.04]],
-  foothill: [['forest', 0.25], ['sal', 0.25], ['sheesham', 0.3], ['mango', 0.2], ['shrub', 0.55], ['cow', 0.03]],
-  ghats: [['forest', 0.5], ['mango', 0.3], ['palm', 0.22], ['bamboo', 0.12], ['neem', 0.25], ['shrub', 0.7], ['buffalo', 0.03], ['gulmohar', 0.05], ['banana', 0.1], ['bougain', 0.04]],
-  konkan: [['palm', 0.8], ['forest', 0.4], ['mango', 0.35], ['bamboo', 0.2], ['shrub', 0.75], ['buffalo', 0.03], ['gulmohar', 0.05], ['banana', 0.16], ['bougain', 0.05]],
-  kerala: [['palm', 1.0], ['bamboo', 0.25], ['mango', 0.35], ['forest', 0.25], ['areca', 0.3], ['banyan', 0.03], ['shrub', 0.85], ['buffalo', 0.03], ['banana', 0.3], ['gulmohar', 0.04], ['bougain', 0.05]],
-  coastal_tn: [['palm', 0.7], ['palmyra', 0.5], ['neem', 0.4], ['banyan', 0.04], ['mango', 0.28], ['shrub', 0.5], ['cow', 0.05], ['banana', 0.12], ['gulmohar', 0.05], ['bougain', 0.06]],
-  coastal_ap: [['palm', 0.65], ['palmyra', 0.5], ['mango', 0.36], ['banyan', 0.03], ['neem', 0.35], ['bamboo', 0.2], ['shrub', 0.55], ['buffalo', 0.04], ['banana', 0.14], ['gulmohar', 0.05], ['bougain', 0.05]],
-  deccan: [['neem', 0.46], ['palash', 0.06], ['mango', 0.36], ['banyan', 0.03], ['babool', 0.28], ['shrub', 0.55], ['cow', 0.05], ['buffalo', 0.03], ['gulmohar', 0.09], ['bougain', 0.05]],
-  bengal: [['palm', 0.55], ['palmyra', 0.25], ['areca', 0.2], ['bamboo', 0.42], ['mango', 0.45], ['banyan', 0.04], ['neem', 0.32], ['shrub', 0.65], ['haystack', 0.06], ['cow', 0.06], ['banana', 0.26], ['gulmohar', 0.05], ['bougain', 0.04]],
-  coalbelt: [['babool', 0.24], ['neem', 0.18], ['sal', 0.2], ['palash', 0.14], ['dryshrub', 0.55], ['shrub', 0.25]],
-  assam: [['bamboo', 0.5], ['forest', 0.4], ['mango', 0.25], ['areca', 0.35], ['palm', 0.16], ['shrub', 0.95], ['buffalo', 0.04], ['banana', 0.2]],
-  himalaya: [['snowpine', 0.6], ['pine', 0.55], ['chir', 0.25], ['rhodo', 0.1], ['shrub', 0.35]],
-  gangetic: [['neem', 0.34], ['sheesham', 0.14], ['mango', 0.3], ['banyan', 0.025], ['tall', 0.55], ['shrub', 0.4], ['haystack', 0.06], ['buffalo', 0.05], ['cow', 0.06], ['gulmohar', 0.04], ['bougain', 0.03]],
+  punjab: [['neem', 0.3], ['sheesham', 0.2], ['tall', 0.8], ['mango', 0.16], ['jamun', 0.07], ['siris', 0.05], ['banyan', 0.014], ['shrub', 0.7], ['thicket', 0.1], ['haystack', 0.08], ['buffalo', 0.06], ['cow', 0.04], ['gulmohar', 0.03], ['bougain', 0.03]],
+  rajasthan: [['khejri', 0.46], ['babool', 0.36], ['dryshrub', 0.95], ['camel', 0.05], ['neem', 0.06], ['shrub', 0.08]],
+  foothill: [['forest', 0.3], ['sal', 0.28], ['sheesham', 0.3], ['mango', 0.2], ['jamun', 0.12], ['semal', 0.06], ['shrub', 0.9], ['thicket', 0.25], ['cow', 0.03]],
+  ghats: [['forest', 0.55], ['jungle', 0.2], ['jamun', 0.2], ['siris', 0.08], ['semal', 0.05], ['mango', 0.26], ['palm', 0.24], ['bamboo', 0.16], ['neem', 0.12], ['shrub', 1.2], ['thicket', 0.7], ['log', 0.05], ['buffalo', 0.03], ['gulmohar', 0.05], ['banana', 0.12], ['bougain', 0.04]],
+  konkan: [['palm', 0.95], ['forest', 0.45], ['jamun', 0.2], ['siris', 0.08], ['semal', 0.04], ['mango', 0.35], ['bamboo', 0.22], ['shrub', 1.2], ['thicket', 0.55], ['log', 0.03], ['buffalo', 0.03], ['gulmohar', 0.05], ['banana', 0.18], ['bougain', 0.05]],
+  kerala: [['palm', 1.15], ['bamboo', 0.25], ['mango', 0.3], ['forest', 0.25], ['jamun', 0.2], ['siris', 0.12], ['areca', 0.35], ['banyan', 0.03], ['shrub', 1.25], ['thicket', 0.55], ['buffalo', 0.03], ['banana', 0.34], ['gulmohar', 0.04], ['bougain', 0.05]],
+  coastal_tn: [['palm', 0.75], ['palmyra', 0.5], ['neem', 0.4], ['siris', 0.08], ['banyan', 0.04], ['mango', 0.28], ['shrub', 0.75], ['thicket', 0.12], ['cow', 0.05], ['banana', 0.14], ['gulmohar', 0.05], ['bougain', 0.06]],
+  coastal_ap: [['palm', 0.7], ['palmyra', 0.5], ['mango', 0.36], ['jamun', 0.1], ['siris', 0.08], ['banyan', 0.03], ['neem', 0.35], ['bamboo', 0.2], ['shrub', 0.85], ['thicket', 0.2], ['buffalo', 0.04], ['banana', 0.16], ['gulmohar', 0.05], ['bougain', 0.05]],
+  deccan: [['neem', 0.46], ['palash', 0.08], ['mango', 0.34], ['siris', 0.08], ['jamun', 0.06], ['banyan', 0.03], ['babool', 0.28], ['shrub', 0.7], ['dryshrub', 0.25], ['thicket', 0.1], ['cow', 0.05], ['buffalo', 0.03], ['gulmohar', 0.09], ['bougain', 0.05]],
+  bengal: [['palm', 0.55], ['palmyra', 0.25], ['areca', 0.24], ['bamboo', 0.46], ['mango', 0.42], ['jamun', 0.16], ['siris', 0.12], ['semal', 0.04], ['banyan', 0.04], ['neem', 0.28], ['shrub', 1.0], ['thicket', 0.4], ['haystack', 0.06], ['cow', 0.06], ['banana', 0.3], ['gulmohar', 0.05], ['bougain', 0.04]],
+  coalbelt: [['babool', 0.24], ['neem', 0.2], ['sal', 0.26], ['palash', 0.14], ['siris', 0.05], ['dryshrub', 0.45], ['shrub', 0.5], ['thicket', 0.1]],
+  assam: [['bamboo', 0.55], ['forest', 0.42], ['jungle', 0.1], ['jamun', 0.14], ['semal', 0.08], ['mango', 0.25], ['areca', 0.35], ['palm', 0.16], ['shrub', 1.3], ['thicket', 0.55], ['buffalo', 0.04], ['banana', 0.24]],
+  himalaya: [['snowpine', 0.6], ['pine', 0.6], ['chir', 0.28], ['rhodo', 0.12], ['oak', 0.08], ['shrub', 0.6], ['log', 0.03]],
+  gangetic: [['neem', 0.34], ['sheesham', 0.18], ['mango', 0.34], ['jamun', 0.12], ['siris', 0.08], ['semal', 0.03], ['bamboo', 0.12], ['palmyra', 0.05], ['banyan', 0.028], ['tall', 0.5], ['shrub', 0.8], ['thicket', 0.18], ['banana', 0.06], ['haystack', 0.06], ['buffalo', 0.05], ['cow', 0.06], ['gulmohar', 0.04], ['bougain', 0.03]],
 };
 // every tree a little different: some yellower, some deeper, some dusty (same tint near and far, so nothing pops)
 const TINT = new THREE.Color();
@@ -398,15 +402,15 @@ export function treeTint(id, kind) { if (kind === 'snowpine') return TINT.setRGB
 // Woods, groves and field-edge tree lines beyond the detailed trees. Only the light impostors are used out here,
 // so whole hillsides can be wooded for a few thousand triangles.
 const WOODS = { // trees per 200 m, how much of the land stays open (-1..1), and the mix
-  ghats: [520, -0.25, ['forest', 'forest', 'forest', 'mango', 'bamboo', 'neem']], konkan: [440, -0.2, ['forest', 'forest', 'palm', 'mango', 'bamboo']], kerala: [460, -0.25, ['palm', 'palm', 'palm', 'forest', 'mango', 'bamboo']],
-  assam: [430, -0.2, ['forest', 'forest', 'bamboo', 'mango']], bengal: [230, 0.08, ['mango', 'palm', 'bamboo', 'neem']], foothill: [340, -0.12, ['forest', 'forest', 'neem', 'mango']], himalaya: [330, -0.15, ['pine', 'pine', 'snowpine']],
-  coastal_tn: [190, 0.05, ['palm', 'palm', 'neem', 'mango']], coastal_ap: [220, 0.05, ['palm', 'mango', 'neem', 'mango']], deccan: [150, 0.12, ['neem', 'mango', 'babool', 'neem']], coalbelt: [120, 0.1, ['neem', 'babool', 'forest']],
-  gangetic: [170, 0.2, ['mango', 'neem', 'mango', 'tall']], punjab: [130, 0.25, ['neem', 'tall', 'mango']], rajasthan: [46, 0.05, ['khejri', 'babool', 'khejri']],
+  ghats: [720, -0.42, ['forest', 'forest', 'jungle', 'jamun', 'teak', 'mango', 'bamboo', 'semal', 'siris']], konkan: [600, -0.34, ['forest', 'forest', 'palm', 'jamun', 'mango', 'bamboo', 'siris']], kerala: [600, -0.36, ['palm', 'palm', 'palm', 'forest', 'jamun', 'mango', 'bamboo']],
+  assam: [560, -0.32, ['forest', 'forest', 'jungle', 'bamboo', 'jamun', 'semal']], bengal: [300, -0.02, ['mango', 'palm', 'bamboo', 'neem', 'jamun', 'siris']], foothill: [430, -0.2, ['forest', 'sal', 'sal', 'neem', 'jamun', 'mango']], himalaya: [330, -0.15, ['pine', 'pine', 'snowpine']],
+  coastal_tn: [240, 0, ['palm', 'palm', 'neem', 'mango', 'siris']], coastal_ap: [280, 0, ['palm', 'mango', 'neem', 'mango', 'jamun']], deccan: [210, 0.04, ['neem', 'mango', 'babool', 'neem', 'siris']], coalbelt: [190, 0, ['neem', 'babool', 'sal', 'forest']],
+  gangetic: [230, 0.12, ['mango', 'neem', 'mango', 'tall', 'jamun', 'bamboo', 'sheesham']], punjab: [180, 0.17, ['neem', 'tall', 'mango', 'sheesham']], rajasthan: [80, -0.02, ['khejri', 'babool', 'khejri']],
 };
 export function* farWoods(path, ground, region, s0, s1, seed, avoid, density, out) {
-  const r = rng(seed), reg0 = ground.route?.biomes?.length ? dominantRegionAt(ground.route, (s0 + s1) / 2) : region, [count0, open, mix] = WOODS[reg0] || WOODS.gangetic, real = !!(ground.route && ground.route.land), count = real ? Math.max(count0, 420) : count0, lists = {}, forest = farMix(reg0, real);
+  const r = rng(seed), reg0 = ground.route?.biomes?.length ? dominantRegionAt(ground.route, (s0 + s1) / 2) : region, [count0, open, mix] = WOODS[reg0] || WOODS.gangetic, real = !!(ground.route && ground.route.land), count = real ? Math.max(count0, 560) : count0, lists = {}, forest = farMix(reg0, real);
   const farm = !real && (reg0 === 'punjab' || reg0 === 'gangetic'), n = Math.round((count * (s1 - s0) / 200) * clampN(0.35 + 0.65 * density, 0.4, 1.2)), P = {}, eu = new THREE.Euler(), qt = new THREE.Quaternion(), sc = new V3(), at = new V3(), add = (s, d, kind) => {
-    if (avoid(s, d)) return; const y = ground.height(s, d); path.at(s, P); if (reg0 === 'himalaya' && y - P.y > 84) return;
+    if (avoid(s, d)) return; const y = ground.height(s, d); path.at(s, P); if (reg0 === 'himalaya' && y - P.y > 84) return; if (kind === 'snowpine' && !snowy(ground.route, y - P.y, r())) kind = 'pine';
     const k = 0.78 + r() * 0.6; eu.set(0, r() * PI * 2, 0); (lists[kind] ||= []).push(new THREE.Matrix4().compose(at.set(P.x - Math.sin(P.h) * d, y - 0.25, P.z + Math.cos(P.h) * d), qt.setFromEuler(eu), sc.set(k * (0.9 + r() * 0.25), k, k * (0.9 + r() * 0.25)))); };
   for (let i = 0; i < n; i++) {
     if ((i & 63) === 63) yield;
@@ -425,6 +429,12 @@ export function* farWoods(path, ground, region, s0, s1, seed, avoid, density, ou
   const im = woodsMesh(items); if (im) { items.forEach((it, i) => im.setColorAt(i, treeTint(i, it[0]))); im.computeBoundingSphere(); out.add(im); }
 }
 export function vegetationChunk(...a) { const it = vegetationGen(...a); let r; while (!(r = it.next()).done); return r.value; }
+const LOW_PLANT = new Set(['shrub', 'thicket', 'dryshrub', 'bougain', 'log']);
+// No branch hangs over a track, a signal or the wires: every crown ends 4 m from the middle of the nearest track. A tree too close steps back, or null
+export function clearOfTracks(ground, kind, s, d, k, avoid) {
+  const net = ground.net, need = reachOf(kind) * k + 4; if (!net || Math.abs(d) > need + 90 || (ground.route?.tunnels || []).some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return d;
+  const n = net.nearTrack(s, d); if (n >= need) return d; const e = d + Math.sign(d) * (need - n + 0.2); return net.nearTrack(s, e) < need || avoid(s, e) ? null : e;
+}
 export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, density = 1) {
   const lods = [], far = [], farCol = [];
   const g = new THREE.Group(), r = rng(seed), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new V3(), sc = new V3();
@@ -438,12 +448,14 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
     speciesList = Object.entries(maxKind);
   } else speciesList = VEG[region] || VEG.punjab;
   const stand = {}, inner = {}; // forest trees: real ones near the line, stand-ins further in
-  const plant = (kind, s, d, k, yaw, near) => { const y = ground.height(s, d), p = path.world(s, d, 0); e.set(0, yaw, 0); const m = new THREE.Matrix4().compose(v.set(p.x, y - 0.2, p.z), q.setFromEuler(e), sc.set(k, k * (0.92 + 0.16 * ((yaw * 7.3) % 1)), k)); m.deep = Math.abs(d) > 24; ((near ? stand : inner)[kind] ||= []).push(m); };
+  const plant = (kind, s, d, k, yaw, near) => { if (near && (d = clearOfTracks(ground, kind, s, d, k, avoid)) === null) return; const y = ground.height(s, d), p = path.world(s, d, 0); e.set(0, yaw, 0); const m = new THREE.Matrix4().compose(v.set(p.x, y - 0.2, p.z), q.setFromEuler(e), sc.set(k, k * (0.92 + 0.16 * ((yaw * 7.3) % 1)), k)); m.deep = Math.abs(d) > 24; ((near ? stand : inner)[kind] ||= []).push(m); };
   yield* forestGen(ground, region, s0, s1, avoid, density, plant); yield;
+  // rivers, canals and ponds: palms, bamboo and bushes crowd along the water
+  { const land = ground.route && ground.route.land, by = BANK[isMulti ? dominantRegionAt(ground.route, (s0 + s1) / 2) : region] || BANK.gangetic, n = Math.round((land ? 260 : 130) * density); for (let i = 0; i < n; i++) { if (i % 24 === 23) yield; const s = s0 + r() * (s1 - s0), d = (r() < 0.5 ? -1 : 1) * (16 + 260 * r() ** 1.4), w = land ? path.world(s, d, 0) : null; if (!(land ? land.bankAt(w.x, w.z, 15) : Math.abs(d) > 20 && nearWater(ground, s, d, 24)) || avoid(s, d)) continue; const kind = by[Math.floor(r() * by.length)]; plant(kind, s, d, 0.75 + r() * 0.5, r() * 6.283, Math.abs(d) < 60); } } yield;
   for (const kind in stand) if (!speciesList.some(([k]) => k === kind)) speciesList = [...speciesList, [kind, 0]];
   for (const [kind, dens] of speciesList) {
     const habitat=localClimate(ground.route,(s0+s1)/2)[2];
-    const grove=['forest','palm','pine','bamboo','shrub','neem','banana'].includes(kind);
+    const grove=['forest','palm','pine','bamboo','shrub','thicket','jamun','neem','banana'].includes(kind);
     const n = Math.round(dens * (s1 - s0) * (grove ? habitat*1.24 : 1) / 4 * (['buffalo', 'cow', 'camel', 'haystack'].includes(kind) ? 1 : Math.min(1.25, 0.45 + 0.55 * density)));
     const mats = [], dists = []; yield;
     for (let i = 0; i < n; i++) {
@@ -463,15 +475,15 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
       let d = (r() < 0.5 ? -1 : 1) * (16 + Math.pow(r(), grove?1.92:1.6) * 600);
       if (effReg === 'punjab' && kind === 'tall' && r() < 0.7) d = Math.sign(d) * [48, 96, 160, 230][Math.floor(r() * 4)] + (r() - 0.5) * 2;
       if(grove && Math.abs(d)>28 && noise2(s/63,d/42)<-.43) continue;
-      if (avoid(s, d)) continue;
+      if (kind === 'haystack' && Math.abs(d) < 30 || avoid(s, d)) continue;
+      const k = kind === 'haystack' || kind === 'buffalo' || kind === 'cow' || kind === 'camel' ? 1 : kind === 'banyan' ? 0.9 + r() * 0.3 : 0.75 + r() * 0.55; if ((d = clearOfTracks(ground, kind, s, d, k, avoid)) === null) continue;
       const y = ground.height(s, d), p = path.world(s, d, 0);
       if (effReg === 'himalaya') {
         const rel = y - p.y;
         if (rel > 84 && r() < 0.92) continue; // keep bare snow & granite crags visible above timberline
-        if (kind === 'snowpine' && rel < 10 && (!isMulti && s < 6500) && r() < 0.78) continue;
+        if (kind === 'snowpine' && !snowy(ground.route, rel, r())) { plant('pine', s, d, k, r() * 6.283, true); continue; }
         if (kind === 'pine' && rel > 36 && r() < 0.72) continue;
       }
-      const k = kind === 'haystack' || kind === 'buffalo' || kind === 'cow' || kind === 'camel' ? 1 : kind === 'banyan' ? 0.9 + r() * 0.3 : 0.75 + r() * 0.55;
       e.set(0, r() * PI * 2, 0); q.setFromEuler(e); m4.compose(v.set(p.x, y - 0.15, p.z), q, sc.set(k, k, k));
       mats.push(m4.clone()); dists.push([Math.abs(d), p.x, p.z]);
     }
@@ -484,11 +496,11 @@ export function* vegetationGen(path, ground, region, s0, s1, seed, avoid, densit
     if (!isTree) { const im = new THREE.InstancedMesh(PREFAB[kind], VC, mats.length); mats.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = true; im.receiveShadow = false; im.computeBoundingSphere(); g.add(im); continue; }
     // spread the instances over the species' variants. Real trees are drawn only near the camera, tree by tree; the far
     // versions of every species in the chunk share one draw.
-    const nv = treeVariants(kind);
-    for (let v = 0; v < nv; v++) { const mm = mats.filter((_, i) => i % nv === v); if (!mm.length) continue;
-      const cols = mm.map((_, i) => treeTint(i * nv + v, kind).clone()), wood = mm.map((m) => !!m.deep); // the first rows, which the traveller sees, stay real trees as far out as any other
+    const all = treeVariants(kind), nv = Math.min(all, mats.length < 7 ? 1 : mats.length < 16 ? 2 : 9), v0 = Math.round(s0 / 200) % all; // a handful of one kind in a stretch: one or two forms are enough, the next stretch has others
+    for (let e = 0; e < nv; e++) { const v = (v0 + e) % all, mm = mats.filter((_, i) => i % nv === e); if (!mm.length) continue;
+      const cols = mm.map((_, i) => treeTint(i * nv + v, kind).clone()), deep = mm.map((m) => !!m.deep), low = LOW_PLANT.has(kind), wood = deep.map((d) => d || low); // bushes are small: their stand-ins do from half the distance; the first rows, which the traveller sees, stay real trees as far out as any other
       lods.push(new NearSet(treeMesh(kind, mm.length, v, true), mm, cols.map((c, i) => (wood[i] ? c.clone().setRGB(c.r + 4, c.g, c.b) : c)), null, true, null, wood.map((w) => (w ? WOOD_LOD : 1)))); lods[lods.length - 1].deep = wood; g.add(lods[lods.length - 1].im);
-      mm.forEach((m, i) => { far.push([kind, v, m, wood[i] ? 2 : 1]); farCol.push(wood[i] ? cols[i].multiplyScalar(0.86) : cols[i]); }); }
+      mm.forEach((m, i) => { far.push([kind, v, m, wood[i] ? 2 : 1]); farCol.push(deep[i] ? cols[i].multiplyScalar(0.86) : cols[i]); }); }
   }
   yield;
   for (const kind in inner) { const nv = treeVariants(kind) || (initTrees(), treeVariants(kind)); inner[kind].forEach((m, i) => { far.push([kind, i % nv, m, false]); farCol.push(treeTint(i * nv + 5, kind).clone().multiplyScalar(0.86)); }); yield; }

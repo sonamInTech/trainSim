@@ -188,6 +188,14 @@ if (mine(0)) for (const [label, from, to, expectRegions] of [
 }
 if (mine(0)) console.log('7. Verified all 14 regional biome profiles, Ground terrain chunks & multi-biome smooth transitions.');
 
+// 21. The railway's own space stays free of trees: no crown over a track, a signal or the wires, and thick forest beyond it
+if (mine(0)) { let trees = 0; const { vegetationChunk } = await import('../www/js/world/features.js'), { ROUTES } = await import('../www/js/world/route.js'); for (const [r, at] of [[ROUTES.ghats, [8400, 15800, 16800]], [ROUTES.konkan, [3000, 9000]], [synthesizeCorridorRoute({ fromCode: 'ERS', toCode: 'QLN' }), [9000, 16000]], [ROUTES.gangetic, [4000]]]) {
+  const p = new Path(r), lay = buildLayout(r, p), net = new RailwayNetworkManager(r, p, lay), gr = new Ground(r, p, lay, net);
+  for (const s0 of at) for (const set of vegetationChunk(p, gr, r.region, s0, s0 + 200, s0 + 13, (s, d) => Math.abs(d) < 14 || net.nearTrack(s, d) < 14, 1).userData.lods) {
+    const g = set.im.geometry; g.computeBoundingBox(); const b = g.boundingBox, w = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z);
+    for (let i = 0; i < set.n; i++) { const o = i * 16, x = set.m[o + 12], z = set.m[o + 14], k = Math.hypot(set.m[o], set.m[o + 1], set.m[o + 2]); let e = 1e18, at = 0; for (let s = s0 - 40; s < s0 + 240; s += 2) { const q = p.world(s, 0, 0), v = (q.x - x) ** 2 + (q.z - z) ** 2; if (v < e) { e = v; at = s; } } if ((r.tunnels || []).some((u) => at > u.s0 && at < u.s1)) continue; const f = p.at(at, {}), m = net.nearTrack(at, -(x - f.x) * Math.sin(f.h) + (z - f.z) * Math.cos(f.h)); trees++; if (m < w * k + 3.4) throw new Error(`A crown hangs over the track of ${r.id} at ${s0}: ${m.toFixed(1)} m away, ${(w * k).toFixed(1)} m wide`); }
+  } } if (trees < 1500) throw new Error('Thin forest: ' + trees); console.log(`21. ${trees} trees and bushes near the line keep their branches off tracks, signals and wires.`); }
+
 // Verify coastal oceans, Kerala backwaters, Assam tea gardens, Dhanbad-Asansol coal belt & Deccan tors
 const testFeature = (fromCode, toCode, fn, tag) => {
   const r = synthesizeCorridorRoute({ fromCode, toCode });

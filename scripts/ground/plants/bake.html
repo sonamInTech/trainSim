@@ -1,0 +1,18 @@
+<!doctype html><script type="importmap">{"imports":{"three":"./npm/package/build/three.module.js","three/addons/":"./npm/package/examples/jsm/"}}</script><script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+window.THREE=THREE;const R=window.R=new THREE.WebGLRenderer({antialias:false,alpha:true,preserveDrawingBuffer:true});R.setPixelRatio(1);R.outputColorSpace=THREE.SRGBColorSpace;
+window.load=async(n)=>{const g=await new GLTFLoader().loadAsync('dl/m/'+n+'/'+n+'.gltf');g.scene.updateMatrixWorld(true);return g.scene};
+// every mesh as loose leaves or twigs: pieces that share no point with their neighbours
+window.pieces=(scene)=>{const out=[];scene.traverse(m=>{if(!m.isMesh)return;const g=m.geometry.clone().applyMatrix4(m.matrixWorld),ix=g.index.array,P=g.attributes.position,n=P.count,p=new Int32Array(n).map((_,i)=>i),f=(i)=>{while(p[i]!==i){p[i]=p[p[i]];i=p[i]}return i};
+ // points at the same place belong together
+ const at=new Map();for(let i=0;i<n;i++){const k=Math.round(P.getX(i)*8192)+','+Math.round(P.getY(i)*8192)+','+Math.round(P.getZ(i)*8192),o=at.get(k);if(o===undefined)at.set(k,i);else p[f(i)]=f(o)}
+ for(let i=0;i<ix.length;i+=3){const a=f(ix[i]),b=f(ix[i+1]),c=f(ix[i+2]);p[b]=a;p[f(c)]=f(a)}
+ const S=new Map();for(let i=0;i<ix.length;i+=3){const r=f(ix[i]);let s=S.get(r);if(!s)S.set(r,s={t:[],x:0,y:0,z:0,n:0});s.t.push(i);s.x+=P.getX(ix[i]);s.y+=P.getY(ix[i]);s.z+=P.getZ(ix[i]);s.n++}
+ const L=[...S.values()];for(const s of L){s.x/=s.n;s.y/=s.n;s.z/=s.n;let r=0;for(const t of s.t){const v=ix[t];r=Math.max(r,Math.hypot(P.getX(v)-s.x,P.getY(v)-s.y,P.getZ(v)-s.z))}s.r=r}
+ out.push({g,L,name:m.name,mat:m.material})});return out};
+// a mesh of the chosen pieces only
+window.pick=(parts,keep)=>{const G=new THREE.Group();for(const q of parts){const ix=q.g.index.array,o=[];for(const s of q.L)if(keep(s,q))for(const t of s.t)o.push(ix[t],ix[t+1],ix[t+2]);if(!o.length)continue;const g=q.g.clone();g.setIndex(o);q.mat.map.anisotropy=8;G.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:q.mat.map,alphaTest:.35,side:2})))}return G};
+// picture of a group seen along d, w metres wide, softly lit from above and the side, k times finer than asked for
+window.shoot=(G,c,d,w,px,{h=w,up=[0,1,0],sky=1.7,sun=[.5,1,.4],sunK=1.9,k=3,pw=px,ph=px}={})=>{const S=new THREE.Scene();S.add(G);S.add(new THREE.HemisphereLight(0xffffff,0x77806a,sky));const l=new THREE.DirectionalLight(0xffffff,sunK);l.position.set(...c).add(new THREE.Vector3(...sun).multiplyScalar(6));l.target.position.set(...c);S.add(l,l.target);l.castShadow=true;R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;const q=l.shadow.camera;q.left=q.bottom=-w*.8;q.right=q.top=w*.8;q.near=1;q.far=14;l.shadow.mapSize.set(2048,2048);l.shadow.bias=-.002;G.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true}});
+ const C=new THREE.OrthographicCamera(-w/2,w/2,h/2,-h/2,-30,60);C.position.set(...c).add(new THREE.Vector3(...d));C.up.set(...up);C.lookAt(...c);R.setSize(pw*k,ph*k);R.setClearColor(0,0);R.render(S,C);const cv=document.createElement('canvas');cv.width=pw;cv.height=ph;const x=cv.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(R.domElement,0,0,pw,ph);return cv};
+window.ready=1;</script>
