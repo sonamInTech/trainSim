@@ -121,5 +121,5 @@ export function cabKit(name, panel, rough = 0.5) {
       dispose() { root.traverse((o) => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m && m.userData.own) { m.map && m.map.dispose(); m.dispose(); } }); },
     };
   }
-  return { root, b, live, std, MAT, soft, surf, flip, mesh, tube, frame, use, put, at, print, say, plate, face, ring, push, lampAt, mushroom, knob, gauge, screenAt, bezel, lever, spin, hit, rainGlass, flick, meter, strip, fan, finish };
+  return { root, b, live, std, sheetMat, MAT, soft, surf, flip, mesh, tube, frame, use, put, at, print, say, plate, face, ring, push, lampAt, mushroom, knob, gauge, screenAt, bezel, lever, spin, hit, rainGlass, flick, meter, strip, fan, finish };
 }
