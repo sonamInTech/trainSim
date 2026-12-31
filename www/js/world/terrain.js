@@ -307,7 +307,8 @@ export class Ground {
     if (town && s > town.zone.s0 && s < town.zone.s1) {
       if (this.yards && pin < 1 && Math.abs(d) > 5) h = lerp(this.yards.level(h, x, z), h, clamp(pin, 0, 1)); // the sidings lie level
       if (town.wet && pin < 1) h = lerp(town.bed(h, form, s, d), h, Math.max(clamp(pin, 0, 1), 1 - smooth(4, 60, Math.min(s - town.zone.s0, town.zone.s1 - s)))); // the bank closes before the map ends
-      if (town.ready && (town.hills || Math.abs(d) > 40)) h = town.roads.apply(h, x, z, town.hills ? wide(d) : 24, smooth(9, 16, Math.abs(d)), town.hills); // no street lies under the grass
+      if (town.laid && pin < 1 && Math.abs(d) < 420) { let v = h; for (const q of town.laid) { if (q.flats) v = q.layLots(v, x, z); v = q.lay(v, x, z); } h = lerp(v, h, clamp(pin, 0, 1)); } // yards and car parks are level
+      if (town.ready && (town.hills || Math.abs(d) > 40)) { const own = h; h = town.roads.apply(h, x, z, town.hills ? wide(d) : 24, smooth(9, 16, Math.abs(d)), town.hills); if (town.laid && h !== own && Math.abs(d) < 420) { let w = 0; for (const q of town.laid) w = Math.max(w, q.hold(x, z, (a, b) => town.roads.hit(a, b))); if (w > 0) { h = lerp(h, own, w); if (town.roads.hit(x, z) < 3) { const y = town.roads.level(x, z); if (y !== null) h = Math.min(h, y - 0.16); } } } } // no street lies under the grass, and no bank of a road on a yard
     }
     // Smooth coastal beach profile: berm (-64..-34) -> sunlit golden sand (-34..0) -> sloping seabed (>0)
     if (!inTunnel) {
@@ -331,7 +332,7 @@ export class Ground {
   // the field at a place; round a mapped station only where the satellite saw fields
   field(reg, s, d) { const t = this.route._maps && townMapAt(this.route, s) || this.route._film; if (t) { const c = t.cover(s, d); if (c && c !== CROP) return null; } return fieldAt(reg, s, d); }
   // the columns of the strip at s: closer together, for a whole chunk, where the map of a station has water or hills away from the line, or where a road leaves through hills
-  colsAt(s) { const c = Math.floor(s / 200) * 200, L = this.route._maps; return this.hilly && this.roads.some((r) => c + 200 > r[0] - 60 && c < r[0] + EXIT || c + 200 > r[1] - EXIT && c < r[1] + 60) || L && L.some((f) => f.fine && f.zone.s1 > c && f.zone.s0 < c + 200) ? D_FINE : D_OFFS; }
+  colsAt(s) { const c = Math.floor(s / 200) * 200, L = this.route._maps; return this.hilly && this.roads.some((r) => c + 200 > r[0] - 60 && c < r[0] + EXIT || c + 200 > r[1] - EXIT && c < r[1] + 60) || L && L.some((f) => f.fine && f.zone.s1 > c && f.zone.s0 < c + 200) ? L && L.some((f) => f.hills && f.zone.s1 > c && f.zone.s0 < c + 200) ? D_HILL : D_FINE : D_OFFS; }
   // on the bare rock side of a tunnel's approach cutting?
   onCut(s, d) {
     const e = Math.max(this.bore.lo - d, d - this.bore.hi);
@@ -344,12 +345,15 @@ export class Ground {
 const OFF = [0,3,6,10,15,22,28,32,35.4,38,40.6,43,46,52,59,66,73,80,87,94,101,108,115,122,129,136,145,155,173,195,250,320,400,500,620];
 const FINE = [...OFF.slice(0, 30), 213, 231, 250, 273, 297, 320, 346, 373, 400, 425, 450, 475, 500, 530, 560, 590, 620]; // has every column of OFF
 // how far apart the columns of the fine strip are at the distance d, with a little to spare
-export const wide = (d) => { const a = Math.abs(d); return a < 145 ? 9 : a < 250 ? 9 + (a - 145) * 0.13 : 28; };
+export const wide = (d) => Math.min(15.5, 9 + Math.max(0, Math.abs(d) - 145) * 0.13); // of the strip through a hill town
+// a hill town: nowhere more than 14 m apart, so the winding road to its station lies on the slope and does not cut through it
+const HILLS = OFF.flatMap((d, i) => { const e = OFF[i + 1], n = e ? Math.max(1, Math.ceil((e - d) / 14)) : 1; return Array.from({ length: n }, (_, k) => (k ? d + (e - d) * k / n : d)); });
+export const D_HILL = [...HILLS.slice(1).reverse().map((v) => -v), ...HILLS];
 export const D_FINE = [...FINE.slice(1).reverse().map((v) => -v), ...FINE];
 export const D_OFFS = [...OFF.slice(1).reverse().map((v) => -v), ...OFF];
 export function terrainChunk(...a) { const it = terrainChunkGen(...a); let r; while (!(r = it.next()).done); return r.value; }
 export function* terrainChunkGen(ground, s0, s1, mat) {
-  const D = ground.colsAt(s0 + 1), fine = D === D_FINE, edge = [fine && ground.colsAt(s0 - 1) !== D, fine && ground.colsAt(s1 + 1) !== D]; // beside a coarse chunk the edge follows its points
+  const D = ground.colsAt(s0 + 1), fine = D !== D_OFFS, edge = [fine && ground.colsAt(s0 - 1) !== D, fine && ground.colsAt(s1 + 1) !== D]; // beside a coarse chunk the edge follows its points
   const step = ground.lite && ['punjab','gangetic','bengal','rajasthan'].includes(ground.region) ? 10 : 8, cols = D.length, rowS = [];
   for (let s = s0; s < s1 - 0.01; s += step) rowS.push(s); rowS.push(s1);
   // the ground steps from the cutting floor to the hilltop exactly at each portal (hidden behind the portal face)

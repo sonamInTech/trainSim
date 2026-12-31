@@ -8,6 +8,7 @@ DS=[0,5.3,17.3,22.6,34.6,39.9,51.9,57.2,69.2,74.5] # LINE_DS of the game
 # platforms as published (Wikipedia, railyatri.in), as far as the game's yards hold them; every line of a station in the game has one platform,
 # further tracks come from the map as sidings. at: footbridges known from the same sources and not in the map
 HAND={'ASR':8,'JRC':5,'BEAS':3,'JP':8,'FL':5,'PUNE':6,'LNL':4,'KJT':4,'PRYJ':8,'MZP':3,'CAR':5,'DDU':8,'RN':3,'SWV':3,'SVDK':3};BRIDGES={'PMP':[-62,60],'AKRD':[-20]}
+RIGHT={'DAP','BKKL','REAS'} # halts whose road comes from the right: at Dagmagpur the highway beside the line, at Bakkal and Reasi the way along the hillside, on the left no road can leave the ledge. On the line bhor also PDI (its lake road; on r_ghats, driven the other way, the building is on the left)
 LEFT={'DDU'} # the main building with its car park stands left of the line, seen on the satellite picture; the map has only the smaller one on the right
 import ast # sizes and lines as set by hand in finish.py, so that a second run gives the same result
 N={}
@@ -31,7 +32,7 @@ if sys.argv[1]=='write':
             q=out[k]['st'][st['id']]
             for a in('s','nLines','platLen'): st[a]=q[a]
             st.pop('side',None);st.pop('fobs',None)
-            if q['side'] and st['id'] not in LEFT: st['side']=1
+            if (q['side'] and st['id'] not in LEFT) or st['id'] in RIGHT or (k=='bhor' and st['id']=='PDI'): st['side']=1
         near=lambda c:any(q['s']-q['platLen']/2-430<c<q['s']+q['platLen']/2+150 for q in o['stations'])
         gone=[c for c in o['crossings'] if near(c)];o['crossings']=[c for c in o['crossings'] if not near(c)];o['lc']={a:w for a,w in o['lc'].items() if int(a) in o['crossings']}
         if gone: print(k,'gates now inside a station, left out:',gone)

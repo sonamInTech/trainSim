@@ -115,14 +115,14 @@ export function* layYard(list, env) {
   };
   yield* fix((r, e) => typeof r.e[e] === 'number' || r.e[e] === 'leave');
   /* 4. what hangs on nothing goes, unless one of its ends can be led in after all */
-  for (let go = 0; go < 6; go++) {
+  for (let go = 0; go < 10; go++) {
     /* a group of tracks counts when it meets the running line, or is a line of its own from one side of the land to the other */
     const ok = new Set(), group = new Map(); for (const r of R) if (!r.gone && !group.has(r)) { const g = [r]; group.set(r, g); for (let i = 0; i < g.length; i++) for (const o of R) if (!o.gone && !group.has(o) && (g[i].e.some((e) => e && e.on === o) || o.e.some((e) => e && e.on === g[i]))) { g.push(o); group.set(o, g); } let line = false, away = 0, cut = false; for (const o of g) o.e.forEach((e, i) => { if (e === 'line') line = true; if (e === 'away') away++; if (o.cut && o.cut[i] === LINE && e === 'stop') cut = true; }); if (line || away > 1 && !cut) for (const o of g) ok.add(o); }
     const loose = R.filter((r) => !r.gone && !ok.has(r)), short = R.filter((r) => !r.gone && ok.has(r) && (r.e.includes('stop') || r.e.some((e) => typeof e === 'number')) && long(r.P) < 60); if (!loose.length && !short.length && !R.some((r) => !r.gone && r.e.some((e) => typeof e === 'number'))) break;
     if (go < 2 && loose.length) { const t = new Set(loose); yield* fix((r, e) => t.has(r) && r.e[e] === 'stop' && !r.tried, true); for (const r of loose) if (go) r.tried = true; } else for (const r of loose) drop(r); for (const r of short) if (!r.gone && !R.some((o) => !o.gone && o.e.some((e) => e && e.on === r))) drop(r);
     yield* fix((r, e) => typeof r.e[e] === 'number');
   }
-  const out = R.filter((r) => !r.gone); return out.map((r) => ({ P: r.P, k: r.k, e: r.e.map((e) => (e && e.on ? 'track' : e)), on: r.e.map((e) => (e && e.on ? out.indexOf(e.on) : -1)), cut: r.cut }));
+  const out = R.filter((r) => !r.gone); return out.map((r) => ({ P: r.P, k: r.k, e: r.e.map((e) => (e && e.on ? 'track' : typeof e === 'number' ? 'stop' : e)), on: r.e.map((e) => (e && e.on ? out.indexOf(e.on) : -1)), cut: r.cut }));
 }
 
 // Tracks [a, b, k, x, z, ...] of the map, in tenths of a metre round the point [ox, oz], brought into the frame of the line between a and b

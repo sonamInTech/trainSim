@@ -66,3 +66,12 @@ through the whole road network of the map, from the front of the building to a r
   `python access.py towns <dump> <work> <folder>/segment.parquet` writes `<work>/<CODE>_way.json`, and `pack_towns.py` puts it into the packs (key `w`).
   Dump again, `python access.py keep <dump> <work>` and pack once more: the ways the game had to find by itself are then stored too.
 Where the map has no such road, or tracks lie between, the game looks for a way itself (`world/way.js`).
+
+Every station must reach a main road (class 0 to 2): `node ../audit-access.mjs real` and `towns [part/of]` count the ones that do not. After all other steps:
+- `node hills.mjs [CODE ...]`: hill stations of the classic and network lines. Looks for the way on the finished ground of the game (`climb.mjs`), on both
+  sides of the line, builds it and measures walls of earth and dams; the first clean one goes into the packs and the side into `towns.js`. About four minutes for all.
+- `node doors.mjs ways [CODE ...]`: the other stations without a way (`WAYS`). `node doors.mjs wide`: lanes on the way to the main road become two lanes wide.
+- `node doors.mjs real [CODE ...]` writes `data/real/doors.js` for the real lines (`REAL_WAYS`), `node doors.mjs lanes [line ...]` widens lanes in the sections.
+  A road that has become wide and no longer fits past a yard or a track gets its old width back.
+- `WHERE=1 node ../audit-roads.mjs <line> > found.txt; node bends.mjs found.txt` rounds bends tighter than the road is wide.
+Then all audits: `audit-roads`, `audit-towns`, `audit-land`, `audit-gates`, `audit-bridges`, `audit-platforms`, `audit-tunnels`, `audit-wires`.

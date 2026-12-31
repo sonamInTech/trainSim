@@ -70,7 +70,7 @@ export class Precinct {
   }
   at(X, e) { return [this.o[0] + this.t[0] * X + this.n[0] * e, this.o[1] + this.t[1] * X + this.n[1] * e]; }
   inv(x, z) { const a = x - this.o[0], b = z - this.o[1]; return [a * this.t[0] + b * this.t[1], a * this.n[0] + b * this.n[1]]; }
-  get kind() { return this.rank > 1 ? 2 : this.rank ? 3 : 4; } // class of the road that leads here
+  get kind() { return this.rank ? 2 : 3; } // class of the road that leads here: two lanes of tar, one lane to a halt; never a mere path
   level(X, e) { return this.G.level(...this.at(X, e)); }
   free(X, e, m = 2) { const [x, z] = this.at(X, e), G = this.G; return !G.hut(x, z) && G.wet(x, z) < 0.15 && G.rail(x, z) > 5.5 && Math.abs(G.level(x, z) - this.rail + 0.64) < 2 && !this.lanes.some((l) => { const P = l.P, i = P.length >> 2 << 1; return Math.abs(P[i] - x) + Math.abs(P[i + 1] - z) < 900 && near(P, x, z) < (HALF[l.k] ?? 2) + m; }); }
 
@@ -132,7 +132,23 @@ export class Precinct {
     const n = S[0]; if (n < 6) return; const mX = S[1] / n, me = S[2] / n, my = S[6] / n, xx = S[3] / n - mX * mX + 1, xe = S[4] / n - mX * me, ee = S[5] / n - me * me + 1, xy = S[7] / n - mX * my, ey = S[8] / n - me * my, D = xx * ee - xe * xe, p = clamp((xy * ee - ey * xe) / D, -0.02, 0.02), q = clamp((ey * xx - xy * xe) / D, -0.03, 0.03); this.plane = [my - p * mX - q * me, p, q];
   }
   // height of the land h at (x, z) once the yard is laid
-  lay(h, x, z) { const A = this.plane; if (!A) return h; const [X, e] = this.inv(x, z); if (e < -1 || Math.abs(X) > this.half + 230 || e > this.D + 150) return h; const m = this.beyond(X, e); if (m > 19) return h; const t = 1 - Math.max(0, m - 8) / 11; /* level for 8 m more: the points of the land mesh lie that far apart, and one high point outside would draw grass over the yard */ return h + (A[0] + A[1] * X + A[2] * e - h) * Math.min(1, (e + 1) / 3) * t * t * (3 - 2 * t); }
+  lay(h, x, z) { const A = this.plane; if (!A) return h; const [X, e] = this.inv(x, z); if (e < -1 || Math.abs(X) > this.half + 230 || e > this.D + 150) return h; const m = this.beyond(X, e); const N = this.room || 8; if (m > N + 11) return h; const t = 1 - Math.max(0, m - N) / 11; /* level for 8 m more (12 in the classic towns, room): the points of the land mesh lie that far apart, and one high point outside would draw grass over the yard */ return h + (A[0] + A[1] * X + A[2] * e - h) * Math.min(1, (e + 1) / 3) * t * t * (3 - 2 * t); }
+  // car parks are levelled too, each on a plane of its own (classic towns)
+  flattenLots() {
+    const flats = []; for (const l of this.lots) { if (!'PMCB'.includes(l.kind)) continue; const S = [0, 0, 0, 0, 0, 0, 0, 0, 0]; for (let i = 0; i <= 10; i++) for (let j = 0; j <= 6; j++) { const X = lerp(l.a, l.b, i / 10), e = lerp(l.foot(X), l.top(X), j / 6), y = this.G.level(...l.at(X, e)); S[0]++; S[1] += X; S[2] += e; S[3] += X * X; S[4] += X * e; S[5] += e * e; S[6] += y; S[7] += X * y; S[8] += e * y; }
+      const n = S[0], mX = S[1] / n, me = S[2] / n, my = S[6] / n, xx = S[3] / n - mX * mX + 1, xe = S[4] / n - mX * me, ee = S[5] / n - me * me + 1, xy = S[7] / n - mX * my, ey = S[8] / n - me * my, D = xx * ee - xe * xe, p = clamp((xy * ee - ey * xe) / D, -0.03, 0.03), q = clamp((ey * xx - xy * xe) / D, -0.03, 0.03); flats.push([l, my - p * mX - q * me, p, q]); }
+    if (flats.length) this.flats = flats;
+  }
+  // height of the land h with the car parks laid into it; where two lie side by side the nearer one counts more
+  layLots(h, x, z) {
+    let W = 0, Y = 0, M = 0; for (const [l, y, p, q] of this.flats) { const [X, e] = l.inv(x, z); if (X < l.a - 23 || X > l.b + 23) continue; const c = clamp(X, l.a, l.b), m = Math.max(Math.abs(X - c), e - l.top(c), l.foot(c) - e, 0); if (m > 23) continue; const t = 1 - Math.max(0, m - 12) / 11, w = t * t * (3 - 2 * t), v = w / (0.05 + m * m); W += v; Y += v * (y + p * X + q * e); M = Math.max(M, w); }
+    return W ? h + (Y / W - h) * M : h;
+  }
+  // how much the level of the yard and its car parks counts at (x, z) against the bank of a road: all of it on their own ground, less towards a road outside. hit(x, z): metres to the edge of the nearest road
+  hold(x, z, hit) {
+    const [X, e] = this.inv(x, z); let m = 99; if (this.plane && e > -1 && Math.abs(X) < this.half + 230 && e < this.D + 150) m = this.beyond(X, e); if (this.flats && m > 0) for (const [l] of this.flats) { const [u, v] = l.inv(x, z); if (u < l.a - 23 || u > l.b + 23) continue; const c = clamp(u, l.a, l.b); m = Math.min(m, Math.max(Math.abs(u - c), v - l.top(c), l.foot(c) - v, 0)); }
+    if (m > 23) return 0; const s = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }; return s(23, 12, m) * (m > 0 ? 1 - s(1, 7, m) * (1 - s(0.5, 7, hit(x, z))) : 1);
+  }
   claimed(x, z, w = 0) {
     const [X, e] = this.inv(x, z); if (e < -3 || e > this.D + 130) return false; if (Math.abs(X) < this.half + 2 + w && e < this.e0 + 0.5 + w) return true; for (const q of this.annex) if (Math.abs(X - q.X) < q.w / 2 + 1.5 + w && e < q.e + q.d / 2 + q.apron + w) return true;
     const F = this.front; if (!F) return false; const c = clamp(X, F.a, F.b), o = Math.abs(X - c); return o < w + 0.4 && e > F.foot(c) - 2 - w && e < F.top(c) + w + 0.4;
@@ -146,7 +162,7 @@ export class Precinct {
   // the ways in: where streets reach the yard. If none does, one is laid to the nearest street, square out of the yard and round into the road
   link(list, free) {
     const F = this.front; if (!F) return null; const G = []; let by = null; /* the street that passes nearest: X, middle of it, bare metres between its edge and the yard */ for (const l of list) { for (const i of [0, l.P.length - 2]) { const [X, e] = this.inv(l.P[i], l.P[i + 1]); if (X > F.a - 8 && X < F.b + 8 && e > F.foot(X) && e < F.top(X) + 9) { G.push(clamp(X, F.a + 4, F.b - 4)); by = [0, 0, -9]; } } for (let i = 0; i + 3 < l.P.length; i += 2) for (const t of [0, 0.5]) { const [X, e] = this.inv(lerp(l.P[i], l.P[i + 2], t), lerp(l.P[i + 1], l.P[i + 3], t)); if (X > F.a + 5 && X < F.b - 5 && Math.abs(e - F.top(X)) < HALF[l.k] + 4) { G.push(X); const gap = e - F.top(X) - HALF[l.k]; if (!by || gap < by[2]) by = [X, e, gap, l]; } } }
-    this.linked = true; G.sort((p, q) => p - q); if (G.length) { const lo = G[0], hi = G.at(-1); F.gates = hi - lo > 30 ? [lerp(lo, hi, 0.1), lerp(lo, hi, 0.9)] : [(lo + hi) / 2]; if (by && by[2] > 0.6) { F.gates = [by[0]]; return { k: this.rank > 1 ? 2 : 3, P: [...this.at(by[0], F.top(by[0]) - 1.4), ...this.at(by[0], by[1])] }; } return null; }
+    this.linked = true; G.sort((p, q) => p - q); if (G.length) { const lo = G[0], hi = G.at(-1); F.gates = hi - lo > 30 ? [lerp(lo, hi, 0.1), lerp(lo, hi, 0.9)] : [(lo + hi) / 2]; if (by && by[2] > 0.6) { F.gates = [by[0]]; return { k: this.kind, P: [...this.at(by[0], F.top(by[0]) - 1.4), ...this.at(by[0], by[1])] }; } return null; }
     const C = []; for (const u of this.drawn ? [0.5] : [0.5, 0.3, 0.7, 0.12, 0.88]) { const X = lerp(F.a, F.b, u), e = F.top(X); if (e < F.foot(X) + 5) continue; const [x, z] = this.at(X, e); for (const l of list) if (l.k < 4) for (let i = 0; i + 1 < l.P.length; i += 2) { const d = Math.hypot(l.P[i] - x, l.P[i + 1] - z) * (1 + Math.abs(u - 0.5) * 0.3), [, f] = this.inv(l.P[i], l.P[i + 1]); if (d < 230 && f > e - 12) C.push([d, X, e, l.P[i], l.P[i + 1]]); } }
     C.sort((p, q) => p[0] - q[0]); let last = null, n = 0; for (const [, X, e, x1, z1] of C) { if (last && Math.hypot(last[0] - x1, last[1] - z1) < 9 && last[2] === X) continue; last = [x1, z1, X]; if (++n > 60) break; const A = this.at(X, e - 1.4), B = this.at(X, e + 6), h = Math.min(60, Math.hypot(x1 - B[0], z1 - B[1]) * 0.45), T = [B[0] + this.n[0] * h, B[1] + this.n[1] * h], m = Math.max(3, Math.round(Math.hypot(x1 - B[0], z1 - B[1]) / 6)), O = [...A];
       for (let i = 0; i <= m; i++) { const t = i / m, a = (1 - t) ** 2, b = 2 * t * (1 - t), c = t * t; O.push(a * B[0] + b * T[0] + c * x1, a * B[1] + b * T[1] + c * z1); } let ok = true; for (let i = 2; ok && i < O.length - 2; i += 2) { const [q, f] = this.inv(O[i], O[i + 1]); if (free && !free(O[i], O[i + 1]) && !(Math.abs(q - X) < 4 && f < e + 8) || i > 3 && F.inside(q, f)) ok = false; } if (ok) { F.gates = [X]; return { k: this.kind, P: O }; } }

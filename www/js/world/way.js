@@ -10,7 +10,7 @@ const key = (a, b) => (a + 32768) * 65536 + b + 32768;
 // The class of a side road: never wider than the road it joins at its end, or its end sticks out beyond that road as a round bulge.
 // lines: [{ k, P }], k: its own class. A path across the fields does not make a drive to a station a path as well
 export function joinClass(P, lines, k) {
-  const x = P.at(-2), z = P.at(-1); let m = 100, o = k; for (const l of lines) for (let i = 0; i + 3 < l.P.length; i += 2) { const ux = l.P[i + 2] - l.P[i], uz = l.P[i + 3] - l.P[i + 1], t = clamp(((x - l.P[i]) * ux + (z - l.P[i + 1]) * uz) / (ux * ux + uz * uz || 1), 0, 1), d = (l.P[i] + ux * t - x) ** 2 + (l.P[i + 1] + uz * t - z) ** 2; if (d < m) { m = d; o = l.k; } } return Math.max(k, Math.min(o, 3));
+  const x = P.at(-2), z = P.at(-1), D = []; let m = 100, o = k; for (const l of lines) for (let i = 0; i + 3 < l.P.length; i += 2) { const ux = l.P[i + 2] - l.P[i], uz = l.P[i + 3] - l.P[i + 1], t = clamp(((x - l.P[i]) * ux + (z - l.P[i + 1]) * uz) / (ux * ux + uz * uz || 1), 0, 1), d = (l.P[i] + ux * t - x) ** 2 + (l.P[i + 1] + uz * t - z) ** 2; if (d < 100) D.push(d, l.k); if (d < m) { m = d; o = l.k; } } for (let i = 0; i < D.length; i += 2) if (Math.sqrt(D[i]) < Math.sqrt(m) + 1.5) o = Math.min(o, D[i + 1]); /* where several meet the widest counts */ return Math.max(k, Math.min(o, 3));
 }
 export class RoadMap {
   constructor(lines) { this.H = new Map(); this.q = {}; for (const l of lines) this.add(l); }
