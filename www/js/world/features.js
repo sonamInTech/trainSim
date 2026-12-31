@@ -1,7 +1,7 @@
 import { crossBend, roadDAt } from './roadShape.js';
 import { roadRows, sampleRoad, ribbonGeometry } from './roadRibbon.js';
 import { photo, weather } from './photo.js';
-import { waterStrip } from './waterways.js';
+import { waterStrip, weir } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
 import { nearWater } from './waterways.js';
 // Line-side features: colour-light signals, boards, level crossings, bridges, tunnels,
@@ -675,9 +675,9 @@ export function canalChunk(path,ground,s0,s1,canal) {
     start=Math.max(start,right);
   }
   if(start<b) spans.push([start,b]);
-  function gate(s) {
+  function gate(s,open) {
     const p=path.world(s,d,-.96);
-    batch.add(box(.55,1.75,7.8),lining,p.x,p.y,p.z,0,-p.h,0);
+    if(!open) batch.add(box(.55,1.75,7.8),lining,p.x,p.y,p.z,0,-p.h,0);
     for (const e of [-2.65,2.65]) {
       const v=path.world(s,d+e,-.12);
       batch.add(box(.21,1.6,.21),fm().steel,v.x,v.y,v.z,0,-p.h,0);
@@ -687,7 +687,7 @@ export function canalChunk(path,ground,s0,s1,canal) {
   for(const [left,right] of spans) {
     const lo=Math.max(left,s0),hi=Math.min(right,s1);
     if(hi<=lo || right-left<10) continue;
-    if(lo===left) gate(lo);
+    if(lo===left) gate(lo,canal.m && left===a);
     if(hi===right) gate(hi);
     // Precast coping joints and field-side outlets.
     for(let s=Math.ceil(lo/6)*6; s<hi; s+=6) {
@@ -707,6 +707,18 @@ export function canalChunk(path,ground,s0,s1,canal) {
       g.add(waterStrip(lo,hi,4,3,(s,t)=>{
         const [w,h]=profile[Math.round(t*3)];
         return path.world(s,d+side*w,h);
+      },lining));
+    }
+  }
+  // the weir at its end: over it the water runs down into the main canal, between walls that step down with it
+  if(canal.m && a>s0 && canal.m<s1) {
+    const lo=Math.max(s0,canal.m),hi=Math.min(s1,a),H=(s)=>weir(canal,s);
+    g.add(waterStrip(lo,hi,.7,1,(s,t)=>path.world(s,d+(2*t-1)*2.99,H(s)),fm().river));
+    for(const side of [-1,1]) {
+      const profile=[[2.35,-.86],[3.0,.62],[3.45,.62],[4.6,-1.6]];
+      g.add(waterStrip(lo,hi,.7,3,(s,t)=>{
+        const [w,h]=profile[Math.round(t*3)];
+        return path.world(s,d+side*w,H(s)+h);
       },lining));
     }
   }

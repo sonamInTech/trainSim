@@ -14,6 +14,7 @@ if len(sys.argv)>3:
     else: ST=[s for s in ST if s['code'] in sys.argv[3].split(',')]
 DS=[round(i//2*17.3+i%2*5.3,2) for i in range(26)] # www/js/world/stationTracks.js
 PLAT=json.load(open(HERE+'/platforms.json')) if os.path.exists(HERE+'/platforms.json') else {} # the real number of platforms: [number, where from]
+AT=dict(NDLS=-93.,KGP=23.,GTL=32.) # place of the first line where the fit chose the wrong half of a big yard: read off the satellite picture, so that the building stands at its forecourt
 def plats(n,right=0):
     P=[(-9.5,-1.64)]
     if right and n>2 and n%2==0: return plats(n)+[(DS[n-1]+1.64,DS[n-1]+9.5)] if plats(n)[-1][1]<DS[n-1] else plats(n)
@@ -183,7 +184,9 @@ def one(st):
         for o in np.arange(g[0]-12,g[-1]+12.1-(DS[n-1] if len(g)>n else 0)*.5,.5):
             t=D+o;m=sum(min(8,min(abs(x-y) for y in g))*.7 for x in t)+sum(min(8,min(abs(x-y) for y in t))*.9 for x in g)+sum(min(8,min(abs(w-q-o) for q in Q)) for w in want)*1.1+sum(3 if min(abs(w-q-o) for w in want)>8 else 0 for q in Q)+abs(n-pub)*(3 if big else 2)+(1.6*min(14,abs((want[-1]-Q[-1]-o) if side else (want[0]-Q[0]-o))) if why!='-' else 0)
             if best is None or m<best[0]-1e-6: best=(m,n,float(o))
-    m,n,o=best;W=DS[n-1]
+    m,n,o=best
+    if code in AT: o=AT[code]
+    W=DS[n-1]
     # where platform 1 lies: asked of the names of the platforms on the map, else beside the building
     nos=[(float(np.median(sd(xy(shapely.get_coordinates(shapely.from_wkb(q['geometry']))))[:,1])),np.mean([int(x) for x in re.findall(r'\d+',(q['names'] or {}).get('primary') or '') if int(x)<30] or [0])) for q in inf if q['class']=='platform' and re.search(r'\d',(q['names'] or {}).get('primary') or '')]
     nos=[(v,k) for v,k in nos if k and o-14<v<o+W+14];num=int(side)

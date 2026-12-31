@@ -1,6 +1,6 @@
 // All coordinates here are in the railway alignment frame, in metres.
 // The bank, water surface and scenery exclusion use the same centreline.
-import { THREE, lerp, smooth, rng } from '../lib/util.js';
+import { THREE, lerp, smooth, clamp, rng } from '../lib/util.js';
 import { dominantRegionAt } from './route.js';
 
 export function crossing(br,d) {
@@ -57,6 +57,11 @@ export function riverSection(reach,s) {
   return {center,width,fade};
 }
 
+// A canal beside the line ends in the main canal, over a weir: its water level, from the rails, between c.a (above) and c.m (below)
+export function weir(c,s) {
+  const u = clamp((c.a-s)/(c.a-c.m),0,1);
+  return -.96-(c.drop)*(.12*smooth(.02,.12,u)+.4*smooth(.14,.26,u)+.36*smooth(.5,.62,u)+.12*smooth(.8,1,u));
+}
 export function waterwayHeight(ground,s,d,trackY,h) {
   if (Math.abs(d)>20 && Math.abs(d)<175) for (const reach of ground.rivers) {
     if (s<reach.a || s>reach.b || d*reach.side<20 || Math.abs(d)>175) continue;
@@ -70,6 +75,7 @@ export function waterwayHeight(ground,s,d,trackY,h) {
   }
   for (const c of ground.canals) {
     const offset = Math.abs(d-c.d);
+    if (c.m && s>c.m && s<c.a && offset<6) h = Math.min(h,lerp(trackY+weir(c,s)-.9,h,smooth(3.2,5.6,offset)));
     if (s<c.a || s>c.b || offset>=6 || c.gaps.some(([a,b])=>s>a && s<b)) continue;
     h = lerp(trackY-1.85,h,smooth(2.6,5.2,offset));
   }

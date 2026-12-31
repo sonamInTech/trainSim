@@ -92,7 +92,7 @@ export class World {
       for (const c of this.route.crossings) gaps.push([c - 14, c + 14]);
       for (const [ra, rb, rd] of this.route.roads) if (Math.abs(rd - d) < 14) gaps.push([ra - 10, rb + 10]);
       for (const o of this.route.bridges) if (o !== br) gaps.push([o.s - o.len / 2 - 20, o.s + o.len / 2 + 20]);
-      if (b > a + 200) this.canals.push({ a, b, d, gaps:gaps.sort((x,y)=>x[0]-y[0]) });
+      if (b > a + 200) this.canals.push({ a, b, d, gaps:gaps.sort((x,y)=>x[0]-y[0]), m: gaps.some(([p, q]) => p < a + 12 && q > a - 18) ? 0 : br.s + 8, drop: this.path.at(a, {}).y - 0.96 - (this.path.at(br.s, {}).y - br.depth + 1.3) });
     }
     this.ground.canals = this.canals;
     // Named waterfalls and extra scenic falls share one streamable model.
@@ -180,7 +180,7 @@ export class World {
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 78 && Math.abs(d - vd) < 62) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 44 && Math.abs(d - hd) < 36) return true;
     if (this.onFlyover(s, d) || this.townHas(s, d, false) || this.inTown(s, d)) return true;
-    for (const c of this.canals) if (s > c.a && s < c.b && Math.abs(d - c.d) < 7) return true;
+    for (const c of this.canals) if (s > (c.m || c.a) && s < c.b && Math.abs(d - c.d) < 7) return true;
     for (const st of this.layout.stations) if (s > st.s0 - 60 && s < st.s1 + 60 && (this.land ? d > stationLand(st)[0] - 8 && d < stationLand(st)[1] + 6 : d > -leftReach(st) - 60 && d < Math.max(70, (st.rightMax || 9.5) + 12))) return true;
     for (const [a, b, rd] of this.route.roads) if (s > a && s < b && Math.abs(d - rd) < 9) return true;
     for (const c of this.route.crossings) if (Math.abs(s - c) < 10 || Math.abs(s - c) < 18 && ad < 28) return true;
@@ -211,7 +211,7 @@ export class World {
     { const wg = yield* this.walls.chunkGen(s0, s1); this.nearParts(wg, i); g.add(wg); } yield;
     for (const reach of this.ground.rivers) if (reach.b>s0 && reach.a<s1)
       g.add(riverChunk(P,reach,Math.max(s0,reach.a),Math.min(s1,reach.b),featureMats().river));
-    for (const c of this.canals) if (c.b > s0 && c.a < s1) g.add(canalChunk(P, this.ground, Math.max(c.a, s0), Math.min(c.b, s1), c));
+    for (const c of this.canals) if (c.b > s0 && (c.m || c.a) < s1) g.add(canalChunk(P, this.ground, Math.max(c.m || c.a, s0), Math.min(c.b, s1), c));
     for (const [ws, side] of this.waterfalls) if (inside(ws)) { const wf = buildWaterfall(P, this.ground, ws, side); g.add(wf); const e = { pos: wf.userData.mist, rate: 9, spread: 5, rise: 0.8, s0: 2, s1: 9, life: 4, alpha: 0.22, shade: 0.95 }; this.smoke.emitters.add(e); dyn.push(['smoke', e]); }
     for (const st of this.layout.stations) if (inside(st.s)) { yield; const own = ownStation(st), api = yield* buildStationGen(own.at ? offsetPath(P, own.at) : P, own.st, st.region || (this.region === 'grand' ? dominantRegionAt(R, st.s) : this.region), st.index + 1, { lineD: LINE_DS, exit: this.townLand ? (q, s, d, dir) => this.townLand.exit(st, s, d + own.at, dir) : null, wired: this.net.wire, posts: this.net.platformPosts(st).map(([s, d]) => [s, d - own.at]), front: () => (this.townLand || this.land)?.front?.(st) }); if (own.at) { const board = api.board; api.board = (d, train) => board(d - own.at, train); api.st = st; } yield; const bk = yield* bakeStaticGen(api.group); (this.bakeLog ||= []).push(['station ' + st.id, bk.before, bk.after]); api.group.name = 'station ' + st.id; g.add(api.group); for (const q of api.group.userData.near) this.nearParts(q, i); if (this.land) { yield; const yg = yield* realYardGen(this, st); yg.name = 'forecourt'; this.nearParts(yg, i); g.add(yg); } this.stations.set(st.index, api); dyn.push(['st', st.index]); yield; }
     for (const sg of this.net.signals) if (inside(sg.s)) { const api = buildSignal(P, sg, this.net.routes); g.add(api.group); this.signals.set(sg.id, api); dyn.push(['sig', sg.id]); }
@@ -263,7 +263,7 @@ export class World {
     if (T.length && !over && this.ground.onCut(s, d)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 70 && Math.abs(d - vd) < 56) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 42 && Math.abs(d - hd) < 34) return true;
-    for (const c of this.canals) if (s > c.a - 2 && s < c.b + 2 && Math.abs(d - c.d) < 5.5) return true;
+    for (const c of this.canals) if (s > (c.m || c.a) - 2 && s < c.b + 2 && Math.abs(d - c.d) < 5.5) return true;
     if (this.onFlyover(s, d) || this.townHas(s, d, true) || this.inTown(s, d, 24)) return true;
     if (coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations) > -42) return true;
     return false;
