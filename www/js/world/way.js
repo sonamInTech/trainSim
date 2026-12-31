@@ -7,6 +7,11 @@ const CELL = 32, WIDE = [5.4, 4.2, 3.2, 2.2, 1.5];
 const key = (a, b) => (a + 32768) * 65536 + b + 32768;
 
 // the roads one may end on, in squares so that the nearest is found quickly. lines: [{ k, P: [x, z, ...] }]
+// The class of a side road: never wider than the road it joins at its end, or its end sticks out beyond that road as a round bulge.
+// lines: [{ k, P }], k: its own class. A path across the fields does not make a drive to a station a path as well
+export function joinClass(P, lines, k) {
+  const x = P.at(-2), z = P.at(-1); let m = 100, o = k; for (const l of lines) for (let i = 0; i + 3 < l.P.length; i += 2) { const ux = l.P[i + 2] - l.P[i], uz = l.P[i + 3] - l.P[i + 1], t = clamp(((x - l.P[i]) * ux + (z - l.P[i + 1]) * uz) / (ux * ux + uz * uz || 1), 0, 1), d = (l.P[i] + ux * t - x) ** 2 + (l.P[i + 1] + uz * t - z) ** 2; if (d < m) { m = d; o = l.k; } } return Math.max(k, Math.min(o, 3));
+}
 export class RoadMap {
   constructor(lines) { this.H = new Map(); this.q = {}; for (const l of lines) this.add(l); }
   add(l) { const P = l.P; for (let i = 0; i + 3 < P.length; i += 2) { const x0 = Math.min(P[i], P[i + 2]) - CELL, x1 = Math.max(P[i], P[i + 2]) + CELL, z0 = Math.min(P[i + 1], P[i + 3]) - CELL, z1 = Math.max(P[i + 1], P[i + 3]) + CELL; for (let a = Math.floor(x0 / CELL); a <= x1 / CELL; a++) for (let b = Math.floor(z0 / CELL); b <= z1 / CELL; b++) { const k = key(a, b); let L = this.H.get(k); if (!L) this.H.set(k, (L = [])); L.push(l, i); } } }
