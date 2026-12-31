@@ -117,11 +117,13 @@ export function buildEntrance(frame, st, bays, S, boardDecal) {
     const lines = [[st.hi,FONT.dev],[st.name.toUpperCase(),FONT.bar]];
     const board = mithila ? boardDecal(lines,6.2,2.8,'#fff8e7','#ac1f24')
       : boardDecal(lines,small?4.8:7,small?1.5:2.2);
-    board.position.set(0,mithila?8.72:small?5.99:7.46,mithila ? -D/2+side*.16 : at(.32)); board.rotation.y=side===1 ? 0 : Math.PI;
+    board.position.set(0,mithila?8.72:small?6.44:7.46,mithila ? -D/2+side*.16 : at(.32)); board.rotation.y=side===1 ? 0 : Math.PI;
     frame.add(board);
   }
   if (mithila) { b.build(frame); return frame; }
-  const W = small ? 6 : L, H = small ? 1.4 : 3.6;
+  const W = small ? 6 : L, H = small ? 1.85 : 3.6;
+  // the halt stands on a plinth: steps down to its yard
+  if (small) for (let i = 1; i <= 12; i++) block(0, 1.4 - i * .16 - .6, -D - 2.5 - i * .3 + .15, 5.6, 1.2, .3, i & 1 ? '#a59d8d' : '#99917f');
   block(0,5.5+H/2,-D/2,W,H,D+.46,plaster);
   block(0,5.5+H,-D/2,W+.7,.22,D+1,junction ? plaster : trim);
   if (!small) for (const x of [-10,-6,6,10]) {

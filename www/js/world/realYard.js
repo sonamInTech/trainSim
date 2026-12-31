@@ -12,10 +12,7 @@ import { precinctGen } from './precinctBuild.js';
 import { plantTrees } from './nature.js';
 
 export function* realYardGen(world, st) {
-  const g = new THREE.Group(), land = world.land; if (st.size === 'halt' || st.category === 'rural_halt') {
-    if (land.sidings) yield* yardDetail(world,st,g,[]);
-    return g;
-  }
+  const g = new THREE.Group(), land = world.land;
   const region = land.styleAt({ x: st.lx, z: st.lz }).reg, S = cityLook(st, region), Q = land.yard(st), B = new Builder({ tile: 260 }), shadows = world.gfx.shadows !== 'off'; if (!Q) return g;
   // planned one by one, like the yards of the classic lines, and joined to a road by land.layDrives
   yield* precinctGen(Q, { g, path: world.path, B, land, S, reg: region, lite: world.lite, shadows, up: 0.17 });

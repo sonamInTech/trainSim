@@ -83,6 +83,7 @@ export class RealLand {
       S.sq.push(q); }
     D.lush = true;
     for (const q of S.sq) this.sq.set(key(q.a, q.b), q); this.last = null; this.moved = true;
+    for (const c of this.cells.values()) if (c.list.length && S.sq.some((q) => c.x < q.x0 + Q && c.x + 500 > q.x0 && c.z < q.z0 + Q && c.z + 500 > q.z0)) { yield; for (const h of c.list) this.stand(h); } // houses of the section before that stand on this land
     // room for the landmarks: nothing else grows or stands there
     for (const i of this.route.icons || []) { const R = i.r || 0; if (!S.sq.some((q) => i.x > q.x0 - R && i.x < q.x0 + Q + R && i.z > q.z0 - R && i.z < q.z0 + Q + R)) continue; S.icons.push(i); for (let u = -R; u <= R; u += 9) for (let v = -R; v <= R; v += 9) if (u * u + v * v < R * R) this.mark(i.x + u, i.z + v); if (i.l && !this.fields.includes(i)) { const c = Math.cos(i.a) * i.l / 2, s = -Math.sin(i.a) * i.l / 2; i.h0 = this.raw(i.x - c, i.z - s); i.h1 = this.raw(i.x + c, i.z + s); this.fields.push(i); } if (i.l) for (let u = -i.l / 2; u <= i.l / 2; u += 9) for (let v = -465; v <= 60; v += 9) if (v > -130 || u > i.l * 0.15 && u < i.l * 0.36) this.mark(i.x + u * Math.cos(i.a) + v * Math.sin(i.a), i.z - u * Math.sin(i.a) + v * Math.cos(i.a)); }
     if (this.ponds) yield* this.ponds.attach(S);
@@ -112,7 +113,7 @@ export class RealLand {
       const seen = new Map(), land = st.side ? [-12.5, st.rightMax + 35] : [-41, st.rightMax + 4], bar = (s, d) => { const k = Math.round(s / 3) * 1024 + Math.round((d + 700) / 2.5); let v = seen.get(k); if (v === undefined) seen.set(k, v = this.barred(st, s, d)); return v; };
       const runs = yield* yardOf({ net: this.net, route: this.route, path: P }, st, T, { s0: a, s1: b }, land, bar); yield* this.yards.add(st.index, runs, (s, d, x, z) => this.ground0(x, z)); this.sidings.runs.set(st.id, runs); this.stale = true;
       // houses, pillars and squares of land made before the tracks were known
-      for (const c of this.cells.values()) { if (!c.list.length && !c.piers.length) continue; yield; const l = c.list.filter((h) => this.yards.near(h.x, h.z, Math.hypot(h.l, h.w) / 2 + 3) > Math.min(h.l, h.w) / 2 + 3), q = c.piers.filter((p) => this.yards.near(p.x, p.z, 5) > 4.2); if (l.length < c.list.length) { this.drop(c, 'near'); this.drop(c, 'far'); c.list = l; } if (q.length < c.piers.length) { this.drop(c, 'major'); this.drop(c, 'minor'); c.piers = q; } }
+      for (const c of this.cells.values()) { if (!c.list.length && !c.piers.length) continue; yield; const l = c.list.filter((h) => { const r = Math.hypot(h.l, h.w) / 2 + 4, d = this.yards.near(h.x, h.z, r); return d >= r || d > Math.min(h.l, h.w) / 2 + 3 && !this.astride(h); }), q = c.piers.filter((p) => this.yards.near(p.x, p.z, 5) > 4.2); if (l.length < c.list.length) { this.drop(c, 'near'); this.drop(c, 'far'); c.list = l; } if (q.length < c.piers.length) { this.drop(c, 'major'); this.drop(c, 'minor'); c.piers = q; } }
       { const Q = this.yard(st), w = Q && P.world(Q.s, Q.line, 0); if (Q) for (const [, t] of this.tiles) if (t.mesh && Math.hypot(t.x + t.size / 2 - w.x, t.z + t.size / 2 - w.z) < t.size * 0.75 + 130) t.old = true; }
       for (const [, t] of this.tiles) if (t.mesh && this.yards.near(t.x + t.size / 2, t.z + t.size / 2, t.size * 0.75) < 1e9) t.old = true;
     }
@@ -142,8 +143,15 @@ export class RealLand {
   }
   // where on the line a point lies: { s, d } or null when it is further off than 600 m
   onField(i, x, z) { const c = Math.cos(i.a), s = Math.sin(i.a), u = (x - i.x) * c - (z - i.z) * s, v = (x - i.x) * s + (z - i.z) * c; return Math.abs(u) < i.l / 2 + 60 && v < 66 && (v > -135 || u > i.l * 0.14 && u < i.l * 0.37 && v > -475); }
+  // the same where the map of the place is not there yet: houses and roads reach over the end of their section, and every one of them
+  // has to know the track there. The line in steps of 40 m, by squares of 640 m
+  nearest(x, z) {
+    const P = this.path, C = 640; if (!this.trail) { this.trail = new Map(); for (let j = 0; j <= this.n10; j += 4) { const a = Math.floor(P.X[j * 10] / C), b = Math.floor(P.Z[j * 10] / C); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const k = key(a + u, b + v), l = this.trail.get(k); if (l) l.push(j); else this.trail.set(k, [j]); } } }
+    const L = this.trail.get(key(Math.floor(x / C), Math.floor(z / C))); if (!L) return -1; let b = -1, bd = C * C; for (const j of L) { const dx = x - P.X[j * 10], dz = z - P.Z[j * 10], d = dx * dx + dz * dz; if (d < bd) { bd = d; b = j; } } if (b < 0) return -1;
+    let i = b; for (let q = Math.max(0, b - 3); q <= Math.min(this.n10, b + 3); q++) { const dx = x - P.X[q * 10], dz = z - P.Z[q * 10], d = dx * dx + dz * dz; if (d < bd) { bd = d; i = q; } } return i;
+  }
   near(x, z) {
-    const g = this.square(x, z); if (!g) return null; const i0 = g.idx[Math.min(191, (z - g.z0) / 20 | 0) * 192 + Math.min(191, (x - g.x0) / 20 | 0)]; if (i0 < 0) return null; const P = this.path; let i = i0, bd = 1e12;
+    const g = this.square(x, z), i0 = g ? g.idx[Math.min(191, (z - g.z0) / 20 | 0) * 192 + Math.min(191, (x - g.x0) / 20 | 0)] : this.nearest(x, z); if (i0 < 0) return null; const P = this.path; let i = i0, bd = 1e12;
     for (let q = Math.max(0, i0 - 3); q <= Math.min(this.n10, i0 + 3); q++) { const dx = x - P.X[q * 10], dz = z - P.Z[q * 10], d = dx * dx + dz * dz; if (d < bd) { bd = d; i = q; } }
     let p = P.at(i * 10, this.p), s = clamp(i * 10 + (x - p.x) * Math.cos(p.h) + (z - p.z) * Math.sin(p.h), 0, P.length - 1.01); p = P.at(s, p); s = clamp(s + (x - p.x) * Math.cos(p.h) + (z - p.z) * Math.sin(p.h), 0, P.length - 1.01); p = P.at(s, p);
     this.q.s = s; this.q.d = -(x - p.x) * Math.sin(p.h) + (z - p.z) * Math.cos(p.h); return this.q;
@@ -179,12 +187,19 @@ export class RealLand {
   // the yard before a station's building, planned as on the classic lines (precinct.js) once the land, the roads and the sidings round it
   // are there. A few stations of Bihar were drawn after the satellite picture and keep their own building and forecourt (ownHouse)
   yard(st) {
-    if (st.pre) return st.pre[0]; if (!this.sidings.runs.has(st.id) || st.size === 'halt' || st.category === 'rural_halt') return null; const P = this.path, net = this.net, lanes = this.lines(st, 620, 4);
+    if (st.pre) return st.pre[0]; if (!this.sidings.runs.has(st.id)) return null; const P = this.path, net = this.net, lanes = this.lines(st, 620, 4);
     const own = (x, z) => this.near(x, z) || { s: st.s, d: 1e3 }, ground = { path: P, level: (x, z) => this.surface(x, z), wet: (x, z) => (this.ponds && Number.isFinite(this.ponds.at(x, z)) ? 1 : this.wet(x, z)), rail: (x, z) => { const q = own(x, z); return officeAt(st, q.s, q.d, 2) ? 0 : Math.min(net.nearTrack(q.s, q.d), Math.abs(q.d), this.yards.near(x, z, 14)); }, hut: (x, z) => { const g = this.square(x, z), q = own(x, z); return !g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0 || officeAt(st, q.s, q.d, 2); } };
     const Q = new Precinct({ st, region: st.region || dominantRegionAt(this.route, st.s), ground, lanes, code: st.code || st.id, own: this.ownHouse(st) }); Q.flatten(); st.pre = [Q, null]; return Q;
   }
+  // planned, and joined to its road if there is one
+  yardReady(st) { if (!this.sidings.runs.has(st.id)) return false; const Q = this.yard(st); return !Q || !(Q.front || Q.apron) || st.way !== undefined; }
+  // how far the steps of a footbridge at s have to go to reach the yard or a street; null: there is nothing to go to. side: -1 left, 1 right
+  exit(st, s, d, side) {
+    if (!this.yardReady(st)) return undefined; const F = this.yard(st), y0 = this.path.at(s, {}).y - 0.64; for (let e = 1; e < 62; e++) { const { x, z } = this.path.world(s, d + side * e, 0); if (F?.front && F.front.inside(...F.inv(x, z))) return e + 1; const h = this.roads.hit(x, z); if (h < 0) return e; if (Math.abs(this.surface(x, z) - y0) > 0.9) return null; if (h < 2.6) continue; if (e > 3 && this.isTaken(x, z) || this.yards.near(x, z, 4) < 4 || this.wet(x, z) > 0.2 || this.ponds && Number.isFinite(this.ponds.at(x, z))) return null; } return null;
+  }
   // the buildings of biharEntrance.js: how they stand, and the paved ground some of them bring along
   ownHouse(st) {
+    if (entranceBays(st) === 3) return { half: stationHalf(st), D: 8.5, ds: 0, line: st.side ? turnShift(st) + 12 : -12 }; /* a halt of the two lines of Bihar: its yard is planned like any other */
     if (entranceBays(st)) { const spj = st.id === 'SPJ', step = spj ? 21.4 : 16.5; return { half: stationHalf(st), D: step, ds: 0, line: st.side ? turnShift(st) + 12 : -12, front: { half: spj ? 54 : 44, e0: step + 2.5, e1: 33, y: this.path.at(st.s, {}).y - 0.62 } }; }
     const L = st.side && st.site?.offices?.length ? [...st.site.lots].sort((a, b) => (b[1] - b[0]) * (b[3] - b[2]) - (a[1] - a[0]) * (a[3] - a[2]))[0] : null; return L ? { half: (L[1] - L[0]) / 2, D: L[3] - L[2], ds: (L[0] + L[1]) / 2, line: L[2] } : null;
   }
@@ -215,14 +230,14 @@ export class RealLand {
   }
   // no house of the map stands in the yard of a station or in its offices
   *clearYards() {
-    for (const st of this.layout.stations) { const Q = st.size !== 'halt' && this.secs.has(Math.min(this.data.n - 1, Math.floor(st.s / SEC))) ? this.yard(st) : null; if (!Q || !(Q.front || Q.apron)) continue;
+    for (const st of this.layout.stations) { const Q = this.secs.has(Math.min(this.data.n - 1, Math.floor(st.s / SEC))) ? this.yard(st) : null; if (!Q || !(Q.front || Q.apron)) continue;
       for (const c of this.cells.values()) { if (!c.list.length || c.swept?.has(st) || Math.hypot(c.x + 250 - Q.o[0], c.z + 250 - Q.o[1]) > 560) continue; (c.swept ||= new Set()).add(st); yield;
         let moved = false; const free = (h, x, z) => { const p = Math.cos(h.a), q = Math.sin(h.a), n = Math.max(2, Math.ceil(h.l / 4)), m = Math.max(2, Math.ceil(h.w / 4)); for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const u = h.l * (i / n - 0.5), v = h.w * (j / m - 0.5); if (Q.claimed(x + u * p - v * q, z + u * q + v * p, 0.6)) return false; } return true; }, l = c.list.flatMap((h) => { if (Math.hypot(h.x - Q.o[0], h.z - Q.o[1]) > 190 || free(h, h.x, h.z)) return [h]; if (!h.k) return []; /* a temple steps aside: away from the building, to the edge of the yard */
           for (let e = 1; e < 20; e++) { const x = h.x + Q.n[0] * e, z = h.z + Q.n[1] * e; if (free(h, x, z) && this.roads.houseGap(x, z, h.l, h.w, h.a) >= 1.15) { moved = true; return [{ ...h, x, z }]; } } return []; });
         if (moved || l.length < c.list.length) { this.drop(c, 'near'); this.drop(c, 'far'); c.list = l; } } }
   }
   // the yard as the building meets it: how high it lies there and how far the steps may reach
-  front(st) { const P = this.yard(st); return P && P.rank ? { yard: P.level(0, P.D + 3) + 0.17 - P.rail, room: P.e0 - P.D } : null; }
+  front(st) { const P = this.yard(st); return P && (P.rank || P.front) ? { yard: P.level(0, P.D + 3) + 0.17 - P.rail, room: P.e0 - P.D } : null; }
   // the coarse mesh of the land lies a little lower under a paved yard, so that none of its triangles comes up through the paving
   levelled(h, x, z, s, d) { if (Math.abs(d) > 210) return h; for (const st of this.layout.stations) if (st.pre && Math.abs(s - st.s) < st.platLen / 2 + 240) h = st.pre[0].lay(h, x, z); return h; }
   sink(x, z, q) { if (!q || Math.abs(q.d) > 190) return 0; for (const st of this.layout.stations) if (st.pre && Math.abs(q.s - st.s) < st.platLen / 2 + 200 && st.pre[0].claimed(x, z, -0.3)) return 0.2; return 0; }
@@ -313,6 +328,8 @@ export class RealLand {
   }
   /* ---------- houses ---------- */
   // by squares of 500 m; every house keeps its number, so it looks the same from afar and close by
+  // does a siding run through this house, or come close to it?
+  astride({ x, z, l, w, a }) { const c = Math.cos(a), s = Math.sin(a), n = Math.max(2, Math.ceil(l / 4)), m = Math.max(2, Math.ceil(w / 4)); for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const u = l * (i / n - 0.5), v = w * (j / m - 0.5); if (this.sidings.close(x + u * c - v * s, z + u * s + v * c)) return true; } return false; }
   *sortHouses(D, S) {
     const posts = D.pts.filter((p) => p[0] >= 20);
     for (let i = 0; i < D.bn; i++) {
@@ -345,16 +362,16 @@ export class RealLand {
       }
       if (this.sidings || (q && Math.abs(q.d)<90)) {
         const c=Math.cos(a), s=Math.sin(a);
-        let blocked=false;
-        for (const u of [-.5,0,.5]) for (const v of [-.5,0,.5]) {
-          const px=x+u*l*c-v*w*s, pz=z+u*l*s+v*w*c;
+        let blocked=false; const nu=Math.max(2,Math.ceil(l/4)), nv=Math.max(2,Math.ceil(w/4)); // a siding may run through a long building
+        for (let iu=0;iu<=nu && !blocked;iu++) for (let iv=0;iv<=nv && !blocked;iv++) {
+          const u=iu/nu-.5, v=iv/nv-.5, px=x+u*l*c-v*w*s, pz=z+u*l*s+v*w*c;
           if (this.sidings?.close(px,pz) || (q && Math.abs(q.d)<90 && this.roads.rail(px,pz)<4.2)) blocked=true;
         }
         if (blocked) continue;
       }
-      this.cellAt(S, x, z).list.push({ i: D.k * 20011 + i, x, z, l, w, a, k: h.k, f: h.f, off: q ? Math.abs(q.d) : 700, s: q ? q.s : 0 }); const c = Math.cos(a), s = Math.sin(a);
-      for (let e = -l / 2; e <= l / 2 + 0.1; e += Math.max(5, l / 6)) for (const v of [-w / 2 - 1, 0, w / 2 + 1]) this.mark(x + e * c - v * s, z + e * s + v * c); }
+      this.cellAt(S, x, z).list.push({ i: D.k * 20011 + i, x, z, l, w, a, k: h.k, f: h.f, off: q ? Math.abs(q.d) : 700, s: q ? q.s : 0 }); this.stand({ x, z, l, w, a }); }
   }
+  stand({ x, z, l, w, a }) { const c = Math.cos(a), s = Math.sin(a); for (let e = -l / 2; e <= l / 2 + 0.1; e += Math.max(5, l / 6)) for (const v of [-w / 2 - 1, 0, w / 2 + 1]) this.mark(x + e * c - v * s, z + e * s + v * c); }
   mark(x, z) { const g = this.square(x, z); if (g) g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] = 1; }
   isTaken(x, z) { if (this.sidings?.close(x,z)) return true; const g = this.square(x, z); return !g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] > 0; }
   styleAt(h) { const st = this.layout.stations.reduce((b, q) => (Math.hypot(q.lx - h.x, q.lz - h.z) < Math.hypot(b.lx - h.x, b.lz - h.z) ? q : b)), reg = st.region || dominantRegionAt(this.route, st.s); st.style2 ||= cityLook(st, reg); return { st, reg, S: st.style2, D: Math.hypot(st.lx - h.x, st.lz - h.z) }; }
@@ -498,19 +515,22 @@ export function realGround(mat, land) {
     if (land.corridor) sh.defines = { ...sh.defines, BIHAR_FIELDS: 1 };
     prev.call(mat, sh, r); Object.assign(sh.uniforms, land.uni); sh.vertexShader = 'attribute vec4 aLand, aHor, aSky, aCol; varying vec4 vLand, vHor; varying vec4 vSkyC; varying float vAway;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLand = aLand; vHor = aHor; vSkyC = vec4(aCol.rgb, aSky.x); vAway = aCol.a;');
     sh.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uSat; uniform int uSatIdx[81]; uniform vec2 uSatO; uniform sampler2D uSatFar; uniform vec4 uFarR; uniform vec3 uSunW; varying vec4 vLand, vHor; varying vec4 vSkyC; varying float vAway;
+#ifdef BIHAR_FIELDS
+  #define BENT 8.0
+  #define SOFT 0.34
+#else
+  #define BENT 13.0
+  #define SOFT 0.2
+#endif
 float fHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 satDx, satDy;
-vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = satDx, gy = satDy, c = floor(g); ivec2 i = ivec2(c - uSatO); int l = -1; if (i.x >= 0 && i.y >= 0 && i.x < 9 && i.y < 9) l = uSatIdx[i.y * 9 + i.x]; vec2 t = (g - c) * 384.0 - 0.5, k = floor(t), f = t - k, z = vec2(clamp(length(gx) * 384.0 * 1.5, 0.06, 0.5), clamp(length(gy) * 384.0 * 1.5, 0.06, 0.5)); float e = max(z.x, z.y); f = smoothstep(0.5 - e, 0.5 + e, f); t = (k + f + 0.5) / 384.0; // near by, fields end in an edge and not in a blur
+vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = satDx, gy = satDy, c = floor(g); ivec2 i = ivec2(c - uSatO); int l = -1; if (i.x >= 0 && i.y >= 0 && i.x < 9 && i.y < 9) l = uSatIdx[i.y * 9 + i.x]; vec2 t = (g - c) * 384.0 - 0.5, k = floor(t), f = t - k, z = vec2(clamp(length(gx) * 384.0 * 1.5, SOFT, 0.5), clamp(length(gy) * 384.0 * 1.5, SOFT, 0.5)); float e = max(z.x, z.y); f = smoothstep(0.5 - e, 0.5 + e, f); t = (k + f + 0.5) / 384.0; // near by, fields end in an edge and not in a blur
   vec3 s = l >= 0 ? textureGrad(uSat, vec3(clamp(t, 0.0015, 0.9985), float(l)), gx, gy).rgb : textureGrad(uSatFar, (w - uFarR.xy) * uFarR.zw, gx * 3840.0 * uFarR.zw, gy * 3840.0 * uFarR.zw).rgb; return s * s * 0.4; }
 ` + sh.fragmentShader.replace('ad = abs(dd);', 'ad = abs(dd) + 45.0 * vAway;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  roughnessFactor = max(roughnessFactor, 0.94 * smoothstep(25.0, 110.0, length(vViewPosition) + (1.0 - smoothstep(0.93, 0.985, normalize(cross(dFdx(vWPos), dFdy(vWPos))).y * sign(cross(dFdx(vWPos), dFdy(vWPos)).y))) * 110.0)); // puddles near by and on level ground only').replace('#include <color_fragment>', `#include <color_fragment>
   diffuseColor.rgb *= vSkyC.rgb;
   { float far = length(vViewPosition); vec2 w = vWPos.xz; vec3 jit = vec3(n1.r - 0.5, n1.g - 0.5, n2.b - 0.5), sat;
     satDx = dFdx(w / 3840.0); satDy = dFdy(w / 3840.0);
-    #ifdef BIHAR_FIELDS
-      sat = fromSpace(w, (n1.ba - 0.5) * 1.5);
-    #else
-      sat = fromSpace(w, (n2.rg - 0.5) * 13.0 + (n1.ba - 0.5) * 2.6);
-    #endif
+    sat = fromSpace(w, (n2.rg - 0.5) * BENT + (n1.ba - 0.5) * 2.6); /* the edges of the 10 m dots are bent, or the land shows squares from above */
     // colourless white is cloud, haze or glare in the photo and looks like snow: the earth of the region stands there instead
     { float l0 = dot(sat, vec3(0.3, 0.59, 0.11)), hi = max(sat.r, max(sat.g, sat.b)), grey = 1.0 - smoothstep(0.1, 0.28, (hi - min(sat.r, min(sat.g, sat.b))) / (hi + 1e-4)); sat = mix(sat, gHue * (0.17 + 0.06 * n2.g), 0.9 * grey * smoothstep(0.2, 0.33, l0)); }
     float lum = dot(sat, vec3(0.3, 0.59, 0.11)), clear = smoothstep(9.0, 22.0, ad);
