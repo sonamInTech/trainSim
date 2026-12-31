@@ -12,11 +12,15 @@ const RAIL = [[-0.075, -0.172], [0.075, -0.172], [0.075, -0.160], [0.012, -0.140
 export const GAUGE_C = (1.676+.072)/2;
 const CROWN = [[-.026,.0004],[-.016,.0018],[.004,.0022],[.023,.0005]];
 export const TRACK_MAT = {}, STONE = new THREE.Color().setRGB(0.51, 0.53, 0.56); // the ballast: dark grey granite (rain darkens it in world.js)
-// A copy of a track material with a polygon offset: where two tracks lie over each other near a turnout the running line always wins the
-// depth test (2: loops and turnouts, 4: sidings)
+// A copy of a track material for a track that lies over another one near a turnout: the running line always wins the depth test there. Its
+// depth is that of a track a few centimetres lower (2: loops and turnouts, 4: sidings), at every distance the same. A polygon offset grew
+// with the distance: seen from the air it pushed the stones and the tops of the sleepers under the grass 40 cm below, and only the dark
+// faces of the sleepers were left, a black strip.
 export function offMat(k, n = 2) {
-  const M = TRACK_MAT, O = (M._off ||= {}), key = n === 2 ? k : k + n; if (O[key]) return O[key]; const m = M[k].clone(); m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = n;
-  if (M[k].onBeforeCompile) { m.onBeforeCompile = M[k].onBeforeCompile; if (M[k].customProgramCacheKey) m.customProgramCacheKey = M[k].customProgramCacheKey; } return (O[key] = m);
+  const M = TRACK_MAT, O = (M._off ||= {}), key = n === 2 ? k : k + n; if (O[key]) return O[key]; const m = M[k].clone(), prev = M[k].onBeforeCompile, was = M[k].customProgramCacheKey;
+  m.onBeforeCompile = (sh, r) => { if (prev) prev.call(M[k], sh, r); sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    { float up = max(0.6, abs(dot(mvPosition.xyz, viewMatrix[1].xyz))); gl_Position.z += projectionMatrix[3][2] * (up / (up + ${(n * 0.018).toFixed(3)}) - 1.0); }`); };
+  m.customProgramCacheKey = () => was.call(M[k]) + '-low' + n; return (O[key] = m);
 }
 export function initTrackMaterials(lite = false) {
   TRACK_MAT._off = {}; // polygon-offset clones for network tracks are rebuilt with the materials

@@ -123,7 +123,7 @@ void main(){
     if (air > 0.0) col = mix(col, hz, 1.0 - exp(-air * (1.0 / max(d.y, 0.03) - 1.0))); // the wet air between us and the cloud: thickest low down, so a hill in the haze has no pale outline before dark cloud
     float vl = veil * (1.0 - 0.45 * smoothstep(0.0, 0.9, d.y) * (1.0 - veil)); vl = max(vl, clamp(veil * 1.6, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.16, d.y)));
     vec3 fogc = hz * (1.0 + 0.16 * d.y) + cSun * (1.0 - night) * (0.10 * pow(sd, 6.0) + 0.35 * smoothstep(0.9988, 0.9993, sd)) * veil; col = mix(col, fogc, vl);
-  } else col = mix(mix(col, hz, (1.0 - envMode) * smoothstep(0.0, -0.07, d.y)), cGround, envMode * smoothstep(0.0, -0.2, d.y)); // below the horizon the same colour as the fog
+  } else col = mix(mix(col, hz, (1.0 - envMode) * max(smoothstep(0.0, -0.07, d.y), 1.0 - (1.0 - clamp(veil * 1.6, 0.0, 1.0)) * exp(-air * 32.3))), cGround, envMode * smoothstep(0.0, -0.2, d.y)); // below the horizon the same colour as the fog; it begins with as much air as lies on the horizon, or a bright line shows there in rain
   col += vec3(0.75, 0.8, 1.0) * flash * 0.45 * smoothstep(-0.02, 0.06, d.y); // lightning lights the sky, not the valley below the horizon
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

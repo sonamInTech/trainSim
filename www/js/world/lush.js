@@ -18,11 +18,12 @@ export const share = (cover, G, x, z) => { const k = G[0] * (KEEP[cover] ?? 0.8)
 const DEC = new Float32Array(256); for (let i = 0; i < 256; i++) DEC[i] = (i / 255) ** 2 * 0.4;
 const enc = (v) => Math.min(255, Math.round(Math.sqrt(v / 0.4) * 255));
 // one dot of a satellite picture (bytes, square root of the light) grown over by share k. What is green already only becomes a little
-// deeper; snow, cloud and water keep their colour. The light and dark of the picture stay, so fields and paths can still be told apart.
+// deeper; snow, cloud and water keep their colour (k = 0 for water). The light and dark of the picture stay, so fields and paths can still be told apart.
 // bank = 1: the railway's own strip, where the picture shows ballast, dust and shadows: plain grass there
 export function greenDot(d, i, k, G, bank = 0) {
-  const r = DEC[d[i]], g = DEC[d[i + 1]], b = DEC[d[i + 2]], l = 0.3 * r + 0.59 * g + 0.11 * b, grey = Math.max(r, g, b) - Math.min(r, g, b) < 0.12 * l; if (l < 0.004) return;
+  const r = DEC[d[i]], g = DEC[d[i + 1]], b = DEC[d[i + 2]], l = 0.3 * r + 0.59 * g + 0.11 * b, grey = Math.max(r, g, b) - Math.min(r, g, b) < 0.12 * l; if (k <= 0 && bank <= 0) return;
   if (grey) k *= 1 - 0.7 * smooth(0.19, 0.27, l); k *= 1 - smooth(0.28, 0.36, l); const has = smooth(0.02, 0.35, (g - r) / l); let t = lerp(clamp(0.078 + 0.95 * (l - 0.1), 0.042, 0.14), Math.min(0.13, 0.012 + 1.12 * l), 0.7 * has); k *= lerp(1, 0.75, has);
   if (bank > 0) { k = lerp(k, 0.94 * Math.min(1, G[0] * 1.1), bank); t = lerp(t, 0.07 + 0.25 * Math.min(l, 0.16), bank); }
+  if (l < 0.03) { const dark = 1 - smooth(0.004, 0.03, l); k = Math.max(k, 0.85 * dark); t = Math.max(t, 0.07 * dark); } // land is never black: a deep shadow, or a hole in the picture
   d[i] = enc(lerp(r, t * G[1], k)); d[i + 1] = enc(lerp(g, t * G[2], k)); d[i + 2] = enc(lerp(b, t * G[3], k));
 }

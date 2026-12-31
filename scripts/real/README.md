@@ -36,6 +36,13 @@ Reading a satellite picture: Esri allows drawing from World Imagery inside its o
 (see `www/assets/real/CREDITS.md`). What was read there is kept in `drawn.json` (kilns, landmarks, ponds) and in `MORE` in `finish.py`
 (side of the station building, number of footbridges, plain platform roofs). Google, Apple, Bing and Bhuvan do not allow it.
 
+## Holes in the satellite pictures
+A tile that did not arrive, or the empty half beside the edge of a satellite's track, leaves black land; a cloud leaves white land. Look for both after
+every new line: `python patch.py ../../www <line> check` counts the dots, and `LIST=1 python patch_towns.py ../../www <work folder of town_map.py>` lists
+the stations. `python patch.py ../../www <line> near far` mends them from the clearest pictures of four years without touching the rest: only the broken
+dots of the near pictures are replaced, the far picture is laid new, and both take the colours of the good land of the same line (`HAZY` names a line
+whose end lies under cloud). `python patch_towns.py ../../www <work folder>` does the same for stations, and needs their frames (`<CODE>.json`).
+
 # Stations of the classic lines and the All-India network
 
 `pins.json` holds the position of all 392 stations, `platforms.json` the real number of platforms with its source (`platforms.py` writes it into

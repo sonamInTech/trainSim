@@ -461,7 +461,7 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
       const dry=climate[0]*(1-smooth(22,75,y-p.y));
       cr*=1+dry*.25; cg*=1-dry*.12; cb*=1-dry*.23;
       // forest floor: leaf litter and shade under the trees
-      if (Math.abs(d) < 330 && Math.abs(d) > 9) { const w = forestAt(ground.route, ground.region, s, d) * smooth(9, 18, Math.abs(d)) * 0.8; cr *= 1 - w * 0.34; cg *= 1 - w * 0.48; cb *= 1 - w * 0.44; }
+      if (Math.abs(d) < 330 && Math.abs(d) > 9) { const w = forestAt(ground.route, ground.region, s, d) * smooth(9, 18, Math.abs(d)) * (town && tone[3] < 0.5 ? 0.3 : 0.8); /* in the gardens of a town grass goes on under the trees, and their shade is real */ cr *= 1 - w * 0.34; cg *= 1 - w * 0.48; cb *= 1 - w * 0.44; }
       const sdBeach = coastalShoreDist(ground.route, ground.region, s, d, ground.layout && ground.layout.stations);
       if (sdBeach > -52) {
         beach[i]=smooth(-47,-20,sdBeach);
