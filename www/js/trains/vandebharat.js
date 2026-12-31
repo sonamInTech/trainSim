@@ -18,7 +18,7 @@ const matCache = new Map();
 
 // Sections in metres above the rail. Monotone Hermite slopes avoid overshoot at
 // the tip and keep the cab tangent to the parallel coach sides.
-function profile(points) {
+export function profile(points) {
   const slopes = points.slice(1).map(([x,y],i) => (y-points[i][1])/(x-points[i][0]));
   const tangents = points.map((_,i) => {
     const a = slopes[i-1], b = slopes[i];
@@ -304,7 +304,7 @@ function cabFittings(H,b,lv,base,reversed) {
   }),M.black);
 }
 let WIN = null, CAB_WIN = null, DOOR_GLASS = null;
-function glazedPanel(w,h,r) {
+export function glazedPanel(w,h,r) {
   const g=panel(w,h,r), p=g.attributes.position, uv=g.attributes.uv;
   for(let i=0;i<p.count;i++) uv.setXY(i,p.getX(i)/w+.5,p.getY(i)/h+.5);
   return g;
@@ -320,7 +320,7 @@ function winGeo(w,view=0,mirror=false) {
 
 // Perspective interior behind the smoked glass. A small shared texture lets
 // all cars retain their seat rows and lighting at the distant train LOD.
-function winMat() {
+export function winMat() {
   if (WIN) return WIN;
   const t=canvasTex(2048,224,(c,atlasWidth,h)=>{
     const w=atlasWidth/4;
@@ -369,7 +369,7 @@ function winMat() {
   return WIN;
 }
 let entryGlass;
-function entryMaterial() {
+export function entryMaterial() {
   if(entryGlass)return entryGlass;
   const map=canvasTex(128,256,(c,w,h)=>{
     const grad=c.createLinearGradient(0,0,0,h);

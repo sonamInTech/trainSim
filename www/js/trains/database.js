@@ -11,6 +11,7 @@ import { buildWDG4, WDG4_LIVERIES } from './wdg4.js';
 import { buildVBCar, VB_LIVERIES } from './vandebharat.js';
 import { buildMEMUCar, MEMU_LIVERIES } from './memu.js';
 import { buildDEMUCar, DEMU_LIVERIES } from './demu.js';
+import { buildB28Car, B28_LIVERIES } from './b28.js';
 import { buildLHB, buildICF, COACH_LIVERIES } from './coaches.js';
 import { buildBOXN, buildBLC } from './wagons.js';
 
@@ -26,11 +27,18 @@ const SRC = {
   vbtrain: { title: 'Vande Bharat (trainset) (Wikipedia)', url: 'https://www.wikipedia.org/wiki/Train_18' },
   vbspec: { title: 'ICF Specifications and Standards for Vande Bharat Trains (ICF MD SPEC-398)', url: 'https://www.scribd.com/document/601100243/VandeBharatTrains-spec-1' },
   vblivery: { title: 'Saffron-grey Vande Bharat livery (Zee News, Sep 2023)', url: 'https://zeenews.india.com/railways/indias-first-saffron-coloured-tirunelveli-madurai-chennai-vande-bharat-express-flagged-off-2666603.html' },
+  b28wiki: { title: 'B28 trainset (Wikipedia)', url: 'https://en.wikipedia.org/wiki/B28_trainset' },
+  b28bt: { title: "India's first bullet train (Business Today, 2 Nov 2026)", url: 'https://www.businesstoday.in/india/story/indias-first-bullet-train-is-almost-here-with-280-kmph-speed-wi-fi-557-seats-what-to-expect-565027-2026-11-02' },
+  b28draw: { title: "BEML's drawing of the driving car, shown in this video (YouTube)", url: 'https://www.youtube.com/watch?v=_I16g88s9dk' },
+  b28look: { title: 'Official colours of the B28, shown in this video (YouTube)', url: 'https://www.youtube.com/watch?v=X9Q8qtigagg' },
   colours: { title: 'Coach colour schemes (Zee News explainer)', url: 'https://zeenews.india.com/railways/indian-railways-explained-different-colour-of-train-coaches-rajdhani-shatabdi-vande-bharat-and-more-2492392.html' },
   railmitra: { title: 'Coach liveries (RailMitra)', url: 'https://www.railmitra.com/blog/different-colour-schemes-of-train-coaches-all-that-you-need-to-know' },
   lhbwiki: { title: 'LHB coach (Wikipedia)', url: 'https://www.wikipedia.org/wiki/LHB_coach' },
   shatabdi: { title: 'Shatabdi coaches (SATHEE, IIT Kanpur)', url: 'https://sathee.iitk.ac.in/sathee-railway-exams/student-corner/railway-gk/rolling-stock/shatabdi-coaches' },
 };
+
+// Trains without a locomotive: who builds their cars
+const SETS = { vb: buildVBCar, memu: buildMEMUCar, demu: buildDEMUCar, b28: buildB28Car };
 
 export const TRAINS = {
   wap7: {
@@ -80,6 +88,15 @@ export const TRAINS = {
     phys: { powerKW: 7200, teKN: 380, vmax: 160, mass: 0, service: 0.85, emergency: 1.2, sound: 'emu', horn: [523, 659, 784] },
     unlock: { rank: 4, coins: 6000 }, sources: [SRC.vbwiki, SRC.vbtrain, SRC.vbspec, SRC.vblivery],
     notes: 'Car dimensions from ICF data (Wikipedia draft/table). Power for the 16-car set is an estimate (twice the 8-car figure). Liveries: first-gen white-blue and 2023 saffron-grey.',
+  },
+  // Test train: `test` switches on the quick physics (TrainPhysics.quick) and the test run (Session.test, TrainTrafficManager.testRoad)
+  b28: {
+    id: 'b28', name: 'B28 Bullet Train', category: 'trainset', liveries: B28_LIVERIES, defaultLivery: 'saffron',
+    desc: "India's own bullet train, built by BEML with ICF for the Mumbai–Ahmedabad line. In the game it is the test train: 500 km/h in about ten seconds, an instant stop, no speed limits, and signals that clear by themselves.",
+    specs: [['In the game', '500 km/h · instant stop · broad gauge'], ['Formation', '8 cars (two units of 4)'], ['Real service speed', '250 km/h'], ['Real design speed', '280 km/h'], ['Real gauge', '1,435 mm (standard)'], ['Length of the train', 'about 202 m'], ['Body', 'Stainless steel SUS301L'], ['Drive', 'IGBT, motors spread along the train'], ['Seats', '557 (3+2, one executive car 2+2)'], ['Height and width of the model', '4.05 m · 3.24 m (measured from the drawing)'], ['First train due', 'March 2027']],
+    phys: { powerKW: 9000, teKN: 420, vmax: 500, mass: 0, service: 1, emergency: 2, sound: 'emu', horn: [392, 494, 587], test: true },
+    unlock: { rank: 0, coins: 0 }, sources: [SRC.b28wiki, SRC.b28bt, SRC.b28draw, SRC.b28look],
+    notes: 'Outside after the drawing and the official colours; sizes measured from the drawing. Bogies, roof fittings and the desk of the cab are estimated, as no pictures of them were found. Power lever = the speed you want (100% = 500 km/h). Full brake or the stop button = the train stands at once; move the power lever to go on.',
   },
   wag9: {
     id: 'wag9', name: 'WAG-9', category: 'electric', builder: (lv) => buildWAG9(lv), liveries: WAG9_LIVERIES, defaultLivery: 'bza',
@@ -167,6 +184,8 @@ export const FORMATIONS = {
     cars: [lhb('EOG', 'EOG', '271001'), ...seq('lhb', 'AC3', 'B', 1, 18, 270101), lhb('EOG', 'EOG', '271002')] },
   vb: { id: 'vb', name: 'Vande Bharat Express', category: 'trainset', trainset: 'vb', unlock: { rank: 4, coins: 6000 }, desc: 'Self-propelled 16-car Vande Bharat rake: 14 chair cars and 2 executive cars, 384 m long.',
     cars: [['DTC', 'C1'], ['MC', 'C2'], ['TC', 'C3'], ['MC', 'C4'], ['MC', 'C5'], ['TC', 'C6'], ['MC', 'C7'], ['MC', 'E1'], ['MC', 'E2'], ['TC', 'C8'], ['MC', 'C9'], ['MC', 'C10'], ['TC', 'C11'], ['MC', 'C12'], ['MC', 'C13'], ['DTC', 'C14']] },
+  b28: { id: 'b28', name: 'B28 Bullet Train (500 km/h test train)', category: 'trainset', trainset: 'b28', unlock: { rank: 0, coins: 0 }, desc: '8-car B28 bullet train for testing tracks: 500 km/h, instant stop, no speed limits, signals always clear.',
+    cars: [['DTC', 'C1'], ['MC', 'C2'], ['TC', 'C3'], ['MC', 'C4'], ['MC', 'C5'], ['EX', 'E1'], ['MC', 'C6'], ['DTC', 'C7']] },
   memu: { id: 'memu', name: 'Mainline EMU (MEMU)', category: 'trainset', trainset: 'memu', unlock: { rank: 1, coins: 1800 }, desc: 'Self-propelled 12-car 3-phase MEMU commuter rake with rapid acceleration for all-station runs.',
     cars: [['DMC', 'C1'], ['TC', 'C2'], ['MC', 'C3'], ['TC', 'C4'], ['TC', 'C5'], ['MC', 'C6'], ['TC', 'C7'], ['MC', 'C8'], ['TC', 'C9'], ['MC', 'C10'], ['TC', 'C11'], ['DMC', 'C12']] },
   demu: { id: 'demu', name: '12-Car DEMU', category: 'trainset', trainset: 'demu', unlock: { rank: 0, coins: 0 }, desc: '12-car Diesel-Electric Multiple Unit (DMC + 10 × TC + DMC, ~282 m) for branch and non-electrified commuter routes.',
@@ -179,6 +198,7 @@ export const COACH_LIBRARY = [
   ['icf', 'GS', 'ICF General'], ['icf', 'SL', 'ICF Sleeper'], ['icf', 'AC', 'ICF AC 3-tier'], ['icf', 'CC', 'ICF Chair Car'], ['icf', 'SLR', 'ICF Luggage Van'],
   ['boxn', '', 'BOXN open wagon'], ['blc', '', 'BLC container flat wagon'],
   ['vbcar', 'DTC', 'Vande Bharat driving car'], ['vbcar', 'MC', 'Vande Bharat motor car'], ['vbcar', 'TC', 'Vande Bharat pantograph car'],
+  ['b28car', 'DTC', 'B28 driving car'], ['b28car', 'MC', 'B28 motor car'], ['b28car', 'TC', 'B28 pantograph car'], ['b28car', 'EX', 'B28 executive car'],
   ['memucar', 'DMC', 'MEMU driving motor car'], ['memucar', 'MC', 'MEMU motor car'], ['memucar', 'TC', 'MEMU trailer car'],
   ['demucar', 'DMC', 'DEMU driving motor car'], ['demucar', 'TC', 'DEMU trailer car'],
 ];
@@ -189,6 +209,7 @@ export function buildLibraryItem([t, kind], livery) {
   if (t === 'blc') return buildBLC('52101', true);
   if (t === 'memucar') return buildMEMUCar(kind, livery || 'green', 'C1');
   if (t === 'demucar') return buildDEMUCar(kind, livery || 'redblue', kind === 'DMC' ? 'D1' : 'C1');
+  if (t === 'b28car') return buildB28Car(kind, livery || 'saffron', { DTC: 'C1', EX: 'E1' }[kind] || 'C3');
   return buildVBCar(kind, livery || 'saffron', kind === 'DTC' ? 'C1' : 'C3');
 }
 
@@ -212,18 +233,10 @@ export function buildConsist(formationId, opts = {}) {
   if (opts.custom) return buildCustomConsist(f, opts);
   const out = [];
   let traction;
-  if (f.trainset === 'vb') {
-    const lv = opts.locoLivery || TRAINS.vb.defaultLivery;
-    f.cars.forEach(([kind, label], i) => out.push(buildVBCar(kind, lv, label, i === f.cars.length - 1)));
-    traction = { ...TRAINS.vb.phys, id: 'vb' };
-  } else if (f.trainset === 'memu') {
-    const lv = opts.locoLivery || TRAINS.memu.defaultLivery;
-    f.cars.forEach(([kind, label], i) => out.push(buildMEMUCar(kind, lv, label, i === f.cars.length - 1)));
-    traction = { ...TRAINS.memu.phys, id: 'memu' };
-  } else if (f.trainset === 'demu') {
-    const lv = opts.locoLivery || TRAINS.demu.defaultLivery;
-    f.cars.forEach(([kind, label], i) => out.push(buildDEMUCar(kind, lv, label, i === f.cars.length - 1)));
-    traction = { ...TRAINS.demu.phys, id: 'demu' };
+  if (f.trainset) {
+    const T = TRAINS[f.trainset], lv = opts.locoLivery || T.defaultLivery;
+    f.cars.forEach(([kind, label], i) => out.push(SETS[f.trainset](kind, lv, label, i === f.cars.length - 1)));
+    traction = { ...T.phys, id: f.trainset };
   } else {
     const locoId = opts.loco || f.loco, lt = TRAINS[locoId];
     const n = locoId === 'wag12b' ? 1 : (f.locoCount || 1);
@@ -255,7 +268,7 @@ export function buildCustomConsist(f, opts = {}) {
   if (c.trainset) {
     const lv = c.livery || opts.locoLivery || TRAINS[c.trainset].defaultLivery;
     const cars = c.cars && c.cars.length ? c.cars : baseF.cars;
-    const builder = c.trainset === 'vb' ? buildVBCar : c.trainset === 'memu' ? buildMEMUCar : buildDEMUCar;
+    const builder = SETS[c.trainset];
     cars.forEach((item, i) => {
       const [kind, label] = Array.isArray(item) ? item : [item.kind, item.code || item.label || 'C' + (i + 1)];
       out.push(builder(kind, lv, label, i === cars.length - 1));
@@ -287,6 +300,7 @@ export function buildCustomConsist(f, opts = {}) {
       else if (car.t === 'blc') out.push(buildBLC(num, true));
       else if (car.t === 'boxn') out.push(buildBOXN(num, true));
       else if (car.t === 'vbcar') out.push(buildVBCar(car.kind || 'MC', car.livery || 'blue', code, last));
+      else if (car.t === 'b28car') out.push(buildB28Car(car.kind || 'MC', car.livery || 'saffron', code, last));
       else if (car.t === 'memucar') out.push(buildMEMUCar(car.kind || 'TC', car.livery || 'green', code, last));
       else if (car.t === 'demucar') out.push(buildDEMUCar(car.kind || 'TC', car.livery || 'redblue', code, last));
     });
@@ -311,18 +325,10 @@ export function buildCustomConsist(f, opts = {}) {
 // new train coming into view never stalls a frame for the whole rake).
 export function* buildConsistGen(formationId, opts = {}) {
   const f = FORMATIONS[formationId], out = []; let traction;
-  if (f.trainset === 'vb') {
-    const lv = opts.locoLivery || TRAINS.vb.defaultLivery;
-    for (let i = 0; i < f.cars.length; i++) { const [kind, label] = f.cars[i]; out.push(buildVBCar(kind, lv, label, i === f.cars.length - 1)); yield out[out.length - 1]; }
-    traction = { ...TRAINS.vb.phys, id: 'vb' };
-  } else if (f.trainset === 'memu') {
-    const lv = opts.locoLivery || TRAINS.memu.defaultLivery;
-    for (let i = 0; i < f.cars.length; i++) { const [kind, label] = f.cars[i]; out.push(buildMEMUCar(kind, lv, label, i === f.cars.length - 1)); yield out[out.length - 1]; }
-    traction = { ...TRAINS.memu.phys, id: 'memu' };
-  } else if (f.trainset === 'demu') {
-    const lv = opts.locoLivery || TRAINS.demu.defaultLivery;
-    for (let i = 0; i < f.cars.length; i++) { const [kind, label] = f.cars[i]; out.push(buildDEMUCar(kind, lv, label, i === f.cars.length - 1)); yield out[out.length - 1]; }
-    traction = { ...TRAINS.demu.phys, id: 'demu' };
+  if (f.trainset) {
+    const T = TRAINS[f.trainset], lv = opts.locoLivery || T.defaultLivery;
+    for (let i = 0; i < f.cars.length; i++) { const [kind, label] = f.cars[i]; out.push(SETS[f.trainset](kind, lv, label, i === f.cars.length - 1)); yield out[out.length - 1]; }
+    traction = { ...T.phys, id: f.trainset };
   } else {
     const locoId = opts.loco || f.loco, lt = TRAINS[locoId], n = locoId === 'wag12b' ? 1 : (f.locoCount || 1);
     for (let i = 0; i < n; i++) {

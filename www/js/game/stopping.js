@@ -16,7 +16,7 @@ export function readFormation(vehicles, dir = 1) {
   const cars = vehicles.map((v,i) => {
     const {kind,code,number,type} = v.car || {kind:'LOCO',code:'LOCO'};
     const role = v.car ? roles[kind] || 'Passenger' : 'Locomotive';
-    const category = role === 'Locomotive' ? v.name : (type === 'vb' || type === 'vbcar') ?
+    const category = role === 'Locomotive' ? v.name : ['vb', 'vbcar', 'b28', 'b28car'].includes(type) ?
       (code.startsWith('E') ? 'EC' : 'CC') : classes[kind] || kind;
     const offset = length + v.length / 2;
     length += v.length;

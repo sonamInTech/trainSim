@@ -8,7 +8,7 @@ const map = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8').m
   await p.route('**/back-faces.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' + map + '<body></body>' })); await p.goto(URL0 + '/back-faces.html');
   const out = await p.evaluate(async ([PART, OF]) => {
     const THREE = await import('three'), { M } = await import('/js/lib/materials.js'), DB = await import('/js/trains/database.js'), names = new Map(Object.entries(M).map(([k, m]) => [m, 'M.' + k]));
-    const jobs = [['lhbmail', 'wap7'], ['rajdhani', 'wap7hs'], ['shatabdi', 'wap5'], ['garibrath', 'wap7ad'], ['passenger', 'wdm3a'], ['freight', 'wag9'], ['superfreight', 'wag12b'], ['container', 'wdg4'], ['vb'], ['memu'], ['demu']].filter((j, i) => i % OF === PART);
+    const jobs = [['lhbmail', 'wap7'], ['rajdhani', 'wap7hs'], ['shatabdi', 'wap5'], ['garibrath', 'wap7ad'], ['passenger', 'wdm3a'], ['freight', 'wag9'], ['superfreight', 'wag12b'], ['container', 'wdg4'], ['vb'], ['memu'], ['demu'], ['b28']].filter((j, i) => i % OF === PART);
     const W = 480, H = 200, r = new THREE.WebGLRenderer({ antialias: false }), rt = new THREE.WebGLRenderTarget(W, H), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, W / H, 0.05, 400), A = new Uint8Array(W * H * 4), B = new Uint8Array(W * H * 4), trains = [], back = {}; sc.background = new THREE.Color(0, 0, 0); r.setSize(W, H);
     const flat = (id) => new THREE.ShaderMaterial({ side: 2, uniforms: { c: { value: new THREE.Vector2((id & 255) / 255, (id >> 8) / 255) } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec2 c;void main(){gl_FragColor=vec4(c,gl_FrontFacing?1.:.5,1.);}' });
     for (const [f, l] of jobs) {

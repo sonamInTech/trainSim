@@ -405,20 +405,22 @@ export class World {
       // ceiling on the number of full-detail fasteners in telephoto views.
       TRACK_MAT.clipRange.value = clamp(.062 / px, 65, 112);
     }
-    shared.time.value += dt; if (this.land && camera) this.land.update(dt, camera.position, this.lite ? 1.6 : 2.4, focusS, this.landGroups());
+    /* over 200 km/h (the test train) more time goes into building, and the most when the next pieces of the line are not there yet */
+    let rush = 1, late = 0; if (this.speed > 56) { const f = Math.floor(focusS / CH); let n = 0; while (n < 4 && (this.chunks.has(f + n) && !this.chunks.get(f + n).building || (f + n) * CH > this.path.length - 2)) n++; late = 4 - n; rush = 1 + 0.9 * late; }
+    shared.time.value += dt; if (this.land && camera) this.land.update(dt, camera.position, (this.lite ? 1.6 : 2.4) * rush, focusS, this.landGroups());
     { const far = this.land ? 9500 : 4000; if (camera && camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } }
-    if (this.townLand && camera) this.townLand.update(dt, camera.position, this.lite ? 1.4 : 2.2, focusS);
+    if (this.townLand && camera) this.townLand.update(dt, camera.position, (this.lite ? 1.4 : 2.2) * rush, focusS);
     const [a, b] = this.wanted(focusS);
     this.jobs = this.jobs || []; this.longBridges(focusS);
     // queue the nearest missing chunk and near-detail block, then spend at most ~5 ms per frame building
-    if (!this.jobs.some((j) => j.kind === 'c')) for (let k = 0; k <= 2*(b - a); k++) { const i = Math.floor(focusS / CH) + (k % 2 ? -Math.ceil(k / 2) : Math.ceil(k / 2)); if (i >= a && i <= b && !this.chunks.has(i)) { this.jobs.push({ kind: 'c', i, it: this.buildChunkGen(i) }); break; } }
+    if (!this.jobs.some((j) => j.kind === 'c')) for (let k = 0; k <= 2*(b - a); k++) { const i = Math.floor(focusS / CH) + (k % 2 ? -Math.ceil(k / 2) : Math.ceil(k / 2)); if (i >= a && i <= b && !this.chunks.has(i)) { const job = { kind: 'c', i, it: this.buildChunkGen(i) }; if (late) this.jobs.splice(Math.min(1, this.jobs.length), 0, job); else this.jobs.push(job); break; } }
     const fc = Math.floor(focusS / CH), ahead = this.lite ? 2 : 3, da = fc - 1, db = fc + ahead;
     if (!this.jobs.some((j) => j.kind === 'd')) for (const i of [fc, fc + 1, fc - 1, fc + 2, fc + ahead]) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) { this.jobs.push({ kind: 'd', i, it: this.buildDetailGen(i) }); break; }
     for (const p of this.townParts) { // nearest first; what lies behind goes sooner than what lies ahead
       const ahead = p.s0 - focusS, behind = focusS - p.s1, keep = p.core ? this.drawAhead : this.drawBehind + 120, has = this.towns.has(p.id);
       if (!has && ahead < this.drawAhead + (p.core ? 0 : 60) && behind < keep && !this.jobs.some((j) => j.kind === 't' && j.i === p.id)) { const near = Math.max(ahead, behind), job = { kind: 't', i: p.id, near, it: this.buildTownGen(p.id) }, k = this.jobs.findIndex((j, q) => q > 0 && j.kind === 't' && j.near > near); if (k > 0) this.jobs.splice(k, 0, job); else this.jobs.push(job); }
       else if (has && (ahead > this.drawAhead + 700 || behind > keep + (p.core ? 700 : 450))) this.disposeTown(p.id); }
-    const t0 = performance.now(), budget = this.lite ? 3.2 : 4.8;
+    const t0 = performance.now(), budget = (this.lite ? 3.2 : 4.8) * (late ? 1.6 + 1.6 * late : 1);
     while (this.jobs.length && performance.now() - t0 < budget) { const j = this.jobs[0]; if (j.it.next().done) this.jobs.shift(); }
     for (const i of [...this.chunks.keys()]) if (i < a - 1 || i > b + 1) this.disposeChunk(i);
     // where a tunnel is not built further yet, a black end closes it: nobody looks out into the sky from inside a hill

@@ -46,9 +46,10 @@ const ELECTRIC = {
   wag12b: { carrier: 470, k1: 19, k2: 41, blower: 0.095, tone: 0.06, hum: 0.04 },
   memu: { carrier: 0, k1: 30, k2: 66, blower: 0.03, tone: 0.05, hum: 0.012, steps: true },
   vb: { carrier: 1150, k1: 34, k2: 72, blower: 0.025, tone: 0.035, hum: 0.01 },
+  b28: { carrier: 1300, k1: 26, k2: 56, blower: 0.02, tone: 0.022, hum: 0.008 },
   demu: { carrier: 900, k1: 28, k2: 60, blower: 0.02, tone: 0.025, hum: 0 },
 };
-const MOTOR = 1.35, id2soft = (id) => (id === 'vb' ? .55 : 1); // the trainset's motors hang under the floor and sing softer
+const MOTOR = 1.35, id2soft = (id) => (id === 'vb' ? .55 : id === 'b28' ? .4 : 1); // the trainset's motors hang under the floor and sing softer
 const HORN = 4.6, WHEELS = .72; // levels of the recorded horn and wheels against the voices they replace
 export class AudioEngine {
   constructor() { this.ctx = null; this.vol = 0.8; this.enabled = true; this.pa = new AnnouncementManager(this); this.trainCfg = null; this.trackCfg = null; }
@@ -209,7 +210,7 @@ export class AudioEngine {
     if (this.rec) { // recorded engine voices of this type
       const add = (v, k, name) => { const r = this.rec.voice(name, this.engBus); v[k] = r; v.nodes.push(r.s, r.g); };
       if (this.eng) { add(this.eng, 'recIdle', id === 'wdg4' ? 'emdIdle' : 'dieselIdle'); add(this.eng, 'recLoad', 'dieselLoad'); }
-      if (this.elec && id !== 'demu') { add(this.elec, 'recFan', id === 'vb' || id === 'memu' ? 'electric2' : 'electric'); add(this.elec, 'recMotor', 'motor'); add(this.elec, 'recHum', 'pullHum'); }
+      if (this.elec && id !== 'demu') { add(this.elec, 'recFan', id === 'vb' || id === 'memu' || id === 'b28' ? 'electric2' : 'electric'); add(this.elec, 'recMotor', 'motor'); add(this.elec, 'recHum', 'pullHum'); }
     }
     (this.eng || this.elec).nodes.push(this.engBus);
     // axle and coupler offsets for track impacts and slack action
@@ -347,7 +348,8 @@ export class AudioEngine {
   }
   update(dt, st) {
     if (!this.ctx || !dt) return;
-    const c=this.ctx.currentTime, v=Math.abs(st.v || 0), thr=clamp(st.throttle || 0,0,1), brake=st.brake || 0;
+    // Every voice here is made for speeds up to 180 km/h. Above that the pitch climbs only a quarter as fast, or the motors of the test train whistle.
+    const c=this.ctx.currentTime, real=Math.abs(st.v || 0), v=real>50 ? 50+(real-50)*.25 : real, thr=clamp(st.throttle || 0,0,1), brake=st.brake || 0;
     const cab=!!st.cab, lat=st.listenLat ?? (cab?0:6), dLoco=st.dLoco ?? (cab?0:12);
     if(!this.trainCfg) {
       if(!st.profile) return;
@@ -511,7 +513,7 @@ export class AudioEngine {
       contacts(this.trackCfg,ps-dir*off,x,(kind,at,frac,level)=>{
         const ds=at-listen, dist=Math.hypot(ds,lat);
         const gain=level*profile.impact*power/(1+dist*dist/61);
-        if(gain<.006 || n>=24) return;
+        if(gain<.006 || n>=24 || v>50 && Math.random()*(4*v-150)>50) return; // not more knocks a second than at 180 km/h
         const pan=(st.panScale || 0)*ds/(dist+2);
         const delay=frac*Math.min(dt,.065)+dist/343;
         const rate=kind.startsWith('deck-') ? 1 : profile.pitch*(.91+Math.min(.18,v/180));

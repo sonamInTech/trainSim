@@ -43,6 +43,7 @@ const RED_MAX = 50;
 const calls = (S, i) => !S.required || S.required.includes(i) && !(S.skipped && S.skipped.has(i));
 // A train this near (m) can be seen: it is never taken off the line, the player waits for it
 const SEEN = 1700;
+const TEST_REACH = 6000; // how far ahead (m) the road of the test train is made ready: 43 seconds at 500 km/h
 const effPri = (t, now) => (t.pri || 0) + (t.platformSince != null && now - t.platformSince > 35 ? 20 : 0);
 const visKey = (c) => `${c.formation}|${c.loco || ''}|${c.livery || ''}|${c.maxCars || ''}`;
 // vehicle lengths of each rake (measured from the builders), so trains run, occupy track and draw as proxies
@@ -137,7 +138,7 @@ export class NetTrain {
   extend() {
     const net = this.net;
     for (let g = 0; g < 16 && this.path.length; g++) {
-      const last = this.path[this.path.length - 1]; if ((this.pathEndS() - this.head) * this.dir > 2600) return;
+      const last = this.path[this.path.length - 1]; if ((this.pathEndS() - this.head) * this.dir > (this.reach || 2600)) return;
       const sg = net.sigAtExit(last, this.dir);
       if (sg) { if (sg.kind === 'auto' && sg.aspect !== 'R' && sg.block) { this.appendRoute(sg.block); continue; } return; }
       const nx = (this.dir > 0 ? last.next : last.prev).filter((n) => n.allows(this.dir));
@@ -719,7 +720,7 @@ export class TrainTrafficManager {
     // the player's own time standing at a platform (dispatch priority after 35 s, see effPri)
     { const pl = this.player, v = dt > 0 ? Math.abs(S.s - (this._lastS ?? S.s)) / dt : 0; this._lastS = S.s;
       const atPlat = v < 0.3 && this.net.stations.some((r) => S.s > r.st.s0 && S.s < r.st.s1 + 30);
-      pl.platformSince = atPlat ? (pl.platformSince ?? S.elapsed) : null; pl.v = v < 90 ? v : 0; }
+      pl.platformSince = atPlat ? (pl.platformSince ?? S.elapsed) : null; pl.v = v < 160 ? v : 0; }
     if (this.enabled) {
       for (const t of [...this.ai]) {
         t.update(dt);
@@ -789,9 +790,9 @@ export class TrainTrafficManager {
       { const r = net.stations.at(-1), q = r.st.s0 - S.s; if (r.st.dead > 0 && !this.stocked && !S.attract && q > 1100 && q < 4500 && this.timetable.hi === net.L) { this.stocked = true; this.spawner.stock(r); } }
       // boundary entries from the timetable
       for (const svc of this.timetable.list) if (!svc.spawned && svc.tEntry <= S.clock && this.ai.filter((x) => x.state !== 'stabled' && x.state !== 'ended').length < this.cap) { if (this.spawner.tryEntry(svc)) svc.spawned = true; else if (S.clock - svc.tEntry > 1800) svc.spawned = svc.done = true; }
-      if ((this.dispT = (this.dispT || 0) + dt) > 0.25) { this.dispT = 0; this.dispatcher.tick(); }
-      if ((this.openT = (this.openT || 0) + dt) > 1) { this.openT = 0; this.openRoad(this.player.v); }
-    } else if ((this.dispT = (this.dispT || 0) + dt) > 0.25) { this.dispT = 0; this.dispatcher.tick(); }
+      if ((this.dispT = (this.dispT || 0) + dt) > 0.25) { this.dispT = 0; if (S.test) this.testRoad(); this.dispatcher.tick(); }
+      if (!S.test && (this.openT = (this.openT || 0) + dt) > 1) { this.openT = 0; this.openRoad(this.player.v); }
+    } else if ((this.dispT = (this.dispT || 0) + dt) > 0.25) { this.dispT = 0; if (S.test) this.testRoad(); this.dispatcher.tick(); }
     net.update();
     if ((this.cgsT = (this.cgsT || 0) + dt) > 0.5) { this.cgsT = 0; this.updateCoachBoards(); }
     return crossed;
@@ -966,6 +967,25 @@ export class TrainTrafficManager {
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) for (const sec of all[i].occ) if (all[j].occ.has(sec)) { A.overlaps++; if (A.log.length < 12) A.log.push(`overlap ${all[i].no}/${all[j].no} on ${sec.line || sec.kind}#${sec.id}`); }
   }
   // any AI train close enough to hold a level crossing's booms down
+  // Test run: the road belongs to the test train. Six kilometres ahead of it every signal comes off, straight along the main line, and
+  // whoever stands or runs there leaves the game; trains on the other tracks stay.
+  testRoad() {
+    const pl = this.player, net = this.net, S = this.session; pl.reach = TEST_REACH; pl.holdFor = null;
+    const clear = (secs) => {
+      const ids = new Set(); for (const sec of secs) for (const x of [sec, ...sec.foul]) { for (const o of x.occ) ids.add(o); if (x.res != null) ids.add(x.res); }
+      for (const t of net.interlocking.tokenFor(secs)) if (t.dir !== 0 && t.dir !== pl.dir) for (const h of t.holders) ids.add(h);
+      for (const [sw, leg] of net.interlocking.switchesOn(secs)) if (!sw.canSet(leg, pl.id)) ids.add(sw.lock);
+      ids.delete(pl.id); for (const id of ids) { const t = this.byId(id); if (t && !t.isPlayer && this.has(t)) this.removeAI(t); }
+    };
+    for (let g = 0; g < 60 && pl.path.length; g++) {
+      pl.extend(); if ((pl.pathEndS() - pl.head) * pl.dir > TEST_REACH) return;
+      const sg = net.sigAtExit(pl.path[pl.path.length - 1], pl.dir), n = pl.path.length; if (!sg) return;
+      if (sg.kind === 'auto') { if (!sg.block) return; clear(sg.block); net.update(); pl.extend(); if (pl.path.length === n) return; continue; }
+      if (sg.route && sg.route.train !== pl.id) { const t = this.byId(sg.route.train); if (t && !t.isPlayer) this.removeAI(t); sg.route = null; }
+      const all = net.routes.candidates(sg).filter((c) => !c.branch), end = sg.kind === 'home' && sg.station === S.toIdx, c = !end && all.find((x) => x.line === (pl.dir > 0 || !net.double ? 'L1' : 'L2')) || this.dispatcher.rank(pl, sg, all)[0] || all[0]; if (!c) return;
+      clear(c.path); if (!net.routes.set(sg, c, pl).ok) return; this.dispatcher.afterSet(pl, sg, c);
+    }
+  }
   nearCrossing(s) { for (const t of this.ai) { if (t.state === 'stabled') continue; const front = (s - t.head) * t.dir, back = (s - t.tail) * t.dir; if (front < 900 && back > -25) return true; } return false; }
   // HUD: what the player should know right now
   info() {

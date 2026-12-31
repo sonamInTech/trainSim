@@ -516,7 +516,7 @@ function openFree() {
     if (!customPlan) resetCustom();
     syncTeControls();
     const c = customPlan;
-    const lenMap = { wap7: 20.56, wap7ad: 20.56, wap7hs: 20.56, wag9: 20.56, wag12b: 38.3, wap5: 18.16, wdm3a: 17.13, wdg4: 21.24, vb: 24, memu: 22.3, demu: 23.4, lhb: 24.4, icf: 22.3, boxn: 10.71, blc: 13.6 };
+    const lenMap = { wap7: 20.56, wap7ad: 20.56, wap7hs: 20.56, wag9: 20.56, wag12b: 38.3, wap5: 18.16, wdm3a: 17.13, wdg4: 21.24, vb: 24, b28: 25.2, memu: 22.3, demu: 23.4, lhb: 24.4, icf: 22.3, boxn: 10.71, blc: 13.6 };
     const chips = [];
     if (c.trainset) {
       c.cars.forEach((car, i) => {
@@ -550,7 +550,7 @@ function openFree() {
       ? c.cars.length * (lenMap[c.trainset] || 23.5)
       : allLocos.reduce((s, l) => s + (lenMap[l.id] || 20), 0) + c.cars.reduce((s, car) => s + (lenMap[car.t] || 22), 0);
     const totalMass = c.trainset
-      ? Math.round(c.cars.length * (c.trainset === 'vb' ? 27 : 42))
+      ? Math.round(c.cars.length * ({ vb: 27, b28: 50 }[c.trainset] || 42))
       : Math.round(allLocos.reduce((s, l) => s + TRAINS[l.id].phys.mass, 0) + c.cars.reduce((s, car) => s + (car.t === 'boxn' ? 81 : car.t === 'blc' ? 68 : 48), 0));
     const vmax = c.trainset ? TRAINS[c.trainset].phys.vmax : (allLocos.length ? Math.min(...allLocos.map((l) => TRAINS[l.id].phys.vmax)) : 120);
     const desc = c.trainset
@@ -970,19 +970,20 @@ app.endSession = (res) => {
 
 /* ---------------- HUD + controls ---------------- */
 const dial = $('#dial');
-function drawDial() {
+let dialMax = 180; // the test train has a dial up to its own speed
+function drawDial(top = 180) {
+  dialMax = top; const fine = top > 200 ? 25 : 10, big = top > 200 ? 50 : 20, text = top > 200 ? 100 : 40;
   let s = '<circle cx="100" cy="100" r="92" fill="#0b0f14" stroke="rgba(255,255,255,.15)" stroke-width="2"/>';
-  for (let v = 0; v <= 180; v += 10) { const a = (-225 + v / 180 * 270) * Math.PI / 180, r1 = v % 20 ? 78 : 72; s += `<line x1="${100 + Math.cos(a) * r1}" y1="${100 + Math.sin(a) * r1}" x2="${100 + Math.cos(a) * 86}" y2="${100 + Math.sin(a) * 86}" stroke="#cfd6dd" stroke-width="${v % 20 ? 1.5 : 3}"/>`; if (v && !(v % 40)) s += `<text x="${100 + Math.cos(a) * 58}" y="${104 + Math.sin(a) * 58}" fill="#9aa6b2" font-size="15" text-anchor="middle" font-family="Barlow Condensed">${v}</text>`; }
+  for (let v = 0; v <= top; v += fine) { const a = (-225 + v / top * 270) * Math.PI / 180, r1 = v % big ? 78 : 72; s += `<line x1="${100 + Math.cos(a) * r1}" y1="${100 + Math.sin(a) * r1}" x2="${100 + Math.cos(a) * 86}" y2="${100 + Math.sin(a) * 86}" stroke="#cfd6dd" stroke-width="${v % big ? 1.5 : 3}"/>`; if (v && v < top && !(v % text)) s += `<text x="${100 + Math.cos(a) * 58}" y="${104 + Math.sin(a) * 58}" fill="#9aa6b2" font-size="15" text-anchor="middle" font-family="Barlow Condensed">${v}</text>`; }
   s += '<path id="limArc" fill="none" stroke="#ff4d4d" stroke-width="6"/><line id="needle" x1="100" y1="100" x2="100" y2="24" stroke="#ffb900" stroke-width="4" stroke-linecap="round"/><circle cx="100" cy="100" r="8" fill="#ffb900"/>';
   s += '<text id="dialNum" x="100" y="146" fill="#eef1f4" font-size="34" text-anchor="middle" font-family="Barlow Condensed" font-weight="800">0</text><text x="100" y="164" fill="#9aa6b2" font-size="12" text-anchor="middle">km/h</text>';
-  dial.innerHTML = s;
+  dial.innerHTML = s; for (const q of ['#needle', '#dialNum', '#limArc']) hudEl.delete(q);
 }
-drawDial();
-const arcPath = (v0, v1) => { const a0 = (-225 + v0 / 180 * 270) * Math.PI / 180, a1 = (-225 + v1 / 180 * 270) * Math.PI / 180, r = 90; return `M ${100 + Math.cos(a0) * r} ${100 + Math.sin(a0) * r} A ${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${100 + Math.cos(a1) * r} ${100 + Math.sin(a1) * r}`; };
+const arcPath = (v0, v1) => { const a0 = (-225 + v0 / dialMax * 270) * Math.PI / 180, a1 = (-225 + v1 / dialMax * 270) * Math.PI / 180, r = 90; return `M ${100 + Math.cos(a0) * r} ${100 + Math.sin(a0) * r} A ${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${100 + Math.cos(a1) * r} ${100 + Math.sin(a1) * r}`; };
 let camIdx = 0;
 function setupHud() {
   const s = app.session; const m = s.mission; const rName = s.world?.route?.name || resolveRoute(s.o.route)?.name || '';
-  showTasks(false);
+  showTasks(false); if ((s.test ? s.tr.vmax : 180) !== dialMax) drawDial(s.test ? s.tr.vmax : 180);
   $('#hMission').textContent = m ? (s.jumpCount ? 'Practice · ' : '') + m.title : (s.service ? `${s.service.number} · ${s.service.name}` : `Free roam · ${rName}`);
   $('#thr').value = 0; $('#brk').value = s.controls.brake;
   camLabel();
@@ -1129,7 +1130,7 @@ function keyControls(dt) {
 }
 let hudT = 0;
 // HUD writes go through a cache: elements are looked up once and the DOM is touched only when a value changes
-const hudEl = new Map(), hudGet = (q) => hudEl.get(q) || (hudEl.set(q, document.querySelector(q)), hudEl.get(q));
+const hudEl = new Map(), hudGet = (q) => hudEl.get(q) || (hudEl.set(q, document.querySelector(q)), hudEl.get(q)); drawDial();
 function setT(q, v) { const el = hudGet(q); if (el && el._t !== v) { el._t = v; el.textContent = v; } }
 function setH(q, v) { const el = hudGet(q); if (el && el._h !== v) { el._h = v; el.innerHTML = v; } }
 function setW(q, v) { const el = hudGet(q); if (!el) return; const x = typeof v === 'number' ? Math.round(v * 2) / 2 + '%' : String(v).replace(/^(\d+\.\d)\d*%$/, '$1%'); if (el._w !== x) { el._w = x; el.style.width = x; } }
@@ -1175,9 +1176,9 @@ function updateHud(dt) {
   const h = app.session.hud();
   { const c = app.session.controls; for (const [id, v] of [['#thr', c.throttle], ['#brk', c.brake]]) { const el = hudGet(id); if (Math.abs(el.value - v) > 0.012 && !el.matches(':active')) el.value = v; } document.body.classList.toggle('incab', !!app.session.train.cabOn); } // levers moved on the desk
   updateStopGuide(h.guidance);
-  $('#needle').setAttribute('transform', `rotate(${-135 + Math.min(180, h.kmh) / 180 * 270} 100 100)`);
+  $('#needle').setAttribute('transform', `rotate(${-135 + Math.min(dialMax, h.kmh) / dialMax * 270} 100 100)`);
   setT('#dialNum', Math.round(h.kmh)); $('#dialNum').setAttribute('fill', h.overspeed ? '#ff4d4d' : '#eef1f4');
-  $('#limArc').setAttribute('d', arcPath(Math.min(h.limit, 178), Math.min(h.limit + 4, 180)));
+  $('#limArc').setAttribute('d', arcPath(Math.min(h.limit, dialMax * 0.989), Math.min(h.limit + dialMax * 0.022, dialMax)));
   setT('#hLim', h.limit);
   setH('#hNL', h.nextLimit ? `Next <b>${h.nextLimit.v}</b> · ${Math.round(h.nextLimit.d)} m` : '');
   const signal = h.signal;
@@ -1212,9 +1213,10 @@ function updateHud(dt) {
   const schedLine = h.nextScheduled ? `Stop: ${h.nextScheduled.name} (${h.nextScheduled.code})${h.nextScheduled.arr ? ' · Sched ' + h.nextScheduled.arr : ''}` : '';
   setT('#hDue', schedLine || dueLine);
   setW('#hProg i', Math.max(0, Math.min(100, h.progress * 100)) + '%');
-  setT('#hThr', h.notched ? `N${h.notch}` : Math.round(h.throttle * 100) + '%');
+  { const el = hudGet('#eb'); if (el._on !== h.eb) { el._on = h.eb; el.setAttribute('aria-pressed', !!h.eb); } }
+  setT('#hThr', h.test ? `${Math.round(h.throttle * h.test)} km/h` : h.notched ? `N${h.notch}` : Math.round(h.throttle * 100) + '%');
   setT('#hBrk', h.eb ? 'E-stop' : Math.round(h.brake * 100) + '%');
-  setT('#hRev', [h.eb && 'Emergency brake', h.slip && 'Wheel slip', h.handbrake && 'Handbrake'].filter(Boolean).join(' · '));
+  setT('#hRev', [h.eb && (h.test ? 'Stopped · Move the power lever to go on' : 'Emergency brake'), h.slip && 'Wheel slip', h.handbrake && 'Handbrake'].filter(Boolean).join(' · '));
   setT('#hDwell', h.dwell != null ? `Halt: ${Math.ceil(h.dwell)} s` : '');
   setH('#hObj', h.objectives.map((o) => `<li class="${o.done ? 'ok' : ''}">${o.skipped ? '↷ Skipped ·' : o.done ? '✓' : o.req ? '•' : '◦'} ${esc(o.text)}${o.req ? '' : ' <span class="muted">(optional)</span>'}</li>`).join('') || '<li class="muted">Drive anywhere. Stop at platforms to pick up passengers.</li>');
   setH('#toasts', h.toast.map((t) => `<div class="toast ${t.tone}">${esc(t.text)}</div>`).join(''));

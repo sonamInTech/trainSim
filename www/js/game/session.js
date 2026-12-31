@@ -28,20 +28,20 @@ export class Session {
     const W = this.world, R = W.route;
     this.consist = buildConsist(opts.formation, { loco: opts.loco, locoLivery: opts.locoLivery, livery: opts.livery, maxCars: opts.maxCars, custom: opts.custom });
     const f = FORMATIONS[opts.formation] || this.consist.formation;
-    this.tr = this.consist.traction;
+    this.tr = this.consist.traction; this.test = !!this.tr.test; // a test run: no limits, no signal at danger, no points lost (B28)
     this.train = new TrainOnTrack(this.consist, W.path, scene);
     const baseCarsN = f && f.cars ? f.cars.length : 16;
     const physMass = f && f.trainset === 'vb' ? Math.round(430 * (this.consist.vehicles.length / Math.max(1, baseCarsN))) : this.consist.mass;
     this.phys = new TrainPhysics(this.tr, physMass);
     this.layout = W.layout; this.stations = W.layout.stations;
     const m = this.mission;
-    this.service = opts.service || R.service || null;
+    this.service = this.test ? null : opts.service || R.service || null;
     this.stopConfig = { ...STOP_CONFIG, ...opts.stopping };
     this.refreshStops();
     if (!this.attract) this.guide = new TrackGuide(scene, W.path);
     this.fromIdx = m ? m.from : opts.from || 0; this.toIdx = m ? m.to : (opts.to ?? (this.stations.length - 1));
     this.boardMaterial = setDestination(this.train.vehicles, this.stations[this.fromIdx], this.stations[this.toIdx]);
-    this.scheduledMode = !m && Array.isArray(R.scheduledStopIndices) && R.scheduledStopIndices.length > 0;
+    this.scheduledMode = !m && !this.test && Array.isArray(R.scheduledStopIndices) && R.scheduledStopIndices.length > 0;
     this.required = m ? [...m.stops, m.to] : this.scheduledMode ? R.scheduledStopIndices.filter((idx) => idx > this.fromIdx && idx <= this.toIdx) : [this.toIdx];
     if (this.scheduledMode && !this.required.includes(this.toIdx)) this.required.push(this.toIdx);
     this.extraLimits = (m && m.extraLimits) || [];
@@ -51,7 +51,7 @@ export class Session {
     this.weather = opts.weather || (m ? m.weather : R.weather); this.hours = opts.time ?? (m ? m.time : R.time); if (opts.resume) this.hours = (opts.resume.clock / 3600) % 24; else if (!m) this.hours = W.hourOf(this.hours);
     W.setTime(this.hours, this.weather);
     W.sky.onThunder = () => app.audio.thunder();
-    this.clock = this.hours * 3600; this.elapsed = 0; this.departAt = 6;
+    this.clock = this.hours * 3600; this.elapsed = 0; this.departAt = this.test ? 0 : 6;
     this.skipped = new Set();
     this.jumpCount = 0;
     this.stopState = new Map(); // station index -> {arrived, dwell, done, accuracy, time}
@@ -308,9 +308,10 @@ export class Session {
     g.position.set(p.x, p.y - 0.2, p.z); g.rotation.y = -p.h; this.app.scene.add(g);
     this.obstacle = { s, g, cleared: false, stoppedT: 0, off: 0 };
   }
-  limitAt(s) { let v = speedLimitAt(this.world.route, this.layout, s); for (const l of this.extraLimits) if (s >= l.s0 && s <= l.s1) v = Math.min(v, l.v); if (this.traffic) v = Math.min(v, this.traffic.player.secLimitAt(s)); return Math.min(v, this.tr.vmax); }
-  trainLimit() { const head = this.s, tail = this.s - this.train.length; let v = this.limitAt(head); for (const l of [...this.layout.limits, ...this.extraLimits]) if (l.s1 > tail && l.s0 < head) v = Math.min(v, l.v); if (this.traffic) for (const sec of this.traffic.player.occ) v = Math.min(v, sec.vmax); return Math.min(v, this.world.route.lineSpeed, this.tr.vmax); }
+  limitAt(s) { if (this.test) return this.tr.vmax; let v = speedLimitAt(this.world.route, this.layout, s); for (const l of this.extraLimits) if (s >= l.s0 && s <= l.s1) v = Math.min(v, l.v); if (this.traffic) v = Math.min(v, this.traffic.player.secLimitAt(s)); return Math.min(v, this.tr.vmax); }
+  trainLimit() { if (this.test) return this.tr.vmax; const head = this.s, tail = this.s - this.train.length; let v = this.limitAt(head); for (const l of [...this.layout.limits, ...this.extraLimits]) if (l.s1 > tail && l.s0 < head) v = Math.min(v, l.v); if (this.traffic) for (const sec of this.traffic.player.occ) v = Math.min(v, sec.vmax); return Math.min(v, this.world.route.lineSpeed, this.tr.vmax); }
   nextLimit() {
+    if (this.test) return null;
     let best = null; for (const l of [...this.layout.limits, ...this.extraLimits]) if (l.s0 > this.s && l.s0 - this.s < 2500 && (!best || l.s0 < best.s0)) best = l;
     // turnouts and loop lines on the route the signalman has set
     if (this.traffic) { const cur = this.trainLimit(); for (const sec of this.traffic.player.path) if (sec.s0 > this.s && sec.s0 - this.s < 2500 && sec.vmax < cur && (!best || sec.s0 < best.s0)) { best = { s0: sec.s0, v: sec.vmax }; break; } }
@@ -354,8 +355,9 @@ export class Session {
     this.elapsed += dt; this.clock += dt; this.hours = (this.clock / 3600) % 24; W.clock(this.hours); if (W.night !== this.dark) { this.dark = W.night; this.train.setLights(this.train.lights, W.night); }
     if (this.attract) this.autoDrive(dt);
     else if (formationChanged(this.train.formation, this.train)) this.refreshStops();
+    if (this.test) { if (c.eb && !ph.eb) this.stopT = this.elapsed; if (c.eb && c.throttle > 0) { if (this.elapsed - this.stopT > 0.6) c.eb = false; else c.throttle = 0; } } // the power lever lets it go on; a finger still on the lever does not
     ph.throttle = c.throttle; ph.brake = c.brake; ph.reverser = c.reverser; ph.handbrake = c.handbrake;
-    if (c.eb && !ph.eb) this.ebUsed++;
+    if (c.eb && !ph.eb && !this.test) this.ebUsed++;
     ph.eb = c.eb;
     const adhesion = (WEATHER[this.weather] || WEATHER.clear).adhesion;
     const grade = W.path.at(this.s - this.train.length / 2, {}).g;
@@ -372,26 +374,26 @@ export class Session {
     const pfR = app.perf, tR = pfR ? pfR.t() : 0; const crossed = this.traffic.update(dt); if (pfR) pfR.add('rail', pfR.t() - tR);
     this.computeAspects();
     // SPAD / Kavach: any signal on the player's route passed at danger
-    if (!this.attract) for (const sg of crossed) if (sg.passAspect === 'R') { this.violate('spad', `Signal ${sg.number} passed at danger. Kavach applied emergency brakes.`, 1000); this.fail('Signal passed at danger'); }
+    if (!this.attract && !this.test) for (const sg of crossed) if (sg.passAspect === 'R') { this.violate('spad', `Signal ${sg.number} passed at danger. Kavach applied emergency brakes.`, 1000); this.fail('Signal passed at danger'); }
     this.traffic.player.passSignals(crossed);
     // level crossings
-    for (const api of W.crossings.values()) api.update(dt, this.s, this.s - this.train.length, this.traffic.nearCrossing(api.lc.s));
+    for (const api of W.crossings.values()) api.update(dt, this.s + Math.max(0, ph.v * 14 - 900), this.s - this.train.length, this.traffic.nearCrossing(api.lc.s));
     let bell = false;
     for (const lc of this.layout.crossings) {
       if (this.s > lc.s - 650 && this.s < lc.s && c.horn) this.hornedLC.add(lc.id);
       if (Math.abs(this.s - lc.s) < 350) bell = true;
-      if (!this.passedLC.has(lc.id) && this.prevS < lc.s && this.s >= lc.s) { this.passedLC.add(lc.id); if (!this.hornedLC.has(lc.id) && !this.attract) this.violate('horn', 'No horn before level crossing', 40); }
+      if (!this.passedLC.has(lc.id) && this.prevS < lc.s && this.s >= lc.s) { this.passedLC.add(lc.id); if (!this.hornedLC.has(lc.id) && !this.attract && !this.test) this.violate('horn', 'No horn before level crossing', 40); }
     }
     // overspeed
     const lim = this.trainLimit(), kmh = Math.abs(ph.v) * 3.6;
     if (!this.attract && kmh > lim + 4) { this.overspeedT += dt; if (this.overspeedT > 2.5) { this.violate('speed', `Overspeed: ${Math.round(kmh)} in a ${lim} km/h limit`, 60); this.overspeedT = -6; } } else if (this.overspeedT > 0) this.overspeedT = Math.max(0, this.overspeedT - dt);
     // stations: arrival, dwell, boarding, bilingual announcements
-    if (!this.attract) { this.watchSignalStop(); this.updateGuidance(dt, grade, adhesion, lim); }
+    if (!this.attract) { if (!this.test) this.watchSignalStop(); this.updateGuidance(dt, grade, adhesion, lim); }
     this.stations.forEach((st, i) => {
       if (!this.announced.has(i) && i > this.fromIdx && i <= this.toIdx && this.s > st.s0 - 900 && this.s < st.s0 && !this.attract) {
         const pfn = this.faceAt(i)?.pf;
         if (!pfn) return; // Wait for the dispatcher to assign a platform.
-        const stop = this.calls(i);
+        const stop = this.calls(i); if (this.test && !stop && ph.v > 55) return; // gone before the voice has said half of it
         if (!stop && this.signalStop !== i && !this.traffic.through(i)) return; // "will pass" is said once the signals let it
         this.announced.add(i);
         app.audio.announce(stop || this.signalStop === i ? 'arrive' : 'pass', {
@@ -419,7 +421,7 @@ export class Session {
         stationHi: st0?.hi || st0?.name || '',
       }, { force: true });
     }
-    if (this.elapsed > this.departAt && !this.startFlashed) { this.startFlashed = true; if (!this.attract) { app.audio.whistle(); this.flash('Starter signal off. Release brakes and notch up.', 'good'); } }
+    if (this.elapsed > this.departAt && !this.startFlashed) { this.startFlashed = true; if (!this.attract) { app.audio.whistle(); this.flash(this.test ? 'Test run · Power lever = speed you want · Full brake or STOP = instant stop' : 'Starter signal off. Release brakes and notch up.', 'good'); } }
     // obstacle
     if (this.obstacle && !this.obstacle.cleared) {
       const o = this.obstacle, dist = o.s - this.s;
@@ -435,7 +437,7 @@ export class Session {
     if (!this.attract && !this.bench && dest && dest.arrived && !this.finished && !this.failed) { this.finished = true; this.flash(`Journey complete! Reached ${this.stations[this.toIdx].name}.`, 'good'); setTimeout(() => app.endSession(this.result()), 2500); }
     // world, camera, audio
     const focus = this.train.headWorld(new V3());
-    { const pf = app.perf, t = pf ? pf.t() : 0; W.update(dt, this.s, focus, app.camera, this.train); const t2 = pf ? pf.t() : 0; this.traffic.render(app.camera); if (pf) { pf.add('railvis', pf.t() - t2); pf.add('world', t2 - t); } }
+    { const pf = app.perf, t = pf ? pf.t() : 0; W.speed = Math.abs(ph.v); W.update(dt, this.s, focus, app.camera, this.train); const t2 = pf ? pf.t() : 0; this.traffic.render(app.camera); if (pf) { pf.add('railvis', pf.t() - t2); pf.add('world', t2 - t); } }
     { const hz = { fog: 1, monsoon: 0.75, storm: 0.8, rain: 0.45, snow: 0.35, cloudy: 0.08 }[W.sky.weatherId] || 0; const dark = (W.route.tunnels || []).some((t) => this.s > t.s0 - 25 && this.s < t.s1 - 5) ? 0.9 : 0; this.tunK = (this.tunK || 0) + (dark - (this.tunK || 0)) * Math.min(1, dt * 1.5); this.train.updateBeam(Math.max(hz, this.tunK, W.sky.night > 0.5 ? 0 : W.sky.night * 0.6)); }
     // diesel exhaust: idles in thin grey wisps, pours thick dark smoke when notched up
     if (this.tr.sound === 'diesel') {
@@ -592,11 +594,11 @@ export class Session {
       objectives.push({ text: 'Obey all signals', done: !this.violations.some((v) => v.kind === 'spad'), req: true, live: true });
     } else if (!this.attract && this.stations[this.toIdx]) {
       const dst = this.stations[this.toIdx], dss = this.stopState.get(this.toIdx);
-      objectives.push({ text: 'Arrive and stop at ' + dst.name, done: !!(dss && dss.arrived), req: true });
-      objectives.push({ text: 'Obey all signals', done: !this.violations.some((v) => v.kind === 'spad'), req: true, live: true });
+      objectives.push({ text: 'Arrive and stop at ' + dst.name, done: !!(dss && dss.arrived), req: !this.test });
+      if (this.test) objectives.push({ text: 'Test run: no speed limits, signals always clear', req: true, live: true }); else objectives.push({ text: 'Obey all signals', done: !this.violations.some((v) => v.kind === 'spad'), req: true, live: true });
     }
     return {
-      guidance:this.guidance,
+      guidance:this.guidance, test: this.test ? this.tr.vmax : 0,
       kmh: Math.abs(ph.v) * 3.6, limit: this.trainLimit(), nextLimit: nl ? { v: nl.v, d: nl.s0 - this.s } : null,
       signal: ns ? { aspect: ns.aspect, d: ns.dist, number: ns.sig.number, feather: ns.sig.feather } : null, ops: this.traffic.info(),
       throttle: ph.throttle, notch: ph.notch, notched: ph.notched, brake: ph.brakeApplied, brakeCmd: this.controls.brake, eb: ph.eb, reverser: ph.reverser, slip: ph.slip, handbrake: ph.handbrake,

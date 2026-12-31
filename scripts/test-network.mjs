@@ -468,7 +468,7 @@ if (mine(1)) {
   const guide = new TrackGuide(scene,{world:(s,d,y)=>({x:s,y,z:d,h:0})});
   const cases = [
     ['rajdhani',{loco:'wap7'}], ['lhbmail',{loco:'wap7'}], ['passenger',{loco:'wdm3a'}],
-    ['vb',{}], ['memu',{custom:shortSet}], ['superfreight',{}],
+    ['vb',{}], ['b28',{}], ['memu',{custom:shortSet}], ['superfreight',{}],
     ['demu',{}], ['passenger',{loco:'wdg4',maxCars:6}], ['shatabdi',{loco:'wap5'}],
     ['tejas',{}], ['duronto',{}], ['humsafar',{}],
   ];
@@ -485,7 +485,7 @@ if (mine(1)) {
         assert.ok(car.axles.every(x=>Math.abs(x-c.offset)<c.length/2), id+' axle outside car '+i);
       }
       assert.equal(cars.at(-1).type, id==='superfreight' ? 'freight' :
-        id==='vb' ? 'ts' : id==='memu'||id==='demu' ? 'commuter' : built.vehicles.at(-1).car.type);
+        id==='vb'||id==='b28' ? 'ts' : id==='memu'||id==='demu' ? 'commuter' : built.vehicles.at(-1).car.type);
       const plan = planStop(station,f);
       const check = (error,v=0,track=lat) => evaluateStop(plan,plan.target+error*dir,v,face,track);
       assert.equal(formationChanged(f,{vehicles:built.vehicles,dir}),false);
@@ -504,7 +504,7 @@ if (mine(1)) {
         assert.ok(plan.positions.at(-1).outside);
         continue;
       }
-      if (id==='vb'||id==='memu'||id==='demu') assert.equal(f.cars.at(-1).orientation,-dir);
+      if (id==='vb'||id==='b28'||id==='memu'||id==='demu') assert.equal(f.cars.at(-1).orientation,-dir);
       assert.ok(check(0).board,id);
       assert.equal(check(.5).grade,'Perfect stop');
       assert.equal(check(-1.5).grade,'Good stop');
@@ -1024,5 +1024,27 @@ if (mine(1)) {
   const c = REAL.r_kashmir.bridges.find((b) => b.type === 'chenab'); if (!c || c.arch - 412 < c.s - c.len / 2 - 6 || c.arch + 412 > c.s + c.len / 2 || chenabWorks(REAL.r_kashmir.bridges).length !== 2) throw new Error('the Chenab bridge has lost its arch');
   { const { anjiWorks } = await import('../www/js/world/anji.js'), R = REAL.r_kashmir, a = R.bridges.find((b) => b.type === 'anji'), P = new Path(R), L = buildLayout(R, P), net = new RailwayNetworkManager(R, P, L); if (!a) throw new Error('the Anji Khad bridge is gone'); for (const [x, y] of anjiWorks(R.bridges)) if (x < a.s - a.len / 2 - 12 || y > a.s + a.len / 2 + 12) throw new Error('concrete of the Anji Khad bridge stands beside the bridge'); for (const t of net.graph.sections) if (Math.min(t.s1, a.s + 100) > Math.max(t.s0, a.s - a.len / 2)) for (let s = Math.max(t.s0, a.s - a.len / 2); s <= Math.min(t.s1, a.s + 100); s += 5) if (t.d(s) > 2 || t.d(s) < -1) throw new Error(`a second track runs through the tower of the Anji Khad bridge at ${s | 0}`); }
   if (holes < 100 || checked < 300) throw new Error('too few tunnels looked at'); console.log(`25. ${holes} tunnels, ${checked} signals: none of them stands in a tunnel.`);
+}
+// 26. The B28 test train (Sona, 31 Dec 2026): 500 km/h within 12 seconds, a full brake or E-STOP stands it still at once, and at that
+// speed it meets no signal at danger, no other train and no gap in its road, on lines of every kind
+if (mine(3)) {
+  const { TrainPhysics } = await import('../www/js/game/train.js'), { buildConsist } = await import('../www/js/trains/database.js'), { ROUTES } = await import('../www/js/world/route.js'), { REAL } = await import('../www/js/data/real/lines.js'), { Session } = await import('../www/js/game/session.js'), { readFileSync } = await import('node:fs'), { decodeLine } = await import('../www/js/world/corridor.js');
+  const set = buildConsist('b28', {}); if (set.vehicles.length !== 8 || !set.traction.test || Math.abs(set.length - 202) > 3) throw new Error('the B28 has not its eight cars of 202 m');
+  const ph = new TrainPhysics(set.traction, set.mass); let t = 0; ph.throttle = 1; while (ph.v * 3.6 < 499.5 && t < 30) { ph.step(1 / 60, 0.027, 0.5); t += 1 / 60; } if (t > 12 || ph.v * 3.6 > 500.01) throw new Error(`the B28 needs ${t.toFixed(1)} s to 500 km/h`);
+  for (const how of ['brake', 'eb']) { ph.v = 138; ph.brake = how === 'brake' ? 1 : 0; ph.eb = how === 'eb'; ph.step(1 / 60, -0.027, 0.5); if (ph.v !== 0) throw new Error('no instant stop with ' + how); } ph.brake = 0; ph.eb = false; ph.throttle = 0.2; for (let i = 0; i < 300; i++) ph.step(1 / 60, 0, 1); if (Math.abs(ph.v * 3.6 - 100) > 0.5) throw new Error('a fifth of the power lever is not 100 km/h');
+  const usual = new TrainPhysics(buildConsist('lhbmail', { loco: 'wap7' }).traction, 1100); usual.v = 30; usual.eb = true; usual.step(1 / 60, 0, 1); if (usual.v < 29) throw new Error('the instant stop has reached the other trains');
+  const net0 = planJourney('NDLS', 'LKO'), made = synthesizeCorridorRoute({ fromCode: 'NDLS', toCode: 'LKO', stopCodes: net0?.stops?.map?.((q) => q.code || q) || ['NDLS', 'LKO'] }), kashmir = REAL.r_kashmir; kashmir.line = decodeLine(kashmir.real, JSON.parse(readFileSync(path.join(wwwDir, 'assets/real', kashmir.real, 'line.json'), 'utf8')).line);
+  let km = 0, met = 0; for (const [route, traffic] of [[ROUTES.punjab, 'busy'], [ROUTES.konkan || Object.values(ROUTES)[2], 'busy'], [kashmir, 'normal'], [made, 'busy']]) {
+    const P = new Path(route), L = buildLayout(route, P), net = new RailwayNetworkManager(route, P, L), S = L.stations, to = S.length - 1, len = 202;
+    const ses = Object.assign(Object.create(Session.prototype), { test: true, skipped: new Set(), o: { traffic }, service: null, scheduledMode: false, required: [to], fromIdx: 0, toIdx: to, s: Math.max(len + 5, S[0].stop), prevS: S[0].stop, clock: 36000, elapsed: 0, departAt: 0, stations: S, attract: false, stopState: new Map(), mustStop: () => false, phys: { v: 0 }, consist: { formation: { id: 'b28', name: 'Test' } }, tr: set.traction, train: { length: len }, flash() {}, app: { camera: { position: new THREE.Vector3() }, scene: new THREE.Scene(), save: { settings: {} }, audio: { announce() {} } }, world: { route, path: P, layout: L, net, lite: false } });
+    let tm; Object.defineProperty(ses, 'traffic', { get: () => tm }); tm = new TrainTrafficManager(ses, { traffic }); const pl = tm.player, s0 = ses.s, end = Math.min(S[to].stop - 300, s0 + 60000), h = 1 / 10; let v = 0; for (let i = 0; i < 4; i++) { ses.elapsed += h; tm.update(h); }
+    for (let t = 0; ses.s < end; t += h) {
+      v = Math.min(500 / 3.6, v + 16 * h); ses.phys.v = v; const a = ses.s; ses.prevS = a; ses.s = Math.min(end, a + v * h); ses.elapsed += h; ses.clock += h; const over = tm.update(h);
+      for (const g of over || []) if (g.passAspect === 'R') throw new Error(`${route.id}: the B28 ran past signal ${g.number} at danger at ${Math.round(ses.s)}`);
+      for (const x of tm.ai) if (x !== pl && pl.path.some((c) => c.occ.has(x.id)) && pl.path.slice(0, 3).some((c) => c.occ.has(x.id) && c.occ.has(pl.id))) met++;
+      if (met) throw new Error(`${route.id}: another train on the road of the B28 at ${Math.round(ses.s)}`); if ((pl.pathEndS() - pl.head) < 400 && end - ses.s > 700) throw new Error(`${route.id}: only ${Math.round(pl.pathEndS() - pl.head)} m of road before the B28 at ${Math.round(ses.s)} (${pl.reason || 'no reason'})`);
+    } km += (end - s0) / 1000; tm.dispose?.();
+  }
+  console.log(`26. The B28 reaches 500 km/h in ${t.toFixed(1)} s, stops at once, and had a clear road for ${km.toFixed(0)} km on four lines.`);
 }
 if (PART === undefined) console.log('ALL TESTS PASSED!');

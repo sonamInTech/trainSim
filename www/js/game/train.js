@@ -154,7 +154,17 @@ export class TrainPhysics {
     this.notched = tr.sound === 'diesel';
   }
   get notch() { return Math.round(this.throttle * 8); }
+  // The test train (phys.test): the power lever says how fast to go (all the way = top speed), a full brake or the emergency brake
+  // stops it on the spot, and it neither rolls away on a slope nor loses speed on one
+  quick(dt) {
+    const top = this.tr.vmax / 3.6, want = this.reverser * this.throttle * top, b = this.brake; this.slip = false; this.brakeApplied = this.eb ? 1 : b;
+    if (this.eb || b >= 0.92 || this.handbrake) { this.v = 0; this.te = 0; return; }
+    const v0 = this.v, to = (goal, a) => { this.v += clamp(goal - this.v, -a * dt, a * dt); };
+    if (b > 0.02) to(0, 3 + 120 * b * b); else if (want) to(want, Math.abs(want) > Math.abs(this.v) ? 16 : 30); else to(0, 0.6);
+    this.te += (this.tr.teKN * 1000 * (want && !(b > 0.02) ? clamp(Math.abs(this.v - v0) / Math.max(dt, 1e-3) / 16, 0.25, 1) * this.throttle : 0) - this.te) * Math.min(1, dt * 4);
+  }
   step(dt, grade, adhesion) {
+    if (this.tr.test) return this.quick(dt);
     const m = this.massT * 1000 * 1.06, tr = this.tr, va = Math.abs(this.v);
     const thr = this.notched ? this.notch / 8 : this.throttle;
     let f = 0;

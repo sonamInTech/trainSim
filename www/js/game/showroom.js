@@ -7,6 +7,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TRAINS, FORMATIONS, buildConsist, buildLibraryItem } from '../trains/database.js';
 import { buildVBCar } from '../trains/vandebharat.js';
+import { buildB28Car } from '../trains/b28.js';
 import { buildMEMUCar } from '../trains/memu.js';
 import { buildDEMUCar } from '../trains/demu.js';
 import { M } from '../lib/materials.js';
@@ -47,6 +48,7 @@ export class Showroom {
     if (old) { this.scene.remove(old.root); disposeTree(old.root); }
     const root = new THREE.Group(); const list = [];
     if (item.type === 'train' && item.id === 'vb') list.push(buildVBCar('DTC', item.livery || 'blue', 'C1'), buildVBCar('MC', item.livery || 'blue', 'C2'), buildVBCar('TC', item.livery || 'blue', 'C3'));
+    else if (item.type === 'train' && item.id === 'b28') list.push(buildB28Car('DTC', 'saffron', 'C1'), buildB28Car('MC', 'saffron', 'C2'), buildB28Car('TC', 'saffron', 'C3'));
     else if (item.type === 'train' && item.id === 'memu') list.push(buildMEMUCar('DMC', item.livery || 'green', 'C1'), buildMEMUCar('MC', item.livery || 'green', 'C2'), buildMEMUCar('TC', item.livery || 'green', 'C3'));
     else if (item.type === 'train' && item.id === 'demu') list.push(buildDEMUCar('DMC', item.livery || 'redblue', 'D1'), buildDEMUCar('TC', item.livery || 'redblue', 'C1'), buildDEMUCar('TC', item.livery || 'redblue', 'C2'));
     else if (item.type === 'train') { const built = TRAINS[item.id].builder(item.livery); if (Array.isArray(built)) list.push(...built); else list.push(built); }

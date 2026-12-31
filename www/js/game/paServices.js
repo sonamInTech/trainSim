@@ -46,6 +46,7 @@ const formations = [
   [/container|CONCOR/i, 'container', 'Container train', 'कंटेनर मालगाड़ी'],
   [/coal|BOXN/i, 'coal', 'Coal train', 'कोयले की मालगाड़ी'],
   [/goods|freight/i, 'freight', 'Goods train', 'मालगाड़ी'],
+  [/bullet|B28/i, 'vb', 'Bullet Train', 'बुलेट ट्रेन'],
   [/vande bharat/i, 'vb', 'Vande Bharat Express', 'वंदे भारत एक्सप्रेस'],
   [/rajdhani/i, 'rajdhani', 'Rajdhani Express', 'राजधानी एक्सप्रेस'],
   [/shatabdi/i, 'shatabdi', 'Shatabdi Express', 'शताब्दी एक्सप्रेस'],
