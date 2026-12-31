@@ -1055,4 +1055,10 @@ if (mine(1)) {
   const { spawnSync } = await import('node:child_process'), r = spawnSync(process.execPath, ['--no-warnings', fileURLToPath(new URL('./audit-towns.mjs', import.meta.url)), 'LNL', 'MAO', 'UMB', 'SML', 'HWH'], { encoding: 'utf8' });
   if (r.status !== 0 || !/^5 stations/m.test(r.stdout)) throw new Error('a town cannot be built: ' + r.stdout.slice(-1500) + r.stderr); console.log('28. ' + r.stdout.match(/^5 stations.*?houses/m)[0] + ' of mapped towns built.');
 }
+// 29. The daily challenge of the main menu is whole on every day (1 Jan 2027: a negative number gave no weather, and the menu did not open)
+if (mine(1)) {
+  const { dailyChallenge } = await import('../www/js/game/missions.js'), { WEATHER } = await import('../www/js/world/sky.js'), { ROUTES } = await import('../www/js/world/route.js'), seen = new Set(); let days = 0;
+  for (let i = 0; i < 366 * 12; i++) { const d = new Date(2026, 0, 1 + i, 12); for (const rank of [0, 1, 2, 3, 4, 5]) { const c = dailyChallenge({ rank }, d); if (!WEATHER[c.weather] || !c.mission?.title || !ROUTES[c.mission.route]) throw new Error('no daily challenge on ' + c.key + ' for rank ' + rank); seen.add(c.weather); } days++; }
+  if (seen.size < 4) throw new Error('some weather never comes'); console.log(`29. The daily challenge is whole on all of ${days} days.`);
+}
 if (PART === undefined) console.log('ALL TESTS PASSED!');

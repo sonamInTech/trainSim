@@ -231,7 +231,7 @@ function renderProfile() {
 }
 function renderDaily() {
   const d = dailyChallenge(save), done = save.daily === d.key;
-  $('#daily').innerHTML = `<div class="muted" style="font-size:13px">${esc(d.key)}</div><h3>${esc(d.mission.title)}</h3><p class="muted" style="margin:4px 0 10px;font-size:14px">${esc(WEATHER[d.weather].name)} on ${esc(ROUTES[d.mission.route].name)}. Double rewards${done ? ' (claimed today)' : ''}.</p><button class="pri" id="dailyGo">Play challenge</button>`;
+  $('#daily').innerHTML = `<div class="muted" style="font-size:13px">${esc(d.key)}</div><h3>${esc(d.mission.title)}</h3><p class="muted" style="margin:4px 0 10px;font-size:14px">${esc((WEATHER[d.weather] || WEATHER.clear).name)} on ${esc(ROUTES[d.mission.route].name)}. Double rewards${done ? ' (claimed today)' : ''}.</p><button class="pri" id="dailyGo">Play challenge</button>`;
   $('#dailyGo').onclick = () => startMission(d.mission, { weather: d.weather, daily: d.key });
 }
 $('#aboutBtn').onclick = () => $('#about').showModal();

@@ -51,10 +51,10 @@ export const ACHIEVEMENTS = [
   ['gangetic', 'Trunk Flyer', 'Complete a Gangetic Trunk run'], ['memu', 'Commuter Ace', 'Complete a MEMU local service'],
   ['collector', 'Collector', 'Own four trains or formations'], ['freight', 'Heavy Hauler', 'Deliver a freight train'], ['express', 'Chief Loco Pilot', 'Reach the top rank'],
 ];
-export function dailyChallenge(save) {
-  const d = new Date(); const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+export function dailyChallenge(save, d = new Date()) {
+  const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const pool = MISSIONS.filter((m) => m.rank <= save.rank);
   const m = pool[h % pool.length], weathers = ['clear', 'cloudy', 'rain', 'fog'];
-  return { key, mission: m, weather: weathers[(h >> 3) % 4], bonus: 2 };
+  return { key, mission: m, weather: weathers[(h >>> 3) % 4], bonus: 2 };
 }
