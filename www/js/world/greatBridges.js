@@ -1,7 +1,7 @@
 // Bridges the whole country knows, built as they are: Chenab and Anji Khad (files of their own), Howrah, Digha - Sonpur.
 import { chenabGen } from './chenab.js';
 import { anjiGen } from './anji.js';
-import { THREE, V3, Batch, lerp, clamp } from '../lib/util.js';
+import { THREE, V3, Batch, lerp } from '../lib/util.js';
 import { sweep } from './track.js';
 import { featureMats } from './features.js';
 
