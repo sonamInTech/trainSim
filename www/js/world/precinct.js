@@ -132,7 +132,7 @@ export class Precinct {
     const n = S[0]; if (n < 6) return; const mX = S[1] / n, me = S[2] / n, my = S[6] / n, xx = S[3] / n - mX * mX + 1, xe = S[4] / n - mX * me, ee = S[5] / n - me * me + 1, xy = S[7] / n - mX * my, ey = S[8] / n - me * my, D = xx * ee - xe * xe, p = clamp((xy * ee - ey * xe) / D, -0.02, 0.02), q = clamp((ey * xx - xy * xe) / D, -0.03, 0.03); this.plane = [my - p * mX - q * me, p, q];
   }
   // height of the land h at (x, z) once the yard is laid
-  lay(h, x, z) { const A = this.plane; if (!A) return h; const [X, e] = this.inv(x, z); if (e < -1 || Math.abs(X) > this.half + 230 || e > this.D + 150) return h; const m = this.beyond(X, e); if (m > 14) return h; const t = 1 - m / 14; return h + (A[0] + A[1] * X + A[2] * e - h) * Math.min(1, (e + 1) / 3) * t * t * (3 - 2 * t); }
+  lay(h, x, z) { const A = this.plane; if (!A) return h; const [X, e] = this.inv(x, z); if (e < -1 || Math.abs(X) > this.half + 230 || e > this.D + 150) return h; const m = this.beyond(X, e); if (m > 19) return h; const t = 1 - Math.max(0, m - 8) / 11; /* level for 8 m more: the points of the land mesh lie that far apart, and one high point outside would draw grass over the yard */ return h + (A[0] + A[1] * X + A[2] * e - h) * Math.min(1, (e + 1) / 3) * t * t * (3 - 2 * t); }
   claimed(x, z, w = 0) {
     const [X, e] = this.inv(x, z); if (e < -3 || e > this.D + 130) return false; if (Math.abs(X) < this.half + 2 + w && e < this.e0 + 0.5 + w) return true; for (const q of this.annex) if (Math.abs(X - q.X) < q.w / 2 + 1.5 + w && e < q.e + q.d / 2 + q.apron + w) return true;
     const F = this.front; if (!F) return false; const c = clamp(X, F.a, F.b), o = Math.abs(X - c); return o < w + 0.4 && e > F.foot(c) - 2 - w && e < F.top(c) + w + 0.4;

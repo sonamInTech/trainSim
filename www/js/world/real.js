@@ -54,7 +54,7 @@ export async function loadReal(route, s = 0) { const id = route.real; for (const
 export const realData = (route) => (route && route.real && FILES.get(route.real) || {}).data || null;
 
 const TREES = 1, SHRUB = 2, GRASS = 3, CROP = 4, BUILT = 5, BARE = 6, WATER = 8, STRIP = 60, N_TILE = 20, LAYERS = 20;
-const D_STRIP = [-60, -52, -45, -38, -32, -27, -22, -18, -14.5, -11.5, -9, -6.5, -4.6, -2, 0, 2.6, 5.3, 8, 10, 12.5, 15.5, 19, 23, 28, 33, 39, 46, 53, 60];
+export const D_STRIP = [-60, -52, -45, -38, -32, -27, -22, -18, -14.5, -11.5, -9, -6.5, -4.6, -2, 0, 2.6, 5.3, 8, 10, 12.5, 15.5, 19, 23, 28, 33, 39, 46, 53, 60];
 const key = (a, b) => (a + 4096) * 8192 + b + 4096;
 // vertices in small numbers: normals and colours in bytes instead of floats (24 bytes a vertex instead of 44)
 function quantized(pos, nor, col, idx) { const g = new THREE.BufferGeometry(), n = pos.length / 3, N = new Int8Array(n * 4), C = new Uint8Array(n * 4); for (let i = 0; i < n; i++) for (let e = 0; e < 3; e++) { N[i * 4 + e] = Math.round(nor[i * 3 + e] * 127); C[i * 4 + e] = Math.min(255, Math.round(Math.sqrt(Math.max(0, col[i * 3 + e])) * 255)); } g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(C, 4, true)); g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1)); return g; }
@@ -86,7 +86,7 @@ export class RealLand {
     for (const c of this.cells.values()) if (c.list.length && S.sq.some((q) => c.x < q.x0 + Q && c.x + 500 > q.x0 && c.z < q.z0 + Q && c.z + 500 > q.z0)) { yield; for (const h of c.list) this.stand(h); } // houses of the section before that stand on this land
     // room for the landmarks: nothing else grows or stands there
     for (const i of this.route.icons || []) { const R = i.r || 0; if (!S.sq.some((q) => i.x > q.x0 - R && i.x < q.x0 + Q + R && i.z > q.z0 - R && i.z < q.z0 + Q + R)) continue; S.icons.push(i); for (let u = -R; u <= R; u += 9) for (let v = -R; v <= R; v += 9) if (u * u + v * v < R * R) this.mark(i.x + u, i.z + v); if (i.l && !this.fields.includes(i)) { const c = Math.cos(i.a) * i.l / 2, s = -Math.sin(i.a) * i.l / 2; i.h0 = this.raw(i.x - c, i.z - s); i.h1 = this.raw(i.x + c, i.z + s); this.fields.push(i); } if (i.l) for (let u = -i.l / 2; u <= i.l / 2; u += 9) for (let v = -465; v <= 60; v += 9) if (v > -130 || u > i.l * 0.15 && u < i.l * 0.36) this.mark(i.x + u * Math.cos(i.a) + v * Math.sin(i.a), i.z - u * Math.sin(i.a) + v * Math.cos(i.a)); }
-    if (this.ponds) yield* this.ponds.attach(S);
+    if (this.ponds) yield* this.ponds.attach(S); yield* this.shores(S);
     yield; S.water = yield* this.makeWater(D); this.group.add(S.water); yield* this.roads.build(D, S); S.built = true; yield* this.layYards(); yield* this.layDrives(); yield* this.sortHouses(D, S); yield* this.clearYards();
     for (const other of this.secs.values()) if (other!==S) for (const cell of other.cells) {
       if (!cell.list.length || !S.cells.some(c=>c.roads.length && Math.abs(c.x-cell.x)<=500 && Math.abs(c.z-cell.z)<=500)) continue;
@@ -135,6 +135,20 @@ export class RealLand {
   raw(x, z) { const q = this.square(x, z); if (q) return this.spline(q.h, 131, 131, 0.25, (x - q.x0) / 30 + 1, (z - q.z0) / 30 + 1); const F = this.data.far; return this.spline(F.v, F.w, F.h, F.k, (x - F.x0) / F.res, (z - F.z0) / F.res); }
   cover(x, z) { const q = this.square(x, z); if (q) return q.c[Math.min(191, (z - q.z0) / 20 | 0) * 192 + Math.min(191, (x - q.x0) / 20 | 0)]; const F = this.data.far, i = Math.round((x - F.x0) / F.res), j = Math.round((z - F.z0) / F.res); return i < 0 || j < 0 || i >= F.w || j >= F.h ? GRASS : F.c[j * F.w + i]; }
   share(kind, x, z, r) { let n = 0; for (let e = 0; e < 5; e++) if (this.cover(x + TAP[e * 2] * r, z + TAP[e * 2 + 1] * r) === kind) n++; return n / 5; }
+  // The drawn shore lines of ponds, lakes and rivers (the land cover knows water only in dots of 20 m): no house and no tree stands in it.
+  // Every outline keeps its edges sorted into rows of 32 m, so that asking for a place looks at a few of them only.
+  *shores(S) {
+    const M = S.pools = new Map(); let n = 0;
+    for (const [, , rings] of S.D.water) {
+      if (++n % 12 === 0) yield; const W = { rows: new Map(), a: 1e9, b: -1e9, c: 1e9, d: -1e9 };
+      for (const r of rings) for (let i = 0, m = r.length, j = m - 3; i < m; j = i, i += 3) { const x = r[i], z = r[i + 1], u = r[j], v = r[j + 1]; W.a = Math.min(W.a, x); W.b = Math.max(W.b, x); W.c = Math.min(W.c, z); W.d = Math.max(W.d, z); if (z !== v) for (let q = Math.floor(Math.min(z, v) / 32); q <= Math.floor(Math.max(z, v) / 32); q++) { if (!W.rows.has(q)) W.rows.set(q, []); W.rows.get(q).push(x, z, u, v); } }
+      for (let i = Math.floor(W.a / 128); i <= Math.floor(W.b / 128); i++) for (let j = Math.floor(W.c / 128); j <= Math.floor(W.d / 128); j++) { const k = i * 65536 + j; if (!M.has(k)) M.set(k, []); M.get(k).push(W); }
+    }
+  }
+  drowned(x, z) {
+    for (const S of this.secs.values()) { if (!S.pools) continue; const u = x - S.D.o[0], v = z - S.D.o[1]; for (const W of S.pools.get(Math.floor(u / 128) * 65536 + Math.floor(v / 128)) || []) { if (u < W.a || u > W.b || v < W.c || v > W.d) continue; const E = W.rows.get(Math.floor(v / 32)); let c = false; if (E) for (let i = 0; i < E.length; i += 4) if (E[i + 1] > v !== E[i + 3] > v && u < (E[i + 2] - E[i]) * (v - E[i + 1]) / (E[i + 3] - E[i + 1]) + E[i]) c = !c; if (c) return true; } }
+    return false;
+  }
   wet(x, z) { let n = 0; const u = x / 20 - 0.5, v = z / 20 - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; for (let e = 0; e < 4; e++) { const p = e & 1, q = e >> 1; if (this.cover((i + p + 0.5) * 20, (j + q + 0.5) * 20) === WATER) n += (p ? a : 1 - a) * (q ? b : 1 - b); } return n; }
   // colour of the ground from space at a point: share of light given back, red green blue
   hue(x, z) { const q = this.square(x, z), o = this.rgb; if (!q) return null; const k = (Math.min(383, (z - q.z0) / 10 | 0) * 384 + Math.min(383, (x - q.x0) / 10 | 0)) * 4; for (let e = 0; e < 3; e++) o[e] = (q.sat[k + e] / 255) ** 2 * 0.4; return o; }
@@ -159,7 +173,9 @@ export class RealLand {
   // the land without its roads, and with them. c: distance between the points of the mesh it is asked for
   ground0(x, z) { const h = this.base(x, z), q = this.near(x, z); return this.yards.level(!q || Math.abs(q.d) > 170 ? h : this.shape(h, x, z, q.s, q.d), x, z); }
   surface(x, z, c = 12) { const h = this.base(x, z), q = this.near(x, z); const r0 = 4.4 + Math.max(0, Math.min(c, 30) - 6) * 0.8; return !q || Math.abs(q.d) > 170 ? this.roads.apply(this.yards.level(h, x, z, r0, r0 + 10), x, z, c) : this.beside(h, x, z, q.s, q.d, c, r0); }
-  beside(h, x, z, s, d, c, r0 = 4.4) { h = this.yards.level(this.levelled(this.shape(h, x, z, s, d), x, z, s, d), x, z, r0, r0 + 10); const a = Math.abs(d - (this.route.double ? 2.65 : 0)); if (a < 26) for (const b of this.spans) if (Math.abs(s - b.s) < b.len / 2 + 1.5) return Math.min(h, this.roads.apply(h, x, z, c)); /* a road passes below */ const T = this.route.tunnels; if (a < 60) for (const t of T) if (s > t.s0 + 10 && s < t.s1 - 10) { h = this.roads.apply(h, x, z, c); return Math.abs(d - this.bore.c) < this.bore.R + 4 ? Math.max(h, this.path.at(s, SP).y + ROOF) : h; } /* over a tunnel a road is cut into the hill as anywhere else */
+  // The yard of a station keeps its own level: a path that leads to it does not pull its floor down, and a road above it raises no land round it
+  beside(h, x, z, s, d, c, r0 = 4.4) { if (c <= 3 || !this.sink(x, z, { s, d }, 6)) return this.bedded(h, x, z, s, d, c, r0); const y = this.bedded(h, x, z, s, d, 3); return this.sink(x, z, { s, d }, 0.5) ? y : Math.min(y, this.bedded(h, x, z, s, d, c, r0)); }
+  bedded(h, x, z, s, d, c, r0 = 4.4) { h = this.yards.level(this.levelled(this.shape(h, x, z, s, d), x, z, s, d), x, z, r0, r0 + 10); const a = Math.abs(d - (this.route.double ? 2.65 : 0)); if (a < 26) for (const b of this.spans) if (Math.abs(s - b.s) < b.len / 2 + 1.5) return Math.min(h, this.roads.apply(h, x, z, c)); /* a road passes below */ const T = this.route.tunnels; if (a < 60) for (const t of T) if (s > t.s0 + 10 && s < t.s1 - 10) { h = this.roads.apply(h, x, z, c); return Math.abs(d - this.bore.c) < this.bore.R + 4 ? Math.max(h, this.path.at(s, SP).y + ROOF) : h; } /* over a tunnel a road is cut into the hill as anywhere else */
     const k0 = this.route.double ? 7 : 4.6, open = this.lcs.some((l) => Math.abs(s - l.s) < 45) || this.spans.some((b) => b.road && Math.abs(s - b.s) < b.len / 2 + 30); // at gates and underpasses the bank gives way to the road
     return a < k0 ? h : this.roads.apply(h, x, z, c, open ? smooth(k0, k0 + 1, a) : a < 7 ? 0 : smooth(7, 13, a)); } // nothing changes on the railway's own ground
   // what the railway did to the hillside: benches, cuttings, banks, bridges, tunnels
@@ -240,7 +256,7 @@ export class RealLand {
   front(st) { const P = this.yard(st); return P && (P.rank || P.front) ? { yard: P.level(0, P.D + 3) + 0.17 - P.rail, room: P.e0 - P.D } : null; }
   // the coarse mesh of the land lies a little lower under a paved yard, so that none of its triangles comes up through the paving
   levelled(h, x, z, s, d) { if (Math.abs(d) > 210) return h; for (const st of this.layout.stations) if (st.pre && Math.abs(s - st.s) < st.platLen / 2 + 240) h = st.pre[0].lay(h, x, z); return h; }
-  sink(x, z, q) { if (!q || Math.abs(q.d) > 190) return 0; for (const st of this.layout.stations) if (st.pre && Math.abs(q.s - st.s) < st.platLen / 2 + 200 && st.pre[0].claimed(x, z, -0.3)) return 0.2; return 0; }
+  sink(x, z, q, w = -0.3) { if (!q || Math.abs(q.d) > 190) return 0; for (const st of this.layout.stations) if (st.pre && Math.abs(q.s - st.s) < st.platLen / 2 + 200 && st.pre[0].claimed(x, z, w)) return 0.2; return 0; }
   inYard(s, d, m) { for (const st of this.layout.stations) if (Math.abs(s - st.s) < st.platLen / 2 + 260 && Math.abs(d) < 200 && this.yard(st)?.core(s, d, m)) return true; return false; }
   // does a house stand here?
   built(x, z, m = 0.8) { const cx = Math.floor(x / 500), cz = Math.floor(z / 500); for (const S of this.secs.values()) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const c = this.cells.get(S.D.k + ':' + (cx + i) + ',' + (cz + j)); if (c) for (const h of c.list) { const dx = x - h.x, dz = z - h.z; if (Math.abs(dx) + Math.abs(dz) > h.l + h.w + 4) continue; const p = Math.cos(h.a), q = Math.sin(h.a); if (Math.abs(dx * p + dz * q) < h.l / 2 + m && Math.abs(dz * p - dx * q) < h.w / 2 + m) return true; } } return false; }
@@ -255,7 +271,7 @@ export class RealLand {
     if (Math.abs(d) < 31) for (const [a, b] of this.concrete ||= [...chenabWorks(this.route.bridges), ...anjiWorks(this.route.bridges)]) if (s > a && s < b) return true;
     if (!small && (d < this.mid ? this.mid - d < 21 : d - this.mid < 15.5) && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and on the left the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
-    if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x, z, small ? 3.6 : 8)) return true;
+    if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.drowned(x, z) || this.sidings.close(x, z, small ? 3.6 : 8)) return true;
     const g = this.square(x, z); if (!g || g.taken[((z - g.z0) / 10 | 0) * 384 + ((x - g.x0) / 10 | 0)] || this.wet(x, z) > 0.12 || this.roads.hit(x, z) < (small ? 1.1 : 3)) return true;
     const c = this.cover(x, z); if (c === BUILT) return hash2(x * 3 | 0, z * 3 | 0) < (small ? 0.5 : 0.6); if (c === CROP) return small ? Math.abs(d - this.mid) > 17.5 && this.crop(x, z) !== 0 : hash2(x * 3 | 0, z * 3 | 0) < (noise2(x / 85 + 4, z / 85) > 0.3 ? 0.22 : 0.78); /* single trees on the bunds, and here and there a grove; the railway's own margin is grass */ return c === BARE && hash2(x | 0, z | 0) < 0.8;
   }
@@ -360,6 +376,7 @@ export class RealLand {
         x+=gx*t; z+=gz*t;
         if (this.roads.houseGap(x,z,l,w,a)<setback || this.wet(x,z)>.1) continue;
       }
+      { const c = Math.cos(a), s = Math.sin(a); let sunk = false; for (const u of [0, -0.5, 0.5]) for (const v of [0, -0.5, 0.5]) sunk ||= this.drowned(x + u * l * c - v * w * s, z + u * l * s + v * w * c); if (sunk) continue; }
       if (this.sidings || (q && Math.abs(q.d)<90)) {
         const c=Math.cos(a), s=Math.sin(a);
         let blocked=false; const nu=Math.max(2,Math.ceil(l/4)), nv=Math.max(2,Math.ceil(w/4)); // a siding may run through a long building

@@ -1,4 +1,4 @@
 // Build flag: false = normal game (progress saved, unlocks earned). true = dev build (everything unlocked, separate save slot).
 export const DEV = true;
 // Shown on the main menu, so that everyone can see which version is open. Change it with every update (Indian time).
-export const UPDATED = '31 Dec 2026, 20:15 · Halts have a yard, no house on the railway';
+export const UPDATED = '31 Dec 2026, 20:52 · Station yards clean, no house in a pond';
