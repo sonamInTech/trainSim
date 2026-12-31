@@ -111,7 +111,7 @@ export function buildADCab({ skin, flank, fx, rc }) {
     const p = skin(2.98, s * 0.38, 0.05), up = skin(3.6, s * 0.38, 0.05).sub(p).normalize(), n = new V3(-up.y, up.x, 0), sd = new V3().crossVectors(up, n).normalize(), g = new THREE.Group(), wb = new Batch(), L = 0.68; g.position.copy(p); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(sd, up, n)); for (const d of [-0.018, 0.018]) wb.add(box(0.012, L, 0.01), P, d, L / 2, 0, 0, 0, 0, 1, 1, 1, INK); wb.add(cyl(0.024, 0.05, 12), P, 0, 0, 0, PI / 2, 0, 0, 1, 1, 1, INK);
     const tilt = s * 0.78; wb.add(box(0.018, 0.62, 0.016), P, 0, L - 0.02, 0.016, 0, 0, tilt, 1, 1, 1, INK); wb.add(box(0.03, 0.05, 0.02), P, 0, L - 0.05, 0.008, 0, 0, 0, 1, 1, 1, INK); wb.build(g, { cast: false, receive: false }); root.add(g); return { g, angle: (k) => -s * lerp(0.96, -0.3, k) }; });
 
-  return kit.finish({ linings: [frontMat, wallMat], glass, wipers });
+  return kit.finish({ mate: [7.86, FLOOR, 0.82], linings: [frontMat, wallMat], glass, wipers });
 
   /* ------------------------------------------------ screens ------------------------------------------------ */
   function drawKavach(g, w, h, s) { // small signal monitor

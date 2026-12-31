@@ -28,6 +28,7 @@ import { hallNight } from './hall.js';
 import { realYardGen } from './realYard.js';
 import { Fleet, model, INFO, paintFor, setParkFar, setVehicleLite } from './vehicles.js';
 import { setMode , setCreatureLite } from './creatures.js';
+import { CAST } from './folk.js';
 import { View, NearTies, Panorama } from './cull.js';
 import { buildSignal, buildBoard, crossingRows, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, treesOf, buildWaterfall, canalChunk, roadBridge } from './features.js';
 import { SkySystem, AIR, TIMES } from './sky.js';
@@ -72,7 +73,7 @@ export class World {
     this.month=new Date().getMonth()+1;
     this.groundMat = upgradeGround(new THREE.MeshStandardMaterial({ map: groundTexture(this.land ? 'ghats' : this.region), vertexColors: true, roughness: 1 }), this.land ? 'ghats' : this.region, this.region); if (this.land) { this.land.mat = realGround(this.groundMat, this.land); this.land.lite = lite; }
     setTreeRenderer(renderer); wantTrees(treesOf(this.route, this.region, this.layout.stations)); prepareFacades({ lite, renderer, scripts: routeScripts(this.layout.stations, (st) => dominantRegionAt(this.route, st.s)) }); this.detail = new Map(); this.gfx = window.__gfx || { veg: 1, shadows: 'high', preset: 'high', weather: 'full' }; this.quality = this.gfx.veg >= 0.9 ? 'high' : this.gfx.veg >= 0.5 ? 'medium' : 'low'; this.drawBehind = 500; this.drawAhead = 1700; this.weatherFx = this.gfx.weather;
-    this.root = new THREE.Group(); scene.add(this.root); if (this.land) this.root.add(this.land.group); if (this.townLand) this.root.add(this.townLand.group);
+    CAST.enter(this, { shadows: !lite && this.gfx.shadows !== 'off' && this.gfx.shadows !== 'low', reach: { mobile: 0, low: 0, medium: 8, ultra: 16 }[this.gfx.preset] ?? 11 }); /* the people of the character pack */ this.root = new THREE.Group(); scene.add(this.root); if (this.land) this.root.add(this.land.group); if (this.townLand) this.root.add(this.townLand.group);
     this.sky = new SkySystem(scene, renderer, this.region); if (this.land) this.land.uni.uSunW = this.sky.uni.sunDir;
     this.chunks = new Map(); this.signals = new Map(); this.crossings = new Map(); this.stations = new Map(); this.anim = [];
     this.horizon = this.makeHorizon();
@@ -477,7 +478,7 @@ export class World {
     { const pf = window.__app && window.__app.perf, t = pf ? pf.t() : 0; this.traffic.update(dt, focusS, camera); if (pf) pf.add('traffic', pf.t() - t); }
     this.birds.update(dt, focusPos, focusS);
     if (train) { train.headWorld(trainSeg.a.value); const lv = train.vehicles[train.vehicles.length - 1]; trainSeg.b.value.setFromMatrixPosition(lv.group.matrixWorld); }
-    this.walkers.update(dt, focusS);
+    this.walkers.update(dt, focusS); CAST.view = this.view || null; CAST.camera = camera; CAST.flush(dt, { a: trainSeg.a.value, b: trainSeg.b.value });
     this.wild.update(dt, focusS, camera, train);
     if (this.splash) { const P = this.path, p = P.at(focusS, {}), ch = Math.cos(p.h), sh = Math.sin(p.h); this.splash.update(dt, this.weatherFx === 'reduced' ? 0 : this.sky.weather.rain, camera, (x, z) => { const s = focusS + (x - p.x) * ch + (z - p.z) * sh; if (s < 5 || s > P.length - 5) return null; const q = P.at(s, {}), d = -(x - q.x) * Math.sin(q.h) + (z - q.z) * Math.cos(q.h); if (Math.abs(s - focusS) > 700 || this.layout.stations.some((st) => s > st.s0 - 5 && s < st.s1 + 5 && Math.abs(d) < 48) || (this.route.tunnels || []).some((t) => s > t.s0 && s < t.s1) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2) || (d > -2.2 && d < 7.6)) return null; return this.ground.height(s, d); }, this.sky.night); }
     const dbs = this._db || (this._db = new THREE.Vector2()); this.renderer.getDrawingBufferSize(dbs); this.smoke.setScale(dbs.y);
@@ -521,7 +522,7 @@ export class World {
     for (const hm of hCols) hm.material.color.set(0xf2f4f5).lerp(new THREE.Color(0xa0a6ac), this.sky.weather.dark * 0.6).lerp(new THREE.Color(0xffc49a), this.sky.gold * 0.4).multiplyScalar(lerp(0.012, 1, clamp((this.sky.hemi0.k - 0.17) / 0.8, 0, 1) ** 1.6)).lerp(new THREE.Color(0x141a22), this.sky.night ** 2);
   }
   dispose() {
-    this.ties?.dispose(); if (this.land) { this.land.dispose(); this.route.land = null; } if (this.townLand) this.townLand.dispose();
+    CAST.leave(this); this.ties?.dispose(); if (this.land) { this.land.dispose(); this.route.land = null; } if (this.townLand) this.townLand.dispose();
     for (const i of [...this.chunks.keys()]) this.disposeChunk(i);
     for (const i of [...this.detail.keys()]) this.disposeDetail(i);
     for (const i of [...this.towns.keys()]) this.disposeTown(i); if (this.spans) for (const k of [...this.spans.keys()]) this.dropBridge(k); this.disposed = true;

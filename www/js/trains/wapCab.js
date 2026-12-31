@@ -292,7 +292,7 @@ export function buildWAPCab({ fx, slope, lv = {} }) {
   const glass = rainGlass([0.5 - ZW / 2.3, 0.5 + ZW / 2.3, 3.5, 1.08]); { const o = mesh(surf(1, 1, (u, v) => [new V3((u - 0.5) * 2.3, (v - 0.5) * 0.74, -0.035).applyMatrix4(kit.WALL), u, v]), glass); o.renderOrder = 4; }
   use(kit.WALL); const wipers = [-1, 1].map((s) => { const g = new THREE.Group(), wb = new Batch(); wb.add(box(0.011, 0.42, 0.009), P, -0.011, 0.21, 0, 0, 0, 0, 1, 1, 1, INK); wb.add(box(0.008, 0.4, 0.008), P, 0.017, 0.2, 0, 0, 0, 0, 1, 1, 1, INK); wb.add(rb(0.055, 0.04, 0.02), P, 0, 0.415, 0.002, 0, 0, 0, 1, 1, 1, INK); wb.add(box(0.014, 0.5, 0.016), P, 0, 0.42, 0.014, 0, 0, s * 0.42, 1, 1, 1, INK); wb.add(box(0.006, 0.34, 0.012), P, s * -0.012, 0.425, 0.002, 0, 0, s * 0.42, 1, 1, 1, INK); wb.add(cyl(0.024, 0.03, 12), P, 0, 0, 0, PI / 2, 0, 0, 1, 1, 1, INK); wb.build(g, { cast: false, receive: false }); at(g, s * ZW, -0.385, -0.085); return { g, angle: (k) => lerp(-0.86, 0.8, k) }; });
   const bulb = new THREE.SphereGeometry(0.01, 16, 7, 0, PI * 2, 0, PI / 2); bulb.scale(1, 0.7, 1); { const p = bulb.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getX(i), p.getZ(i)) / 0.01, v = r > 0.93 ? 0.55 : 1.12 - 0.3 * r * r + (p.getZ(i) < -0.003 && r < 0.75 ? 0.35 : 0); c.fill(v, i * 3, i * 3 + 3); } bulb.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
-  return kit.finish({ glass, wipers, bulb, dim: 0.42 });
+  return kit.finish({ mate: [8.02, FLOOR, 0.86], glass, wipers, bulb, dim: 0.42 });
 
   // the driver's display: its first screen, with the drive in the message window (relays, loco, pantograph, breaker, subsystems, TE/BE, line volts and amps, speed, pressures, brakes)
   function ddu(g, w, h, s) {

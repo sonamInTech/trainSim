@@ -17,6 +17,7 @@ import { RailwayNetworkManager } from '../rail/network.js';
 import { TrainTrafficManager } from '../rail/traffic.js';
 import { readFormation, formationChanged, planStop, evaluateStop, approach, platformFace, STOP_CONFIG } from './stopping.js';
 import { TrackGuide } from './trackGuide.js';
+import { CAST, personNamed } from '../world/folk.js';
 
 const fmt = (sec) => { sec = ((sec % 86400) + 86400) % 86400; const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = Math.floor(sec % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; };
 export { fmt };
@@ -449,6 +450,7 @@ export class Session {
     this.updateCamera(dt);
     if (this.train.cabin) { // the furnished cab: seen once the camera has moved inside
       this.train.showCab(this.rig.eff === 'cab' && !(this.rig.blendT < 0.8)); const c = this.controls;
+      if (this.train.cabOn) { const seat = this.train.cabin.mate; if (seat && !this.mate?.keep()) { this.mate?.leave(); this.mate = CAST.guest(this.train.cabin.root, personNamed('pilot-0' + (1 + (this.train.vehicles.length * 7 + (this.consist.vehicles[0].length | 0)) % 4)), [seat[0] - 0.12, seat[1] + 0.05, seat[2]], 5 /* sits, hands on the knees */); } /* the assistant loco pilot */ }
       if (this.train.cabOn) this.train.cabin.update(dt, { fast: { kmh: Math.abs(ph.v) * 3.6, throttle: ph.throttle, brake: ph.brakeApplied, brakeCmd: c.brake, reverser: c.reverser ?? ph.reverser, eb: !!ph.eb, night: W.sky.night, rain: (WEATHER[this.weather] || {}).rain || 0, lights: this.train.lights }, slow: () => this.cabState() });
     }
     if(this.attract && this.attractT<12){

@@ -10,6 +10,7 @@ import { PREFAB, VC, wallTexture } from './props.js';
 import { crowd, dressPerson, MODE, personKind, bodyFor } from './life.js';
 import { plantTrees } from './nature.js';
 import { setMode, Crowd } from './creatures.js';
+import { folkReady, personNamed } from './folk.js';
 import { platformKit, trainShed } from './stationkit.js';
 import { houseGen, houseSize, housePlace } from './stationHouse.js';
 import { headOf, headGen, WIDE } from './terminus.js';
@@ -158,20 +159,30 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
     add(p);
     // Reserve a few seats in the crowd buffer for passengers stepping off a stopped train.
     if(i%6===0&&!kid) add({...p,pending:true,gone:true,v:0,phase:r()*10});
-    if (grp) { const q = { ...p, kind: personKind(r, region, 'platform'), s: p.s + 0.75, phase: r() * 10, talk: true }; p.talk = true; p.face = 1; q.face = -1; add(q); }
+    if (grp) { const q = { ...p, kind: personKind(r, region, 'platform'), s: p.s + 1.05, phase: r() * 10, talk: true }; p.talk = true; p.face = 1; q.face = -1; add(q); }
   }
   yield;
   const meshes = {}, extra = (kind, q) => (lists[kind] ||= []).push(q) - 1;
   { // those who sell, and the porters in red
-    const red = new THREE.Color('#a82a20'); for (const q of deck.people) { const kind = q.kind === 'man' ? (r() < 0.5 ? 'man' : 'man2') : q.kind, p = path.world(q.s, q.d, PLAT_H), h = path.at(q.s, {}).h, look = dressPerson(r, region, kind); if (q.red) look.shirt = red; extra(kind, { x: p.x, y: p.y, z: p.z, yaw: -h + (Math.abs(q.yaw) === 1 ? -q.yaw * PI / 2 : q.yaw), mode: MODE[q.mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...look }); }
+    const red = new THREE.Color('#a82a20'); for (const q of deck.people) { const kind = q.kind === 'man' ? (r() < 0.5 ? 'man' : 'man2') : q.kind, p = path.world(q.s, q.d, PLAT_H), h = path.at(q.s, {}).h, look = dressPerson(r, region, kind); if (q.red) { look.shirt = red; look.own = true; } extra(kind, { x: p.x, y: p.y, z: p.z, yaw: -h + (Math.abs(q.yaw) === 1 ? -q.yaw * PI / 2 : q.yaw), mode: MODE[q.mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...look }); }
     // the cross platform of a terminus: those who sell, and people waiting for their train
-    if (cross) { const { path: P, st: h } = H, stand = (kind, s, d, yaw, mode, red) => { const p = P.world(s, d, PLAT_H), look = dressPerson(r, region, kind); if (red) look.shirt = new THREE.Color('#a82a20'); extra(kind, { x: p.x, y: p.y, z: p.z, yaw: -P.at(s).h + yaw, mode: MODE[mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...look }); };
+    if (cross) { const { path: P, st: h } = H, stand = (kind, s, d, yaw, mode, red) => { const p = P.world(s, d, PLAT_H), look = dressPerson(r, region, kind); if (red) { look.shirt = new THREE.Color('#a82a20'); look.own = true; } extra(kind, { x: p.x, y: p.y, z: p.z, yaw: -P.at(s).h + yaw, mode: MODE[mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...look }); };
       for (const q of cross.people) stand(q.kind === 'man' ? (r() < 0.5 ? 'man' : 'man2') : q.kind, q.s, q.d, Math.abs(q.yaw) === 1 ? -q.yaw * PI / 2 : q.yaw, q.mode, q.red);
-      for (let i = 0, n = Math.round(16 + h.platLen * 0.24); i < n; i++) { const s = h.s0 + 8 + r() * (h.platLen - 16), d = -1.2 - r() * (WIDE - 2.6), pair = r() < 0.4, yaw = r() * 6.28; if (cross.solid(s, d, 0.5)) continue; stand(personKind(r, region, 'platform'), s, d, yaw, pair ? 'talk' : 'idle'); if (pair && !cross.solid(s + 0.75 * Math.cos(yaw), d + 0.75 * Math.sin(yaw), 0.3)) stand(personKind(r, region, 'platform'), s + 0.75 * Math.cos(yaw), d + 0.75 * Math.sin(yaw), yaw + PI, 'talk'); } }
+      for (let i = 0, n = Math.round(16 + h.platLen * 0.24); i < n; i++) { const s = h.s0 + 8 + r() * (h.platLen - 16), d = -1.2 - r() * (WIDE - 2.6), pair = r() < 0.4, yaw = r() * 6.28; if (cross.solid(s, d, 0.5)) continue; stand(personKind(r, region, 'platform'), s, d, yaw, pair ? 'talk' : 'idle'); if (pair && !cross.solid(s + 1.05 * Math.cos(yaw), d + 1.05 * Math.sin(yaw), 0.3)) stand(personKind(r, region, 'platform'), s + 1.05 * Math.cos(yaw), d + 1.05 * Math.sin(yaw), yaw + PI, 'talk'); } }
     for (const q of hallPeople) { const kind = q.kind || personKind(r, region, 'platform'); extra(kind, { x: q.x, y: q.y, z: q.z, yaw: q.yaw, mode: MODE[q.mode] ?? MODE.idle, phase: r() * 9, ...bodyFor(r, kind), ...dressPerson(r, region, kind) }); } // and those in the hall
   }
-  const sf = frameAt(path, st.s1 - 6, -3.2, PLAT_H); { const W = new THREE.Color('#f4f4f0'); sf.add(crowd('man2', [{ x: 0, y: 0, z: 0, yaw: -PI / 2, mode: MODE.idle, phase: 1, shirt: W, lower: W, acc: W, skin: new THREE.Color('#9c6644'), hair: new THREE.Color('#15110e') }])); }
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.3), new THREE.MeshStandardMaterial({ color: 0x1f9d3a, side: THREE.DoubleSide })); flag.material.userData.own = true; flag.position.set(0.1, 1.55, -0.45); sf.add(flag); g.add(sf);
+// the station master at the end of platform 1 shows the green flag to a train that moves off or runs through; a colleague by the office, and at the
+  // big stations the crew that takes over the next train (people of the character pack; without it the older figure and a flag beside it)
+  const pack = folkReady(), pick = (i) => (String(st.code || st.id).charCodeAt(1) || 0) + i, stand1 = (s, d, yaw, id, mode) => { const p = path.world(s, d, PLAT_H); extra('man2', { x: p.x, y: p.y, z: p.z, yaw: -path.at(s, {}).h + yaw, mode, phase: r() * 9, who: personNamed(id), h: 1, girth: 1 }); return lists.man2.length - 1; };
+  let master = null, flag = null;
+  if (pack) {
+    master = stand1(st.s1 - 6, -3.2, -PI / 2, ['master-01', 'master-02', 'master-05'][pick(0) % 3], MODE.flag); const side = specs[0], dq = side.a + 1.5, free = (s, d) => !deck.solid(s, d) && !bridges.some((b) => Math.abs(b.position.x - path.world(s, d, 0).x) < 3 && Math.abs(b.position.z - path.world(s, d, 0).z) < 3);
+    for (const ds of [7, -9, 13, -16]) if (free(st.s + ds, dq)) { stand1(st.s + ds, dq, -PI / 2, pick(1) % 2 ? 'master-03' : 'master-04', MODE.idle); break; }
+    if (big >= 0.7) for (const ds of [9, 14, 20]) { const s = Math.min(st.stop, st.s1) - ds, d = clearD(side, side.a + 0.9, side.b - 1); if (!free(s, d) || !free(s - 0.9, d)) continue; const a = pick(2) % 4; stand1(s, d, PI, 'pilot-0' + (a + 1), MODE.talk); stand1(s - 0.95, d, 0, 'pilot-0' + ((a + 1 + pick(3) % 3) % 4 + 1), MODE.talk); break; }
+  } else {
+    const sf = frameAt(path, st.s1 - 6, -3.2, PLAT_H), W = new THREE.Color('#f4f4f0'); sf.add(crowd('man2', [{ x: 0, y: 0, z: 0, yaw: -PI / 2, mode: MODE.idle, phase: 1, shirt: W, lower: W, acc: W, skin: new THREE.Color('#9c6644'), hair: new THREE.Color('#15110e') }]));
+    flag = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.3), new THREE.MeshStandardMaterial({ color: 0x1f9d3a, side: THREE.DoubleSide })); flag.material.userData.own = true; flag.position.set(0.1, 1.55, -0.45); sf.add(flag); g.add(sf);
+  }
   // people crossing the foot overbridge: up one flight, across the deck, down to the other platform
   const fobW = [];
   if (fob) {
@@ -215,7 +226,10 @@ export function* buildStationGen(path, st, region, seed = 1, lay = {}) {
         const b = fl[w.kind][w.idx]; sc.set(b.girth, b.h, b.girth); m4.compose(v, q, sc); fm[w.kind].setMatrixAt(w.idx, m4);
       }
     }
-    flag.rotation.z = Math.sin(t * 6) * 0.25;
+    if (flag) flag.rotation.z = Math.sin(t * 6) * 0.25;
+    if (master !== null) { // the flag goes up while the engine is on its way through or out of the station
+      const at = train ? train.sHead : 0, go = !!train && Math.abs(at - (api.seen ?? at)) > 0.6 * dt && at > st.s0 - 60 && at < st.s1 + 60; api.seen = at; if (go !== api.waves) { api.waves = go; setMode(meshes.man2, master, go ? MODE.signal : MODE.flag); }
+    }
   };
   api.show = (V) => { for (const k in meshes) meshes[k].show(V); }; // every picture: who of them is in sight
   // board(side, lineD): passengers on that platform walk to the doors of the train standing on the track at lineD

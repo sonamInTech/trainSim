@@ -1047,4 +1047,6 @@ if (mine(3)) {
   }
   console.log(`26. The B28 reaches 500 km/h in ${t.toFixed(1)} s, stops at once, and had a clear road for ${km.toFixed(0)} km on four lines.`);
 }
+// 27. The people of the character pack: the baked files belong to the present pack, their shapes are whole, and they move like the originals
+if (mine(2)) { const { checkPeople } = await import('./people/check.mjs'); console.log('27. ' + await checkPeople()); }
 if (PART === undefined) console.log('ALL TESTS PASSED!');

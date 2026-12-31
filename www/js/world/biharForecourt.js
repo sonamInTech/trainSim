@@ -111,7 +111,7 @@ export function forecourt(frame, id, S, cars, lite) {
     if (!patna) for (let i=0;i<3;i++)
       waiting('man2',side*((spj?11:6)+2.2+i*3.35),-37.48,Math.PI);
   }
-  for (const [kind,list] of Object.entries(people)) frame.add(crowd(kind,list,{lod:true}));
+  for (const [kind,list] of Object.entries(people)) frame.add(crowd(kind,list,{lod:true,local:false}));
   b.build(frame);
 }
 

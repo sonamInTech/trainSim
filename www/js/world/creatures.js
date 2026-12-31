@@ -11,10 +11,11 @@ import { THREE, V3, PI, clamp } from '../lib/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { shared } from './props.js';
+import { CAST, castFor, folk, folkReady, plays, PLAYS } from './folk.js';
 
 const C = (h) => new THREE.Color(h);
 export const trainSeg = { a: { value: new V3(1e9, 0, 0) }, b: { value: new V3(1e9, 0, 1) } };
-export const MODE = { idle: 0, walk: 1, wave: 2, work: 3, graze: 4, sit: 5, talk: 6, run: 7, rest: 8, ride: 9, pedal: 10 };
+export const MODE = { idle: 0, walk: 1, wave: 2, work: 3, graze: 4, sit: 5, talk: 6, run: 7, rest: 8, ride: 9, pedal: 10, ...PLAYS };
 // bones
 const L = { body: 0, thighL: 1, thighR: 2, armL: 3, armR: 4, aHead: 5, upper: 6, shinL: 7, shinR: 8, foreL: 9, foreR: 10, head: 11, tail: 12, skirt: 13 };
 
@@ -579,8 +580,8 @@ function makeIM(kind, list, lo, origin, shadows) {
 // Static crowds get a LOD object: full detail near, a light build beyond `far` metres.
 // phones / Low: every crowd uses the light body build, casts no shadow and drops to nothing sooner
 let LITE = false; export const setCreatureLite = (on) => { LITE = !!on; };
-export function crowd(kind, list, { shadows = true, far = 160, lod = false } = {}) {
-  if (LITE) { shadows = false; far *= 0.6; }
+export function crowd(kind, list, { shadows = true, far = 160, lod = false, local = true } = {}) {
+  if (LITE) { shadows = false; far *= 0.6; } if (lod && folkReady() && (castFor(kind) || list.some((c) => c.who >= 0))) return new Crowd(kind, list, { shadows, local, fixed: true });
   if (!lod) return makeIM(kind, list, LITE, new V3(), shadows);
   const o = new V3(); for (const c of list) o.add(new V3(c.x, c.y, c.z)); o.divideScalar(Math.max(1, list.length));
   const L0 = new THREE.LOD(); L0.position.copy(o);
@@ -605,25 +606,40 @@ function rough(g0, cell = 0.1) {
 }
 // People who stand and walk about by themselves, chosen one by one for every picture: only those in sight are drawn, the near
 // ones in full, those further off in lighter builds. Set places with setMatrixAt, ways of moving with setMode, then show(view).
-const CROWD_TO = [48, 120, 750];
-export class Crowd extends THREE.Group {
-  constructor(kind, list, { shadows = true } = {}) {
-    super(); if (LITE) shadows = false; const O = new V3(), n = this.n = list.length; this.name = 'people'; this.userData.dynamic = true; this.isCrowd = true; this.dirty = true; this.level = new Uint8Array(n);
-    this.sets = [LITE, true, 2].map((lo, L) => { const im = makeIM(kind, list, lo, O, shadows && L < 2); im.boundingSphere = new THREE.Sphere(new V3(), 1e5); /* people are chosen one by one below; the shadow maps still ask shadeTo */ im.userData.castOrig = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; this.add(im); return im; });
-    this.m = this.sets[0].instanceMatrix.array.slice(); this.a = [0, 1, 2, 3, 4].map((j) => this.sets[0].geometry.attributes['i' + j].array.slice()); this.sel = this.sets.map(() => new Int32Array(n).fill(-1)); this.k = [0, 0, 0];
+const CROWD_TO = [48, 120, 750], CROWD_LITE = [26, 120, 750];
+// Whoever fits is played by one of the people of the character pack (folk.js): they take over within CROWD_TO[0], the light builds further off wear
+// the same colours. `who` in the list names one of them, `own` keeps the old figure (a porter in red), `local` = nobody with a big suitcase.
+// `fixed`: people who stay where they are, placed in the frame of the group they stand in; they choose by themselves when the picture is drawn.
+let TURN = 0;
+export class Crowd extends THREE.Object3D {
+  constructor(kind, list, { shadows = true, local = false, fixed = false } = {}) {
+    super(); if (LITE) shadows = false; const O = new V3(), n = this.n = list.length; this.name = 'people'; this.userData.dynamic = true; this.isCrowd = true; this.dirty = true; this.level = new Uint8Array(n); this.to = !LITE ? CROWD_TO : fixed ? [26, 60, 200] : CROWD_LITE;
+    const pool = castFor(kind, local), P = folk(); this.who = new Int16Array(n).fill(-1); this.rows = new Int16Array(n).fill(-1); this.tall = new Float32Array(n).fill(1);
+    if (folkReady()) list = list.map((c, i) => { const w = c.who >= 0 ? c.who : pool && !c.own && plays(c.mode || 0) ? pool[TURN++ % pool.length] : -1; if (w < 0) return c; this.who[i] = w; const g = creatureGeo(kind, true); g.boundingBox || g.computeBoundingBox(); this.tall[i] = P[w].height / g.boundingBox.max.y; return { ...c, ...P[w].far }; });
+    this.sets = [LITE, true, 2].map((lo, L) => { if (!L && n && this.who.every((w) => w >= 0)) return null; const im = makeIM(kind, list, lo, O, shadows && L < 2); im.boundingSphere = new THREE.Sphere(new V3(), 1e5); /* people are chosen one by one below; the shadow maps still ask shadeTo */ im.userData.castOrig = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; this.add(im); return im; });
+    this.m = this.sets[1].instanceMatrix.array.slice(); this.a = [0, 1, 2, 3, 4].map((j) => this.sets[1].geometry.attributes['i' + j].array.slice()); this.sel = this.sets.map(() => new Int32Array(n).fill(-1)); this.k = [0, 0, 0]; this.w = this.m;
+    if (fixed) { this.isLOD = true; /* the renderer calls `update` of such things before it draws their children */ this.autoUpdate = true; this.at = null; }
+  }
+  update(camera) { // only when fixed
+    if (camera !== CAST.camera || !CAST.view) return; const E = this.matrixWorld.elements, c = CAST.view.cam;
+    if (!this.at || E[12] !== this.at[12] || E[13] !== this.at[13] || E[14] !== this.at[14] || E[0] !== this.at[0]) { this.at = E.slice(); this.w = new Float32Array(this.n * 16); const M = new THREE.Matrix4(), b = new THREE.Box3(), v = new V3(); for (let i = 0; i < this.n; i++) { M.fromArray(this.m, i * 16).premultiply(this.matrixWorld).toArray(this.w, i * 16); b.expandByPoint(v.setFromMatrixPosition(M)); } this.ball = b.getBoundingSphere(new THREE.Sphere()); }
+    if (Math.hypot(this.ball.center.x - c.x, this.ball.center.z - c.z) > this.ball.radius + this.to[2] || !CAST.view.sees(this.ball.center.x, this.ball.center.y + 1, this.ball.center.z, this.ball.radius + 6)) { for (const im of this.sets) if (im) { im.count = 0; im.visible = false; } return; }
+    this.show(CAST.view);
   }
   setMatrixAt(i, m4) { m4.toArray(this.m, i * 16); }
   mode(i, v) { this.a[4][i * 4] = v; this.dirty = true; }
   show(V) {
-    const { m, n, sets, sel, level, k, a } = this, c = V.cam, now = [0, 0, 0], fresh = [this.dirty, this.dirty, this.dirty]; this.dirty = false;
+    const { m, w, n, sets, sel, level, k, a, who, tall, to } = this, c = V.cam, now = [0, 0, 0], fresh = [this.dirty, this.dirty, this.dirty]; this.dirty = false;
     for (let i = 0; i < n; i++) {
-      const o = i * 16, x = m[o + 12], y = m[o + 13], z = m[o + 14]; if (y < -900) continue; const d = Math.hypot(x - c.x, y - c.y, z - c.z); if (d > CROWD_TO[2]) continue;
-      let L = level[i]; while (L > 0 && d < CROWD_TO[L - 1] - 2) L--; while (L < 2 && d > CROWD_TO[L] + 2) L++; level[i] = L;
+      const o = i * 16, x = w[o + 12], y = w[o + 13], z = w[o + 14]; if (y < -900) continue; const d = Math.hypot(x - c.x, y - c.y, z - c.z); if (d > to[2]) continue;
+      let L = level[i]; while (L > 0 && d < to[L - 1] - 2) L--; while (L < 2 && d > to[L] + 2) L++; level[i] = L;
       if (!V.sees(x, y + 0.85, z, d < 25 ? 6 : 1.2 + (L < 2 ? 3 : 0))) continue; // a little beyond the edge: their shadows reach into the picture
-      const j = now[L]++, M = sets[L].instanceMatrix.array; if (sel[L][j] !== i) { sel[L][j] = i; fresh[L] = true; } for (let q = 0; q < 16; q++) M[j * 16 + q] = m[o + q];
+      if (who[i] >= 0) { if (L === 0) { if (CAST.put(this, i, who[i], w, o, a[4][i * 4], a[3][i * 4 + 3], d)) continue; L = 1; } }
+      const j = now[L]++, M = sets[L].instanceMatrix.array, J = j * 16; if (sel[L][j] !== i) { sel[L][j] = i; fresh[L] = true; } for (let q = 0; q < 16; q++) M[J + q] = m[o + q];
+      if (who[i] >= 0) { const f = tall[i] / Math.hypot(m[o + 4], m[o + 5], m[o + 6]); for (let q = 0; q < 12; q++) M[J + q] *= f; }
     }
     for (let L = 0; L < 3; L++) {
-      const im = sets[L], N = now[L]; im.count = N; im.visible = N > 0; if (!N) { k[L] = 0; continue; } const put = (at, w) => { at.clearUpdateRanges(); at.addUpdateRange(0, N * w); at.needsUpdate = true; }; put(im.instanceMatrix, 16);
+      const im = sets[L], N = now[L]; if (!im) continue; im.count = N; im.visible = N > 0; if (!N) { k[L] = 0; continue; } const put = (at, w) => { at.clearUpdateRanges(); at.addUpdateRange(0, N * w); at.needsUpdate = true; }; put(im.instanceMatrix, 16);
       if (fresh[L] || N > k[L]) for (let j = 0; j < 5; j++) { const at = im.geometry.attributes['i' + j], A = at.array, S = a[j], s = sel[L]; for (let q = 0; q < N; q++) { const u = q * 4, v = s[q] * 4; A[u] = S[v]; A[u + 1] = S[v + 1]; A[u + 2] = S[v + 2]; A[u + 3] = S[v + 3]; } put(at, 4); } k[L] = N;
     }
   }

@@ -100,14 +100,14 @@ export function cabKit(name, panel, rough = 0.5) {
 
   // linings: materials whose own glow follows daylight; wipers: [{ g, angle(sweep 0..1) }]
   // bulb: another form of the lamps, with shading in its vertex colours; dim: light left in a lamp that is out
-  function finish({ linings = [], glass, wipers, bulb = null, dim = 0.28 }) {
+  function finish({ linings = [], glass, wipers, bulb = null, dim = 0.28, mate = null /* floor under the second seat: the assistant sits there (folk.js) */ }) {
     b.build(root, { cast: false, receive: false }); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; sheetMat.map = tex; sheetMat.emissiveMap = tex;
     const bulbs = new THREE.InstancedMesh(bulb || new THREE.CylinderGeometry(0.01, 0.01, 0.009, 16), new THREE.MeshBasicMaterial({ vertexColors: !!bulb }), lampPos.length); bulbs.material.userData.own = true; lampPos.forEach((m, i) => bulbs.setMatrixAt(i, m)); root.add(bulbs); const tmpC = new THREE.Color(), was = [];
     root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
     const inv = new THREE.Matrix4(), ray = new THREE.Ray(), loc = new THREE.Ray(), out = new V3(), AXZ = new V3(0, 0, 1), tq = new THREE.Quaternion(); for (const w of wipers) w.q = w.g.quaternion.clone(); let wipe = 0, wiperOn = false, sweep = 0;
     let state = { t: 0, kmh: 0, throttle: 0, brake: 0, brakeCmd: 0, reverser: 1, pantos: true, limit: 110, next: null, signal: null, clock: '', msg: '' }, tick = 0, lastNight = null;
     return {
-      root, hits,
+      root, hits, mate,
       // which control lies under a ray from the camera (world space)
       pick(r) { inv.copy(root.matrixWorld).invert(); ray.copy(r).applyMatrix4(inv); let best = null, bd = 1e9; for (const h of hits) if (loc.copy(ray).applyMatrix4(h.inv).intersectBox(h.box, out)) { const d = out.distanceToSquared(loc.origin); if (d < bd) { bd = d; best = h.act; } } return best; },
       toggleWiper() { wiperOn = !wiperOn; return wiperOn; },

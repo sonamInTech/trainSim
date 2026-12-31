@@ -103,7 +103,7 @@ export function buildWAG12Cab({ fx, slope, number }) {
   const wipers = [-1, 1].map((s) => { // pivot at the outer lower corner, the arm lies towards the pillar when at rest
     const p = skin(2.77, s * 0.587, 0.06), up = new V3(-Math.sin(lean), k, 0), n = new V3(-k, -Math.sin(lean), 0), sd = new V3().crossVectors(up, n).normalize(), g = new THREE.Group(), wb = new Batch(), L = 0.6; g.position.copy(p); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(sd, up, n));
     for (const d of [-0.016, 0.016]) wb.add(box(0.011, L, 0.01), P, d, L / 2, 0, 0, 0, 0, 1, 1, 1, INK); wb.add(cyl(0.024, 0.05, 12), P, 0, 0, 0, PI / 2, 0, 0, 1, 1, 1, INK); wb.add(box(0.016, 0.6, 0.016), P, 0, L + 0.04, 0.014, 0, 0, s * -0.3, 1, 1, 1, INK); wb.build(g, { cast: false, receive: false }); root.add(g); return { g, angle: (q) => s * lerp(1.02, -0.28, q) }; });
-  return kit.finish({ linings: [], glass, wipers });
+  return kit.finish({ mate: [7.3, FLOOR, 0.72], linings: [], glass, wipers });
 
   /* ------------------------------------------------ screens ------------------------------------------------ */
   // driving screen: round speed scale with the permitted speed, signal ahead, distance, next stop

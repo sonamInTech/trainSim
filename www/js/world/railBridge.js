@@ -93,8 +93,8 @@ function parapet(K, M, x0, x1, lo, hi, C, y1, { h = 0.5, cope = CONC } = {}) { f
 
 /* ---- piers and abutments ---- */
 const oval = (cx, t, z0, z1, n = 8) => { const R = [], r = t / 2; for (let k = 0; k <= n; k++) { const a = -Math.PI / 2 + Math.PI * k / n; R.push([cx - Math.sin(a) * r, z1 - r + Math.cos(a) * r]); } for (let k = 0; k <= n; k++) { const a = Math.PI / 2 + Math.PI * k / n; R.push([cx - Math.sin(a) * r, z0 + r + Math.cos(a) * r]); } return R.reverse(); }; // round cutwaters up and down stream
-const beak = (cx, t, z0, z1) => { const r = t / 2; return [[cx + r, z0 + r * 1.2], [cx, z0 - r * 0.4], [cx - r, z0 + r * 1.2], [cx - r, z1 - r * 1.2], [cx, z1 + r * 0.4], [cx + r, z1 - r * 1.2]].reverse(); }; // pointed ones
-const block = (cx, t, z0, z1, c = 0) => { const r = t / 2; return (c ? [[cx + r, z0 + c], [cx + r - c, z0], [cx - r + c, z0], [cx - r, z0 + c], [cx - r, z1 - c], [cx - r + c, z1], [cx + r - c, z1], [cx + r, z1 - c]] : [[cx + r, z0], [cx - r, z0], [cx - r, z1], [cx + r, z1]]).reverse(); };
+const beak = (cx, t, z0, z1) => { const r = t / 2; return [[cx + r, z0 + r * 1.2], [cx, z0 - r * 0.4], [cx - r, z0 + r * 1.2], [cx - r, z1 - r * 1.2], [cx, z1 + r * 0.4], [cx + r, z1 - r * 1.2]]; }; // pointed ones
+const block = (cx, t, z0, z1, c = 0) => { const r = t / 2; return c ? [[cx + r, z0 + c], [cx + r - c, z0], [cx - r + c, z0], [cx - r, z0 + c], [cx - r, z1 - c], [cx - r + c, z1], [cx + r - c, z1], [cx + r, z1 - c]] : [[cx + r, z0], [cx - r, z0], [cx - r, z1], [cx + r, z1]]; };
 const disc = (cx, cz, r, n = 14) => { const R = []; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; R.push([cx + Math.cos(a) * r, cz - Math.sin(a) * r]); } return R; };
 const lift = (R, y) => R.map(([x, z]) => [x, y, z]);
 const grown = (R, cx, cz, g) => { const w = Math.max(...R.map((q) => Math.abs(q[0] - cx))), l = Math.max(...R.map((q) => Math.abs(q[1] - cz))); return R.map(([x, z]) => [cx + (x - cx) * (w + g) / w, cz + (z - cz) * (l + g) / l]); };

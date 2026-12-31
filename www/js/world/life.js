@@ -23,7 +23,7 @@ export class Walkers {
     for (const k of new Set(kinds)) {
       const n = per * kinds.filter((x) => x === k).length, list = [];
       for (let i = 0; i < n; i++) list.push({ x: 0, y: -999, z: 0, mode: MODE.walk, phase: this.r() * 10, ...bodyFor(this.r, k), ...dressPerson(this.r, reg, k) });
-      const im = new Crowd(k, list); this.group.add(im); this.meshes[k] = im;
+      const im = new Crowd(k, list, { local: true }); this.group.add(im); this.meshes[k] = im;
       for (let i = 0; i < n; i++) this.items.push({ im, i, kind: k, active: false, s: 0, d: 0, lane: 0, off: 0, dir: 1, v: 1.3, h: list[i].h, g: list[i].girth, pause: 0, mode: MODE.walk });
     }
     this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.v = new V3(); this.sc = new V3();

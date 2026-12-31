@@ -171,6 +171,6 @@ export function* precinctGen(P, ctx) {
 
   for (const [lot, X, e] of ctx.flags) { put(lot, X, e); const f = nationalFlag(new THREE.Matrix4().makeRotationY(cur.a).setPosition(cur.x, cur.y, cur.z), 0, 0); g.add(f); }
   K.build(g); const n0 = g.children.length; D.build(g, { cast: false }); for (const m of g.children.slice(n0)) { const s = m.geometry.boundingSphere; m.userData.nearOnly = 170 + s.radius; m.userData.nearAt = s.center.clone(); } yield; signs.build(g, { cast: false }); heads.build(g, { cast: false }); yield;
-  const by = {}; for (const p of people) (by[p.kind] ||= []).push(p); for (const k in by) { g.add(crowd(k, by[k], { lod: true, far: 60, shadows: ctx.shadows })); yield; }
+  const by = {}; for (const p of people) (by[p.kind] ||= []).push(p); for (const k in by) { g.add(crowd(k, by[k], { lod: true, far: 60, shadows: ctx.shadows, local: false })); yield; }
   yield* parkMany(g, cars, reg, ctx.shadows, lite); return { cars, people };
 }

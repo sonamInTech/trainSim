@@ -107,7 +107,7 @@ export function buildVBCab({ nose, sideAngle, frontAngle, width, YT, XN }) {
   /* ---------------------------------------------------- windscreen, rain, wipers ---------------------------------------------------- */
   const glass = rainGlass([0.33, 0.67, 2.05, 0.95]); { const o = mesh(surf(36, 14, (u, v) => { const y = lerp(2.5, 3.38, v); return [inner(frontAngle(lerp(-half(y), half(y), u), y), y).add(new V3(0.03, 0, 0)), u, v]; }), glass); o.renderOrder = 4; }
   const wipers = [-1, 1].map((s) => { const z = s * 0.36, y = 2.47, p = inner(frontAngle(z, y), y).add(new V3(0.07, -0.03, 0)), up = inner(frontAngle(z * 1.3, 3.2), 3.2).add(new V3(0.07, 0, 0)).sub(p), len = up.length(), g = new THREE.Group(), wb = new Batch(); up.normalize(); const n = new V3(0, 0, 1).cross(up).normalize().negate(), side = new V3().crossVectors(up, n).normalize(); g.position.copy(p); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, n)); wb.add(box(0.016, len * 0.62, 0.012), MAT.plain, -0.02, len * 0.31, 0, 0, 0, 0, 1, 1, 1, INK); wb.add(box(0.01, len * 0.6, 0.01), MAT.plain, 0.025, len * 0.3, 0, 0, 0, 0, 1, 1, 1, INK); wb.add(box(0.02, len * 0.72, 0.02), MAT.plain, 0, len * 0.6, 0.006, 0, 0, 0, 1, 1, 1, INK); wb.add(cyl(0.028, 0.04, 14), MAT.plain, 0, 0, 0, PI / 2, 0, 0, 1, 1, 1, INK); wb.build(g, { cast: false, receive: false }); root.add(g); return { g, angle: (k) => s * (0.12 - 1.05 * k) }; });
-  return kit.finish({ linings: [wallMat, doorMat], glass, wipers });
+  return kit.finish({ mate: [9.22, FLOOR, 0.55], linings: [wallMat, doorMat], glass, wipers });
 
   /* ---------------------------------------------------- the screens ---------------------------------------------------- */
   function drawTCMS(g, w, h, s) { // rake information

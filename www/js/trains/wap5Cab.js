@@ -127,5 +127,5 @@ export function buildWAP5Cab({ fx, slope, number }) {
   const glass = rainGlass([0.5 + (-ZW + 0.1) / 2.3, 0.5 + (ZW + 0.1) / 2.3, 3.4, 1.05]); { const o = mesh(surf(1, 1, (u, v) => [new V3((u - 0.5) * 2.3, (v - 0.5) * 0.7, -0.035).applyMatrix4(WALL), u, v]), glass); o.renderOrder = 4; }
   use(WALL); const wipers = [-1, 1].map((s) => { const g = new THREE.Group(), wb = new Batch(), G = C('#2f3338'); wb.add(box(0.014, 0.4, 0.01), P, 0, 0.2, 0, 0, 0, 0, 1, 1, 1, G); wb.add(box(0.007, 0.38, 0.007), P, -0.024, 0.2, 0, 0, 0, 0.05, 1, 1, 1, G); wb.add(box(0.013, 0.44, 0.014), P, 0, 0.4, 0.012, 0, 0, -0.62, 1, 1, 1, INK); wb.add(cyl(0.022, 0.03, 12), P, 0, 0, 0, PI / 2, 0, 0, 1, 1, 1, G); wb.build(g, { cast: false, receive: false }); at(g, s * ZW + 0.1, -0.36, -0.09); return { g, angle: (q) => lerp(0.95, -0.75, q) }; });
 
-  return kit.finish({ glass, wipers });
+  return kit.finish({ mate: [6.9, FLOOR, 0.84], glass, wipers });
 }
