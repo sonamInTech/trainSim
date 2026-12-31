@@ -27,4 +27,4 @@ export function dressBridge(br, region = 'gangetic', real = false) {
 }
 // all bridges of a line; regionAt(s): the region the line runs through there
 export function dressBridges(route, regionAt) { (route.bridges || []).forEach((b, i, L) => { dressBridge(b, regionAt(b.s), !!route.real); if (b.more && L[i + 1]) { L[i + 1].from = 1; b.join = L[i + 1].type !== 'chenab'; } }); /* from, join: a long bridge in lengths has piers there, no end walls */ return route.bridges || []; }
-export const openDeck = (b) => !b.kind || !!OPEN[b.kind]; // no ballast on it
+export const openDeck = (b) => (!b.kind ? b.type !== 'anji' : !!OPEN[b.kind]); // no ballast on it

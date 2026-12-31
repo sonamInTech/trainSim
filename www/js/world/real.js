@@ -16,6 +16,7 @@ import { PondBed } from './pondBed.js';
 import { decodeLine, footprint, crossTrackRadius, mapped, gridPoint } from './corridor.js';
 import { Ground } from './terrain.js';
 import { chenabWorks } from './chenab.js';
+import { anjiWorks } from './anji.js';
 import { section, roomOf, cutSlope, CREST, ROOF } from './tunnel.js';
 import { Builder, buildHouse, KINDS } from './buildings.js';
 import { cityLook, rollHouse, shrineOf } from './cityStyles.js';
@@ -234,7 +235,7 @@ export class RealLand {
     if (small && this.gate(s, d, 0.3)) return true;
     if (this.inYard(s, d, small ? 1 : 5)) return true;
     if (Math.abs(d) < 17 && this.route.tunnels.some((t) => s > t.s0 - 27 && s < t.s0 + 4 || s > t.s1 - 4 && s < t.s1 + 27)) return true; // walls and drains in front of a tunnel
-    if (Math.abs(d) < 31) for (const [a, b] of this.concrete ||= chenabWorks(this.route.bridges)) if (s > a && s < b) return true;
+    if (Math.abs(d) < 31) for (const [a, b] of this.concrete ||= [...chenabWorks(this.route.bridges), ...anjiWorks(this.route.bridges)]) if (s > a && s < b) return true;
     if (!small && (d < this.mid ? this.mid - d < 21 : d - this.mid < 15.5) && !this.route.tunnels.some((t) => s > t.s0 + 7 && s < t.s1 - 7)) return true; // the railway keeps its margin clear, and on the left the outside camera its view
     const w = this.path.world(s, d, 0), { x, z } = w; if (Math.abs(d) > 24) { const q = this.near(x, z); if (q && Math.abs(q.d - this.mid) < (small ? 7.5 : 17) && Math.abs(q.d) < Math.abs(d) - 4 && !this.route.tunnels.some((t) => q.s > t.s0 + 7 && q.s < t.s1 - 7)) return true; } // the line comes round again
     if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x, z, small ? 3.6 : 8)) return true;
@@ -260,8 +261,8 @@ export class RealLand {
     const rowS = [], D = D_STRIP, cols = D.length + 2, T = this.route.tunnels, P = this.path, p = {}; for (let s = s0; s < s1 - 0.01; s += 8) rowS.push(s); rowS.push(s1); for (const t of T) for (const e of [t.s0 - 0.3, t.s0 + 0.3, t.s1 - 0.3, t.s1 + 0.3]) if (e > s0 && e < s1) rowS.push(e); for (const b of this.route.bridges) if (b.road) for (const e of [-1.4 - b.len / 2, 0, 1.4 + b.len / 2]) if (b.s + e > s0 + 0.2 && b.s + e < s1 - 0.2) rowS.push(b.s + e); rowS.sort((a, b) => a - b);
     const N = rowS.length * cols, pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), col = new Uint8Array(N * 4), land = new Uint8Array(N * 4), nor = null, bake = new Uint8Array(N * 4), sky = new Uint8Array(N * 4);
     for (let r = 0; r < rowS.length; r++) {
-      if (r % 2 === 1) yield; const s = rowS[r], under = T.some((t) => s >= t.s0 && s <= t.s1); P.at(s, p); const rx = -Math.sin(p.h), rz = Math.cos(p.h); let last = 0;
-      for (let c = 0; c < cols; c++) { const k = clamp(c - 1, 0, D.length - 1), skirt = c === 0 || c === cols - 1, d = D[k], x = p.x + rx * d, z = p.z + rz * d, i = r * cols + c, y = this.beside(this.base(x, z), x, z, s, d, 8) - (Math.abs(d) > 11 ? this.sink(x, z, { s, d }) : 0); pos[i * 3] = x; pos[i * 3 + 1] = y - (skirt ? 4 : 0); pos[i * 3 + 2] = z; uv[i * 2] = x / 1200; uv[i * 2 + 1] = 1 - ((under ? d + 45 * (d < 0 ? -1 : 1) : d) + 620) / 1240; this.paint(x, z, c > 1 && !skirt ? Math.abs(y - last) / (D[k] - D[k - 1]) : 0, 8, col, land, i); last = y; if (c % 3 === 1 || skirt) this.skyAt(x, z, y, bake, sky, i); else { for (let e = 0; e < 4; e++) bake[i * 4 + e] = bake[i * 4 - 4 + e]; sky[i * 4] = sky[i * 4 - 4]; } }
+      if (r % 2 === 1) yield; const s = rowS[r], tun = T.some((t) => s >= t.s0 && s <= t.s1); P.at(s, p); const under = tun || this.spans.some((b) => Math.abs(s - b.s) < b.len / 2) && p.y - this.base(p.x, p.z) > 5; /* no trodden strip in a tunnel's hill nor in a valley far below a bridge */ const rx = -Math.sin(p.h), rz = Math.cos(p.h); let last = 0;
+      for (let c = 0; c < cols; c++) { const k = clamp(c - 1, 0, D.length - 1), skirt = c === 0 || c === cols - 1, d = D[k], x = p.x + rx * d, z = p.z + rz * d, i = r * cols + c, y = this.beside(this.base(x, z), x, z, s, d, 8) - (Math.abs(d) > 11 ? this.sink(x, z, { s, d }) : 0); pos[i * 3] = x; pos[i * 3 + 1] = y - (skirt ? 4 : 0); pos[i * 3 + 2] = z; uv[i * 2] = x / 1200; uv[i * 2 + 1] = 1 - (d + 620) / 1240; col[i * 4 + 3] = under ? 255 : 0; this.paint(x, z, c > 1 && !skirt ? Math.abs(y - last) / (D[k] - D[k - 1]) : 0, 8, col, land, i); last = y; if (c % 3 === 1 || skirt) this.skyAt(x, z, y, bake, sky, i); else { for (let e = 0; e < 4; e++) bake[i * 4 + e] = bake[i * 4 - 4 + e]; sky[i * 4] = sky[i * 4 - 4]; } }
     }
     yield; const idx = [], holed = (s) => T.some((t) => s >= t.s0 && s <= t.s1), [dl, dr] = this.bore.top;
     for (let r = 0; r < rowS.length - 1; r++) for (let c = 0, gate = holed(rowS[r]) !== holed(rowS[r + 1]); c < cols - 1; c++) { if (gate && c > 0 && c < cols - 2 && D[c - 1] >= dl && D[c] <= dr) continue; const a = r * cols + c, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); }
@@ -491,13 +492,13 @@ export class RealGround extends Ground {
 export function realGround(mat, land) {
   mat.vertexColors = false; const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey.bind(mat); mat.onBeforeCompile = (sh, r) => {
     if (land.corridor) sh.defines = { ...sh.defines, BIHAR_FIELDS: 1 };
-    prev.call(mat, sh, r); Object.assign(sh.uniforms, land.uni); sh.vertexShader = 'attribute vec4 aLand, aHor, aSky, aCol; varying vec4 vLand, vHor; varying vec4 vSkyC;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLand = aLand; vHor = aHor; vSkyC = vec4(aCol.rgb, aSky.x);');
-    sh.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uSat; uniform int uSatIdx[81]; uniform vec2 uSatO; uniform sampler2D uSatFar; uniform vec4 uFarR; uniform vec3 uSunW; varying vec4 vLand, vHor; varying vec4 vSkyC;
+    prev.call(mat, sh, r); Object.assign(sh.uniforms, land.uni); sh.vertexShader = 'attribute vec4 aLand, aHor, aSky, aCol; varying vec4 vLand, vHor; varying vec4 vSkyC; varying float vAway;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLand = aLand; vHor = aHor; vSkyC = vec4(aCol.rgb, aSky.x); vAway = aCol.a;');
+    sh.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uSat; uniform int uSatIdx[81]; uniform vec2 uSatO; uniform sampler2D uSatFar; uniform vec4 uFarR; uniform vec3 uSunW; varying vec4 vLand, vHor; varying vec4 vSkyC; varying float vAway;
 float fHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 satDx, satDy;
 vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = satDx, gy = satDy, c = floor(g); ivec2 i = ivec2(c - uSatO); int l = -1; if (i.x >= 0 && i.y >= 0 && i.x < 9 && i.y < 9) l = uSatIdx[i.y * 9 + i.x]; vec2 t = (g - c) * 384.0 - 0.5, k = floor(t), f = t - k, z = vec2(clamp(length(gx) * 384.0 * 1.5, 0.06, 0.5), clamp(length(gy) * 384.0 * 1.5, 0.06, 0.5)); float e = max(z.x, z.y); f = smoothstep(0.5 - e, 0.5 + e, f); t = (k + f + 0.5) / 384.0; // near by, fields end in an edge and not in a blur
   vec3 s = l >= 0 ? textureGrad(uSat, vec3(clamp(t, 0.0015, 0.9985), float(l)), gx, gy).rgb : textureGrad(uSatFar, (w - uFarR.xy) * uFarR.zw, gx * 3840.0 * uFarR.zw, gy * 3840.0 * uFarR.zw).rgb; return s * s * 0.4; }
-` + sh.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  roughnessFactor = max(roughnessFactor, 0.94 * smoothstep(25.0, 110.0, length(vViewPosition) + (1.0 - smoothstep(0.93, 0.985, normalize(cross(dFdx(vWPos), dFdy(vWPos))).y * sign(cross(dFdx(vWPos), dFdy(vWPos)).y))) * 110.0)); // puddles near by and on level ground only').replace('#include <color_fragment>', `#include <color_fragment>
+` + sh.fragmentShader.replace('ad = abs(dd);', 'ad = abs(dd) + 45.0 * vAway;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  roughnessFactor = max(roughnessFactor, 0.94 * smoothstep(25.0, 110.0, length(vViewPosition) + (1.0 - smoothstep(0.93, 0.985, normalize(cross(dFdx(vWPos), dFdy(vWPos))).y * sign(cross(dFdx(vWPos), dFdy(vWPos)).y))) * 110.0)); // puddles near by and on level ground only').replace('#include <color_fragment>', `#include <color_fragment>
   diffuseColor.rgb *= vSkyC.rgb;
   { float far = length(vViewPosition); vec2 w = vWPos.xz; vec3 jit = vec3(n1.r - 0.5, n1.g - 0.5, n2.b - 0.5), sat;
     satDx = dFdx(w / 3840.0); satDy = dFdy(w / 3840.0);
@@ -536,5 +537,5 @@ vec3 fromSpace(vec2 at, vec2 stray) { vec2 w = at + stray, g = w / 3840.0, gx = 
       if (uRelief > 0.0 && far > 70.0) { vec2 e = vec2(2.6 * 0.0046, 0.0), uv = w * 0.0046; float cx = texture2D(uNoise, uv + e.xy).r - texture2D(uNoise, uv - e.xy).r, cz = texture2D(uNoise, uv + e.yx).r - texture2D(uNoise, uv - e.yx).r; gBump += vec3(-cx, 0.0, -cz) * 2.6 * wood * smoothstep(70.0, 260.0, far) * (1.0 - smoothstep(1800.0, 4200.0, far)); } } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   { reflectedLight.indirectDiffuse *= min(1.0, vSkyC.a / max(probeO, 0.05)) * (1.0 - 0.3 * vLand.x * (1.0 - smoothstep(60.0, 260.0, length(vViewPosition)))); float el = asin(clamp(uSunW.y, -1.0, 1.0)); if (el > 0.0) { vec2 a = normalize(uSunW.xz + 1e-5); vec4 q = vec4(max(a.x, 0.0), max(a.y, 0.0), max(-a.x, 0.0), max(-a.y, 0.0)); q *= q; float sun = smoothstep(-0.02, 0.03, el - dot(q, vHor) * 1.5708); reflectedLight.directDiffuse *= sun; reflectedLight.directSpecular *= sun; } }`);
-  }; mat.customProgramCacheKey = () => key() + (land.corridor ? '-bihar17' : '-real16'); return mat;
+  }; mat.customProgramCacheKey = () => key() + (land.corridor ? '-bihar18' : '-real17'); return mat;
 }

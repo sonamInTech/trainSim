@@ -538,10 +538,10 @@ function tsMats() { if (TS) return TS; TS = { concrete: new THREE.MeshStandardMa
 export function tracksideChunk(path, ground, s0, s1, stations, rng0, blocked = null, net = null) {
   const RD = net && net.double ? 5.3 : 0, srec = (st) => net && net.stations[st.index];
   const T = tsMats(), b = new Batch(), g = new THREE.Group(), r = rng(rng0), p = {};
-  const put = (s, d, geo, mat, y = 0, ry = 0) => { path.at(s, p); const x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d; b.add(geo, mat, x, ground.height(s, d) + y, z, 0, -p.h + ry, 0); };
+  const put = (s, d, geo, mat, y = 0, ry = 0) => { path.at(s, p); const x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d, h = ground.height(s, d); if (h > p.y - 2.5) b.add(geo, mat, x, h + y, z, 0, -p.h + ry, 0); /* nothing of the track stands in a valley below a bridge */ };
   // kilometre posts every 1 km, half-km posts between (white concrete with black cap)
   for (let s = Math.ceil(s0 / 500) * 500; s < s1; s += 500) { const km = s % 1000 === 0; put(s, RD + 3.9, box(0.22, km ? 1.1 : 0.8, km ? 0.5 : 0.3), T.concrete, km ? 0.55 : 0.4); put(s, RD + 3.9, box(0.24, 0.16, km ? 0.52 : 0.32), T.dark, km ? 1.05 : 0.75);
-    if (km) { const lab = textDecal(String(s / 1000), `800 120px ${FONT.bar}`, '#111', 0.24); path.at(s, p); lab.position.set(p.x - Math.sin(p.h) * (RD + 3.78), ground.height(s, RD + 3.9) + 0.7, p.z + Math.cos(p.h) * (RD + 3.78)); lab.rotation.y = -p.h - PI / 2; g.add(lab); } }
+    if (km && ground.height(s, RD + 3.9) > path.at(s, p).y - 2.5) { const lab = textDecal(String(s / 1000), `800 120px ${FONT.bar}`, '#111', 0.24); path.at(s, p); lab.position.set(p.x - Math.sin(p.h) * (RD + 3.78), ground.height(s, RD + 3.9) + 0.7, p.z + Math.cos(p.h) * (RD + 3.78)); lab.rotation.y = -p.h - PI / 2; g.add(lab); } }
   // relay / location huts every ~1.8 km
   for (let s = Math.ceil(s0 / 1800) * 1800 + 600; s < s1; s += 1800) { const d = (s / 1800) % 2 ? -7.5 : 7.5 + RD; put(s, d, box(3.2, 2.6, 2.6), T.wall, 1.3); put(s, d, box(3.6, 0.18, 3.0), T.dark, 2.7); put(s, d - Math.sign(d) * 1.31, box(0.9, 1.9, 0.06), T.yellow, 0.95); put(s + 3, d * 0.75, box(0.5, 1.0, 0.4), T.yellow, 0.5); }
   // station precincts: drains beside the line (the walls are in walls.js)
