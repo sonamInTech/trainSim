@@ -53,7 +53,8 @@ float gPuddle = 0.0;
   if (uRelief > 0.0) normal = normalize(normal + mat3(viewMatrix) * gBump * (1.0 - 0.7 * uWet) * (1.0 - gPuddle * uWet));`).replace('#include <map_fragment>', `#include <map_fragment>
   diffuseColor.rgb = mix(vTown.rgb, diffuseColor.rgb, clamp(vTown.a, 0.0, 1.0)); // round a mapped station: the ground as it was seen from space (a mesh without it has a = 1)
   vec2 wp = vWPos.xz; float gTurf = 0.0, gEarth = 0.0; vec3 gSoil;
-  vec4 n0 = texture2D(uNoise, wp * 1.9), n1 = texture2D(uNoise, wp * 0.29), n2 = texture2D(uNoise, wp * 0.041), n3 = texture2D(uNoise, wp * 0.0057);
+  vec4 n0 = texture2D(uNoise, wp * 1.9), n2 = texture2D(uNoise, wp * 0.041), n3 = texture2D(uNoise, wp * 0.0057), n1;
+  n1 = clamp((texture2D(uNoise, vec2(wp.x * 0.263 - wp.y * 0.122, wp.x * 0.122 + wp.y * 0.263)) + texture2D(uNoise, vec2(wp.x * 0.071 + wp.y * 0.177, wp.x * -0.177 + wp.y * 0.071)) - 1.0) * 0.74 + 0.5, 0.0, 1.0); /* two layers turned against each other: one alone repeats every 3.4 m and drew straight stripes on every meadow, like a mown lawn */
   float det = n1.r * 0.42 + n2.g * 0.36 + n3.b * 0.22;
   diffuseColor.rgb *= (0.74 + 0.52 * det) * (0.86 + 0.28 * n0.r);
   // living turf is never one green: olive and straw patches, darker damp hollows, less saturated overall

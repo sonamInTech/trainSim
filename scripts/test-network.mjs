@@ -1049,4 +1049,10 @@ if (mine(3)) {
 }
 // 27. The people of the character pack: the baked files belong to the present pack, their shapes are whole, and they move like the originals
 if (mine(2)) { const { checkPeople } = await import('./people/check.mjs'); console.log('27. ' + await checkPeople()); }
+// 28. The mapped towns of the classic lines and the network are really built, streets and all (31 Dec 2026: a call only the real lines had stopped every classic drive).
+// All 392 stations: node scripts/audit-towns.mjs
+if (mine(1)) {
+  const { spawnSync } = await import('node:child_process'), r = spawnSync(process.execPath, ['--no-warnings', fileURLToPath(new URL('./audit-towns.mjs', import.meta.url)), 'LNL', 'MAO', 'UMB', 'SML', 'HWH'], { encoding: 'utf8' });
+  if (r.status !== 0 || !/^5 stations/m.test(r.stdout)) throw new Error('a town cannot be built: ' + r.stdout.slice(-1500) + r.stderr); console.log('28. ' + r.stdout.match(/^5 stations.*?houses/m)[0] + ' of mapped towns built.');
+}
 if (PART === undefined) console.log('ALL TESTS PASSED!');

@@ -100,6 +100,8 @@ export class TownLand {
   level(s, d) { const G = this.world.ground, C = G.colsAt(s); if (Math.abs(d) >= 619) return G.height(s, clamp(d, -620, 620)); let a = 0, b = C.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (C[m] <= d) a = m; else b = m; } return lerp(G.height(s, C[a]), G.height(s, C[b]), (d - C[a]) / (C[b] - C[a])); }
   ground0(x, z) { return this.surface(x, z); }
   raw(x, z) { return this.surface(x, z); }
+  channel(h) { return h; } // roads.js asks it: only the real lines sink the land below drawn water
+  drowned() { return false; }
   cover(x, z) { const q = this.near(x, z), f = townMapAt(this.route, q.s); return f ? f.cover(q.s, q.d) : 0; }
   hue(x, z) { const q = this.near(x, z), f = townMapAt(this.route, q.s); return f ? f.hue(q.s, q.d, this.rgb) : null; }
   wet(x, z) { const q = this.near(x, z), f = townMapAt(this.route, q.s); return f ? f.wetAt(q.s, q.d) : 0; }
