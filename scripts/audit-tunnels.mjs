@@ -1,4 +1,5 @@
-// Checks every tunnel of the game: is the mouth open, does any piece of land lie in the way, does a signal stand inside?
+// Checks every tunnel of the game: is the mouth open, does any piece of land lie in the way, does a signal stand inside,
+// do the wall of the portal and its side walls stand on the ground (some mouths open right onto a bridge)?
 // The ground is measured on the triangles that are drawn, on the strip beside the rails and on the squares of land of every size.
 //   node scripts/audit-tunnels.mjs [part/of] [route id …]        WHERE=1 lists the places
 import { registerHooks } from 'node:module';
@@ -13,7 +14,7 @@ const ctx = () => new Proxy({ measureText: () => ({ width: 20 }), createLinearGr
 globalThis.document = { createElement: () => ({ width: 512, height: 512, getContext: ctx }) }; globalThis.window = globalThis;
 const { ROUTES, Path, buildLayout } = await import(url('js/world/route.js')), { REAL } = await import(url('js/data/real/lines.js')), { loadReal, RealLand } = await import(url('js/world/real.js'));
 const { RailwayNetworkManager } = await import(url('js/rail/network.js')), { Yards } = await import(url('js/world/yardTracks.js')), { Ground, terrainChunk } = await import(url('js/world/terrain.js'));
-const { crownY, roomOf } = await import(url('js/world/tunnel.js')), { synthesizeCorridorRoute } = await import(url('js/game/RoutePlanner.js')), { TownLand } = await import(url('js/world/townLand.js')), { loadTowns } = await import(url('js/world/townMap.js'));
+const { crownY, roomOf, boreOf, tunnelLook, bankAt, wingOf, FOOT } = await import(url('js/world/tunnel.js')), { synthesizeCorridorRoute } = await import(url('js/game/RoutePlanner.js')), { TownLand } = await import(url('js/world/townLand.js')), { loadTowns } = await import(url('js/world/townMap.js'));
 const CORR = JSON.parse(fs.readFileSync(path.join(www, 'js/data/corridors.json'))).corridors;
 const args = process.argv.slice(2), part = (args[0] || '').includes('/') ? args.shift().split('/').map(Number) : [0, 1], only = args;
 const packs = new Map(), reader = async (n) => packs.get(n) || packs.set(n, JSON.parse(fs.readFileSync(path.join(www, 'assets/real/towns', n + '.json')))).get(n);
@@ -22,7 +23,7 @@ for (const c of CORR) { const r = synthesizeCorridorRoute({ fromCode: c.stations
 const mat = null, drain = (it) => { let r; while (!(r = it.next()).done); return r.value; };
 // one job = one line, long ones by map section, so that the parts take about the same time
 const jobs = []; for (const r of real) { const by = new Map(); for (const [i, t] of r.tunnels.entries()) for (const e of [0, 1]) { const k = Math.floor((e ? t.s1 : t.s0) / 12000); by.has(k) || by.set(k, []); by.get(k).push([i, e]); } for (const [k, L] of by) jobs.push([r, L, k]); } for (const r of [...classic, ...made]) jobs.push([r, r.tunnels.flatMap((t, i) => [[i, 0], [i, 1]]), -1]);
-let mouths = 0, shut = 0, sigs = 0, lines = new Set(); const kept = new Map();
+let mouths = 0, shut = 0, sigs = 0, hang = 0, lines = new Set(); const kept = new Map();
 async function lay(route) { // the line as the game lays it
   if (kept.has(route)) return kept.get(route); if (!route.real) await loadTowns(route, reader); const data = route.real ? await loadReal(route, 0) : null, P = new Path(route), layout = buildLayout(route, P), net = new RailwayNetworkManager(route, P, layout); net.yards = new Yards(P, net); const o = { data, P, layout, net }; kept.set(route, o);
   const T = route.tunnels || [], wrong = new Set(); for (const g of net.signals) for (const t of T) if (g.s > t.s0 - 14 && g.s < t.s1 + 14) wrong.add(`${g.kind}${g.dir > 0 ? '+' : '-'} ${Math.round(g.s)} (${Math.round(t.s0)}-${Math.round(t.s1)})`);
@@ -44,9 +45,12 @@ for (const [route, list, k] of mine) {
   if (route.real) { land = new RealLand(data, route, P, layout, net); for (const q of [k - 1, k, k + 1]) if (q >= 0 && q < data.n) for (const _ of land.attach(await data.load(q))); }
   else { G = new Ground(route, P, layout, net); G.yards = net.yards; T = new TownLand({ route, path: P, layout, net, ground: G, yards: net.yards, lite: false, root: null }); for (const f of T.towns) if (f.hills && route.tunnels.some((t) => t.s0 < f.zone.s1 + 200 && t.s1 > f.zone.s0 - 200)) for (f.job = T.prepareGen(f); !f.job.next().done;); }
   for (const [i, e] of list) { const t = route.tunnels[i], s = e ? t.s1 : t.s0; if (s < net.lo + 5 || s > net.hi - 5) continue; mouths++; const w = P.world(s), bad = [];
+    { const dir = e ? 1 : -1, room = bankAt(route.bridges, s, dir), len = wingOf(room), S = boreOf(!!route.double, tunnelLook(route, t, i, layout.stations, route.region).kind), H = (q, d) => { const v = P.world(q, d, 0); return (land ? land.surface(v.x, v.z) : G.height(q, d)) - P.at(q, {}).y; }; let low = 0, at = '';
+      for (let d = S.top[0] - 0.7; d <= S.top[1] + 0.7; d += 1) { const h = H(s + dir * 0.4, d) - (room < 3 ? FOOT + 0.95 : 0); if (h < low) { low = h; at = 'portal'; } } for (let o = 0.5; o <= len; o += 0.5) for (const sd of [-1, 1]) for (const k of [0.1, 0.6, 1.5]) { const h = H(s + dir * o, (sd < 0 ? S.lo : S.hi) + sd * k); if (h < low) { low = h; at = 'side wall ' + o + ' m out'; } }
+      if (low < -1.5) { hang++; if (process.env.WHERE) console.log(route.id.padEnd(12), 'tunnel', i, e ? 'end' : 'start', Math.round(s), at, 'hangs', (-0.9 - low).toFixed(1), 'm over the ground'); } }
     const ck = Math.floor(s / 200); for (let c = Math.max(0, ck - 1); c <= ck + 1 && c * 200 < P.length - 2; c++) { const a = c * 200, b = Math.min(a + 200, P.length - 1), m = land ? drain(land.stripGen(a, b, mat)) : terrainChunk(G, a, b, mat), r = blocked(route, P, t, e, m); if (r) bad.push(['strip', ...r]); m.geometry.dispose?.(); }
     if (land) for (const size of [240, 480, 960]) /* the next size, 1920, only stands more than 1.6 km away */ for (const dx of [-60, 60]) for (const dz of [-60, 60]) { const x = Math.floor((w.x + dx) / size) * size, z = Math.floor((w.z + dz) / size) * size; if (dx > 0 && x === Math.floor((w.x - 60) / size) * size || dz > 0 && z === Math.floor((w.z - 60) / size) * size) continue; const m = drain(land.tileGen(x, z, size)), r = blocked(route, P, t, e, m); if (r) bad.push([size, ...r]); land.retire(m); }
     if (bad.length) { shut++; if (process.env.WHERE) console.log(route.id.padEnd(12), 'tunnel', i, e ? 'end' : 'start', Math.round(s), bad.map((b) => `${b[0]}: ${b[1]} points, highest ${b[4]} m over the rails, ${b[2]} m inside, ${b[3]} beside`).join(' | ')); } }
   if (land) for (const q of [...land.secs.keys()]) land.detach(q);
 }
-console.log(`part ${part.join('/')}:`, lines.size, 'lines,', mouths, 'mouths looked at,', shut, 'with land in the way,', sigs, 'signals in tunnels', ((Date.now() - t0) / 1000).toFixed(0) + ' s'); process.exit(shut || sigs ? 1 : 0);
+console.log(`part ${part.join('/')}:`, lines.size, 'lines,', mouths, 'mouths looked at,', shut, 'with land in the way,', hang, 'hanging in the air,', sigs, 'signals in tunnels', ((Date.now() - t0) / 1000).toFixed(0) + ' s'); process.exit(shut || sigs || hang ? 1 : 0);

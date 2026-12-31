@@ -8,7 +8,7 @@ export const spanDepth = (kind, L) => ({ truss: 1.74, deck: 8.1, plate: -SEAT + 
 // how far the land lies open there (0 to 1) and how many metres below the rails it may reach; beside the end walls the bank falls away in a cone.
 export function under(br, s, side) {
   const e = br.len / 2, a = br.from ? -99 : br.s - e - s, b = br.more ? -99 : s - br.s - e, out = Math.max(a, b); if (out > 14 || side > 45 || br.from && s < br.s - e || br.more && s > br.s + e) return null;
-  const k = (1 - smooth(-0.4, 1.5, out - Math.min(12, side * 0.8))) * (1 - smooth(14, 45, side)), deep = br.deep ?? 2.6; return k > 0 ? [k, Math.max(deep + 0.7, Math.min(br.depth - 0.5, deep + 0.7 + clamp(-out * 0.35, 0, 3))) - Math.max(0, side - 4) * 0.9] : null; /* where the bridge stands at the foot of a hill its opening is no box with walls of earth: the hillside goes on up beside it */
+  const k = (1 - smooth(-0.4 - Math.max(0, side - 4) * 0.7 /* a high hill beside the end walls comes down in a long slope */, 1.5, out - Math.min(12, side * 0.8))) * (1 - smooth(14, 45, side)), deep = br.deep ?? 2.6; return k > 0 ? [k, Math.max(deep + 0.7, Math.min(br.depth - 0.5, deep + 0.7 + clamp(-out * 0.35, 0, 3))) - Math.max(0, side - 4) * 0.9] : null; /* where the bridge stands at the foot of a hill its opening is no box with walls of earth: the hillside goes on up beside it */
 }
 export const OPEN = { truss: 1, deck: 1, plate: 1 }; // steel decks: the sleepers lie on the girders, there is no ballast
 export const HANG = { truss: 1, bow: 1 }; // the overhead wires hang from the bridge itself

@@ -128,7 +128,7 @@ function outline(S, n = 16, grow = 0, low = -0.75) {
 function bareRock(t) { const out = []; if (t.s1 - t.s0 < 110) return out; for (let s = t.s0 + 30, k = 0; ; k++) { const h = hash2(t.s0 | 0, k), e = Math.min(s + 26 + h * 60, t.s1 - 30); if (e - s < 14) break; out.push([s, e]); s = e + 13 + (h * 7 % 1) * 26; } return out; }
 
 // One chunk's share of a tunnel (s0..s1), portals included when they fall inside it.
-export function* buildTunnelGen(path, t, idx, s0, s1, { region = '', kind = 'stone', double = false, electrified = true, step = 3, ...look } = {}) {
+export function* buildTunnelGen(path, t, idx, s0, s1, { region = '', kind = 'stone', double = false, electrified = true, step = 3, bridges = [], ...look } = {}) {
   const g = new THREE.Group(), S = boreOf(double, kind), M = mats(region, kind), out = OUT[kind], a = Math.max(s0, t.s0 - out), b = Math.min(s1, t.s1 + out), light = tunnelLight([t], t.s0 - 9, t.s1 + 9); look = { region, kind, no: idx + 1, long: Math.round(t.s1 - t.s0), ...look };
   const add = (geo, mat, cast = false) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = cast; g.add(m); return m; };
   if (b - a > 0.01) {
@@ -174,18 +174,22 @@ export function* buildTunnelGen(path, t, idx, s0, s1, { region = '', kind = 'sto
     for (const [s, e, on] of [[s0, -1, t.s0 < s0 - 0.5], [s1, 1, t.s1 > s1 + 0.5]]) if (on) { const P = outline(S, 12, bare.length ? 1.3 : 0.05, -1).map(([d, y]) => { const w = path.world(s, d, y); return [w.x, w.y, w.z]; }), q = new THREE.BufferGeometry(), ix = []; for (let i = 2; i < P.length; i++) ix.push(0, i - 1, i); q.setAttribute('position', new THREE.Float32BufferAttribute(P.flat(), 3)); q.setIndex(ix); const m = new THREE.Mesh(q, TM.end); m.name = 'dark end'; g.add(m); (g.userData.caps ||= []).push([m, e]); }
     yield;
   }
-  for (const [s, dir] of [[t.s0, -1], [t.s1, 1]]) if (s >= s0 && s < s1) { g.add(portal(path, s, dir, S, M, look, double)); yield; add(wings(path, s, dir, S, M), M.wing, true); if (kind === 'konkan') add(drain(path, s, dir, S), TM.fit); yield; }
+  for (const [s, dir] of [[t.s0, -1], [t.s1, 1]]) if (s >= s0 && s < s1) {
+    const room = bankAt(bridges, s, dir); g.add(portal(path, s, dir, S, M, look, double, room)); yield; const len = wingOf(room); if (len) add(wings(path, s, dir, S, M, len), M.wing, true); if (kind === 'konkan' && room > 22) add(drain(path, s, dir, S), TM.fit); yield; }
   return g;
 }
 export function buildTunnel(path, t, idx, o) { const it = buildTunnelGen(path, t, idx, t.s0 - 1, t.s1 + 1, o); let r; while (!(r = it.next()).done); return r.value; }
 
+// How far the bank reaches in front of a mouth: up to the next bridge. A bridge that begins right at the mouth leaves no ground for walls.
+export const bankAt = (bridges, s, dir) => { let e = 1e3; for (const b of bridges || []) { const g = dir > 0 ? b.s - b.len / 2 - s : s - b.s - b.len / 2; if (g > -b.len) e = Math.min(e, Math.max(0, g)); } return e; };
+export const wingOf = (room) => { const l = Math.min(22, room - 4); return l > 3 ? l : 0; }, FOOT = -6.5; // how long the side walls are: the bank begins to fall 2 m before a bridge; how deep the wall under the portal goes where there is no bank
 // Retaining walls along the cutting, highest at the portal; their backs meet the cut slope of the terrain.
-function wings(path, s, dir, S, M) {
-  const parts = [], len = 22, H = (o) => lerp(8.4, 1.1, clamp(o / len, 0, 1));
+function wings(path, s, dir, S, M, len = 22) {
+  const parts = [], low = len < 22 ? FOOT + 1.5 : -0.9 /* near a bridge the ground falls: the foot goes down with it */, H = (o) => lerp(8.4, 1.1, clamp(o / len, 0, 1));
   for (const sd of [-1, 1]) {
-    const e = sd < 0 ? S.lo : S.hi, prof = (q) => { const o = Math.abs(q - s), h = H(o), k = cutSlope(o), f = e + sd * 0.05; const P = [[f, -0.9, 0.5], [f + sd * 0.08, 0.6, 0.8], [f + sd * 0.3, h, 1], [f + sd * 0.1, h, 1.25], [f + sd * 0.1, h + 0.32, 1.3], [e + sd * ((h + 1.0) / k + 0.9), h + 0.32, 0.85], [e + sd * ((h + 1.0) / k + 1.3), h - 1, 0.6]]; return [P[0], P[1], P[2], P[2], P[3], P[3], P[4], P[4], P[5], P[5], P[6]]; };
-    const lo = Math.min(s + dir * 0.4, s + dir * len), hi = Math.max(s + dir * 0.4, s + dir * len);
-    parts.push(loft(path, lo, hi, 2, prof, { flip: sd < 0, uv: M.uvWing, tint: (q, d, y, k) => { const m = 1 - smooth(-0.4, 1.4, y); return [k * (1 - m * 0.25), k, k * (1 - m * 0.35)]; } }));
+    const e = sd < 0 ? S.lo : S.hi, prof = (q) => { const o = Math.abs(q - s), h = H(o), k = cutSlope(o), f = e + sd * 0.05; const P = [[f, low, 0.5], [f + sd * 0.08, 0.6, 0.8], [f + sd * 0.3, h, 1], [f + sd * 0.1, h, 1.25], [f + sd * 0.1, h + 0.32, 1.3], [e + sd * ((h + 1.0) / k + 0.9), h + 0.32, 0.85], [e + sd * ((h + 1.0) / k + 1.3), h - 1, 0.6]]; return [P[0], P[1], P[2], P[2], P[3], P[3], P[4], P[4], P[5], P[5], P[6]]; };
+    const lo = Math.min(s + dir * 0.4, s + dir * len), hi = Math.max(s + dir * 0.4, s + dir * len), end = s + dir * len, rows = []; if (len < 22) { const n = Math.ceil((hi - lo) / 2); for (let i = 0; i <= n; i++) rows.push(lerp(lo, hi, i / n)); dir > 0 ? rows.push(hi + 0.02) : rows.unshift(lo - 0.02); } // its end is closed
+    parts.push(loft(path, lo, hi, 2, (q) => { const P = prof(q); return (q - end) * dir > 0.01 ? P.map(() => [e + sd * 1.4, low, 0.6]) : P; }, { rows: rows.length ? rows : null, flip: sd < 0, uv: M.uvWing, tint: (q, d, y, k) => { const m = 1 - smooth(-0.4, 1.4, y); return [k * (1 - m * 0.25), k, k * (1 - m * 0.35)]; } }));
   }
   return mergeGeometries(parts);
 }
@@ -206,7 +210,7 @@ function yellowFace(look, S, W, H, y0) { const K = 512 / W; return own(512, Math
   const word = (t, a) => { g.save(); g.translate(cx + Math.sin(a) * (S.R + 0.42) * K, Y(S.cy + Math.cos(a) * (S.rise + 0.42))); g.rotate(a); g.fillStyle = '#d9a013'; const q = Math.min(g.measureText(t).width, 2.6 * K); g.fillRect(-q / 2 - 5, -0.35 * K, q + 10, 0.7 * K); g.fillStyle = '#16120a'; g.fillText(t, 0, 2, 2.6 * K); g.restore(); }; g.font = `700 ${0.6 * K}px ${FONT.dev}`; word(look.hi || '', -0.52); word(SURANG, 0.46);
   g.fillStyle = '#d9a013'; g.beginPath(); g.arc(cx, Y(S.cy + S.rise + 0.44), 0.42 * K, 0, 7); g.fill(); g.lineWidth = 3; g.stroke(); g.fillStyle = '#16120a'; g.font = `800 ${0.44 * K}px ${FONT.bar}`; g.fillText('KR', cx, Y(S.cy + S.rise + 0.44) + 1); }); }
 
-function portal(path, s, dir, S, M, look, double) {
+function portal(path, s, dir, S, M, look, double, room = 1e3) {
   const p = path.at(s, {}), f = new THREE.Group(), { kind } = look; f.position.set(p.x, p.y, p.z); f.rotation.y = -p.h; const yaw = dir > 0 ? PI / 2 : -PI / 2;
   // built looking at the portal from outside: X to the right along the wall, Y up, Z out of the hill
   const face = new THREE.Group(); face.rotation.y = yaw; f.add(face); const m = dir > 0 ? -1 : 1; // m: +d is to the right (1) or left (-1) of the viewer
@@ -221,10 +225,11 @@ function portal(path, s, dir, S, M, look, double) {
   // the outer shell of the lining where it comes out of the wall
   const shell = (grow, z0, z1) => { const A = rim(grow), pos = [], uv = [], col = [], idx = []; let l = 0; A.forEach((q, i) => { if (i) l += Math.hypot(q[0] - A[i - 1][0], q[1] - A[i - 1][1]); for (const z of [z0, z1]) { pos.push(q[0], q[1], z); uv.push(l * UVC, z * UVC); const k = q[1] < 0.6 ? 0.7 : 0.95; col.push(k, k, k); } if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } }); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); q.setIndex(idx); q.computeVertexNormals(); face.add(new THREE.Mesh(q, M.wall)); };
   const yellow = C(...new THREE.Color('#d9a013').toArray().map((v) => v * 0.9));
+  if (room < 3) { const low = -0.94, y = FOOT, e = S.R + 0.95; b.add(block(xb - xa, low - y, 0.65), M.wall, (xa + xb) / 2, (low + y) / 2, -0.025, 0, 0, 0, 1, 1, 1, C(0.8, 0.82, 0.78)); b.add(block(2 * e, low - y, OUT[kind] - 0.25), M.wall, cx, (low + y) / 2, 0.25 + (OUT[kind] - 0.25) / 2, 0, 0, 0, 1, 1, 1, C(0.86, 0.87, 0.84)); } // a bridge begins right here: the wall goes down to the ground, and a pier of concrete carries the ring and the end of the bridge
   if (kind === 'natm') {
     const T0 = 0.78, z = OUT.natm; b.add(slab(xa, xb, top, -0.35, 0.65, 0.05), M.wall, 0, 0, 0, 0, 0, 0, 1, 1, 1, one); b.add(block(xb - xa + 0.3, 0.3, 1.0), M.wall, (xa + xb) / 2, top + 0.15, 0.0, 0, 0, 0, 1, 1, 1, light);
     for (let x = xa + 2.2; x < xb - 1; x += 2.7) { const u = (x - cx) / (S.R + T0), y = Math.abs(u) < 1 ? S.cy + (S.rise + T0) * Math.sqrt(1 - u * u) : -0.95; b.add(block(0.05, top - y, 0.03), M.wall, x, (top + y) / 2, 0.31, 0, 0, 0, 1, 1, 1, C(0.35)); } // joints of the shuttering, above the mouth and beside it
-    shell(T0, 0.1, z); band(0, T0, z, ringFace(look)); for (const e of [-1, 1]) { b.add(block(0.1, 1.05, 2.0), M.wall, cx + e * (S.R + 1.6), 0.0, 1.2, 0, 0, 0, 1, 1, 1, one); b.add(block(0.12, 0.12, 2.3), TM.paint, cx + e * (S.R + 1.6), 0.56, 1.2, 0, 0, 0, 1, 1, 1, yellow); }
+    shell(T0, 0.1, z); band(0, T0, z, ringFace(look)); if (room >= 3) for (const e of [-1, 1]) { b.add(block(0.1, 1.05, 2.0), M.wall, cx + e * (S.R + 1.6), 0.0, 1.2, 0, 0, 0, 1, 1, 1, one); b.add(block(0.12, 0.12, 2.3), TM.paint, cx + e * (S.R + 1.6), 0.56, 1.2, 0, 0, 0, 1, 1, 1, yellow); }
   } else if (kind === 'konkan') {
     const w = S.R + 1.12, y1 = crown + 2.75, H = y1 + 0.6; b.add(slab(xa, xb, Math.max(top - 0.3, y1), -0.35, 0.7, 0.05), M.wall, 0, 0, 0, 0, 0, 0, 1, 1, 1, one);
     const q = new THREE.Shape(); q.moveTo(cx - w, -0.6); q.lineTo(cx + w, -0.6); q.lineTo(cx + w, y1); q.lineTo(cx - w, y1); q.closePath(); q.holes.push(new THREE.Path(rim(0, -0.59).map(([x, y]) => new THREE.Vector2(x, y)))); const fg = new THREE.ShapeGeometry(q), P = fg.attributes.position, u = fg.attributes.uv; for (let i = 0; i < P.count; i++) u.setXY(i, (P.getX(i) - cx + w) / (2 * w), (P.getY(i) + 0.6) / H); fg.translate(0, 0, 0.66); face.add(new THREE.Mesh(fg, yellowFace(look, S, 2 * w, H, -0.6)));
