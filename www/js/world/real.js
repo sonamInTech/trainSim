@@ -29,9 +29,10 @@ import { featureMats } from './features.js';
 import { LAYER as LAY } from './facades.js';
 import { NIGHT_U, waterMaterial } from './nature.js';
 import { factory, PART } from './industry.js';
-import { Roads } from './roads.js';
+import { Roads, UNDER } from './roads.js';
 import { greenAt, greenDot, share as grown } from './lush.js';
 import { gatePlan, gateHas } from './gates.js';
+import { under } from './bridgeLayout.js';
 
 const FILES = new Map(), SEC = 12000, Q = 3840, SP = {};
 const bin = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -166,7 +167,8 @@ export class RealLand {
     }
     let h = nat; if (out < 130) { const i = T.indexOf(port), o = s < port.s0 ? T[i - 1] : T[i + 1], gap = o ? (s < port.s0 ? port.s0 - o.s1 : o.s0 - port.s1) : 1e9, reach = Math.min(120, gap * 0.8), hill = Math.max(nat, p.y + lat * rough * (1 - smooth(0, reach, out))), dip = (1 - smooth(reach * 0.35, reach, out)) * (1 - smooth(bore.R + 6, 58, ad)); h = lerp(hill, p.y + CREST * (1 - 0.75 * smooth(4, 90, out)) * (0.85 + 0.15 * rough), dip); const E = Math.max(bore.lo - d, d - bore.hi, 0); if (h > form) h = lerp(Math.min(h, form + E * cutSlope(out) * (1 + (rough - 1) * 1.6 * smooth(18, 40, out))), h, smooth(16, 60, E)); }
     const up = form + e * (0.85 + 0.25 * rough) + smooth(0, 60, e) * e * 0.4, dn = form - e * 0.66, far = smooth(18, 80, e); h = lerp(clamp(h, dn, up), h, far); if (e < 7 && h < form) h = lerp(form, h, smooth(0, 7, e));
-    for (const b of this.spans) { const u = Math.abs(s - b.s) / (b.len / 2); if (u < (b.road ? 1.7 : 1.05)) { const k = (1 - smooth(b.road ? 1.05 : 0.62, b.road ? 1.7 : 1.03, u)) * (1 - smooth(50, 110, Math.abs(d))) * (1 - smooth(1, 12, nat - p.y)); if (k > 0) h = lerp(h, Math.min(nat, p.y - Math.min(b.depth, b.road ? 5.65 : 5.5)), k); } }
+    for (const b of this.spans) { const u = Math.abs(s - b.s) / (b.len / 2); if (u < (b.road ? 1.7 : 1.05)) { const k = (1 - smooth(b.road ? 1.05 : 0.62, b.road ? 1.7 : 1.03, u)) * (1 - smooth(50, 110, Math.abs(d))) * (1 - smooth(1, 12, nat - p.y)); if (k > 0) h = lerp(h, Math.min(nat, p.y - (b.road ? UNDER + 0.25 : Math.min(b.depth, 5.5))), k); } }
+    for (const b of this.route.bridges) if (!b.road && Math.abs(s - b.s) < b.len / 2 + 14) { const U = under(b, s, Math.max(0, Math.min(Math.abs(d), nd) - 4.6)); if (U) h = lerp(h, Math.min(h, p.y - U[1]), U[0]); } // no earth in the spans of a bridge
     for (const c of this.lcs) if (Math.abs(s - c.s) < 11) h = Math.max(h, p.y - 0.3 - Math.max(0, Math.abs(d - this.mid) - 9) * 0.07 - Math.max(0, Math.abs(s - c.s) - 6) * 0.3);
     return h;
   }
@@ -258,7 +260,7 @@ export class RealLand {
   mesh(pos, uv, col, land, bake, sky, idx, mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aLand', new THREE.BufferAttribute(land, 4, true)); g.setAttribute('aHor', new THREE.BufferAttribute(bake, 4, true)); g.setAttribute('aSky', new THREE.BufferAttribute(sky, 4, true)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m; }
   // the strip along the rails
   *stripGen(s0, s1, mat) {
-    const rowS = [], D = D_STRIP, cols = D.length + 2, T = this.route.tunnels, P = this.path, p = {}; for (let s = s0; s < s1 - 0.01; s += 8) rowS.push(s); rowS.push(s1); for (const t of T) for (const e of [t.s0 - 0.3, t.s0 + 0.3, t.s1 - 0.3, t.s1 + 0.3]) if (e > s0 && e < s1) rowS.push(e); for (const b of this.route.bridges) if (b.road) for (const e of [-1.4 - b.len / 2, 0, 1.4 + b.len / 2]) if (b.s + e > s0 + 0.2 && b.s + e < s1 - 0.2) rowS.push(b.s + e); rowS.sort((a, b) => a - b);
+    const rowS = [], D = D_STRIP, cols = D.length + 2, T = this.route.tunnels, P = this.path, p = {}; for (let s = s0; s < s1 - 0.01; s += 8) rowS.push(s); rowS.push(s1); for (const t of T) for (const e of [t.s0 - 0.3, t.s0 + 0.3, t.s1 - 0.3, t.s1 + 0.3]) if (e > s0 && e < s1) rowS.push(e); for (const b of this.route.bridges) for (const e of b.road ? [-1.4 - b.len / 2, 0, 1.4 + b.len / 2] : [-1.6 - b.len / 2, 0.6 - b.len / 2, b.len / 2 - 0.6, b.len / 2 + 1.6]) if (b.s + e > s0 + 0.2 && b.s + e < s1 - 0.2) rowS.push(b.s + e); rowS.sort((a, b) => a - b);
     const N = rowS.length * cols, pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), col = new Uint8Array(N * 4), land = new Uint8Array(N * 4), nor = null, bake = new Uint8Array(N * 4), sky = new Uint8Array(N * 4);
     for (let r = 0; r < rowS.length; r++) {
       if (r % 2 === 1) yield; const s = rowS[r], tun = T.some((t) => s >= t.s0 && s <= t.s1); P.at(s, p); const under = tun || this.spans.some((b) => Math.abs(s - b.s) < b.len / 2) && p.y - this.base(p.x, p.z) > 5; /* no trodden strip in a tunnel's hill nor in a valley far below a bridge */ const rx = -Math.sin(p.h), rz = Math.cos(p.h); let last = 0;
@@ -312,6 +314,7 @@ export class RealLand {
   /* ---------- houses ---------- */
   // by squares of 500 m; every house keeps its number, so it looks the same from afar and close by
   *sortHouses(D, S) {
+    const posts = D.pts.filter((p) => p[0] >= 20);
     for (let i = 0; i < D.bn; i++) {
       if (i % 80 === 79) yield;
       const h = footprint(D, i), { l, a } = h, w = Math.max(3, h.w);
@@ -320,6 +323,7 @@ export class RealLand {
       // again, so keep the centre's chainage independent of the last corner.
       const centre = this.near(x, z), q = centre && { s: centre.s, d: centre.d };
       if (this.ponds && Number.isFinite(this.ponds.at(x,z)) || this.sidings.close(x,z)) continue;
+      if (posts.some((p) => { const u = p[1] + D.o[0] - x, v = p[2] + D.o[1] - z; if (Math.abs(u) + Math.abs(v) > l + w + 12) return false; const c = Math.cos(a), k = Math.sin(a); return Math.abs(u * c + v * k) < l / 2 + 4 && Math.abs(v * c - u * k) < w / 2 + 4; })) continue; // a pylon, a mast or a tank stands there, no house round it
       if (S.icons.some((e) => e.l ? this.isTaken(x, z) && this.onField(e, x, z) : (x - e.x) ** 2 + (z - e.z) ** 2 < ((e.r || 0) + l * 0.4) ** 2)) continue;
       if (q) {
         const half = this.corridor ? crossTrackRadius(l, w, a - this.path.at(q.s, SP).h) : Math.max(w, l) * 0.5;

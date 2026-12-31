@@ -235,8 +235,8 @@ export class World {
   *bridgeGen(k, g, key) {
     const R = this.route, P = this.path, br = R.bridges[k], own = !R.real; const G = R.real && (yield* greatBridgeGen(P, this.ground, br)); if (G) { this.nearParts(G, key); g.add(G); yield; return; }
     const y = P.at(br.s, {}).y - br.depth; if (own && br.type !== 'canal' && !br.fall) this.ground.fall(br); if (own) g.add(crossingWater(P, br, featureMats().river));
-    const wet = own && !/viaduct/.test(br.type) ? y + (br.type === 'canal' ? 1.3 : 2.1) : null, rd = this.land && this.land.roads, onRoad = rd && br.road ? (s, lo, hi) => { for (let d = lo - 3; d <= hi + 3; d += 1.5) { const w = P.world(s, d, 0); if (rd.hit(w.x, w.z) < 1.2) return true; } return false; } : null;
-    const bg = yield* railBridgeGen(P, this.ground, br, { net: this.net, electrified: this.net.wire, water: wet, road: onRoad, number: k + 1, free: (s, d) => Math.min(this.net.nearTrack(s, d), this.yards ? this.yards.at(s, d, 6) : 99) }); this.nearParts(bg, key); g.add(bg); yield;
+    const wet = own && !/viaduct/.test(br.type) ? y + (br.type === 'canal' ? 1.3 : 2.1) : null, rd = this.land && this.land.roads;
+    const bg = yield* railBridgeGen(P, this.ground, br, { net: this.net, electrified: this.net.wire, water: wet, roads: rd, number: k + 1, free: (s, d) => Math.min(this.net.nearTrack(s, d), this.yards ? this.yards.at(s, d, 6) : 99) }); this.nearParts(bg, key); g.add(bg); yield;
   }
   // A bridge longer than a chunk stands from the moment its first end comes into reach until the train has left its last end behind. It hung
   // on the chunk of its middle before, and the Chenab bridge vanished under the train (Sona, 31 Dec 2026).

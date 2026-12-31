@@ -1,5 +1,15 @@
 // Shared by the bridge meshes and the audio contact points: what kind of bridge stands where, and where its piers are.
+import { clamp, smooth } from '../lib/util.js';
 const SPAN = { truss: 61, deck: 61, plate: 18.3, slab: 12.2, box: 38, arch: 15, gallery: 6.6, bow: 97.5 };
+export const SEAT = -0.375; // where the sleepers lie on steel
+// from the rails down to the lowest part of a span of L metres
+export const spanDepth = (kind, L) => ({ truss: 1.74, deck: 8.1, plate: -SEAT + clamp(L / 11.5, 0.95, 2.2) + 0.16, slab: L < 13 ? 1.02 + clamp(L / 13, 0.85, 1.7) * 0.6 + 0.06 : 1.12 + clamp(L / 13, 0.85, 1.7), box: 1.25 + clamp(L / 13, 1.7, 3), bow: 2.4 }[kind]);
+// The railway's bank ends at the end walls of a bridge and never fills up into its spans. side: metres beyond the shoulder of the bank. Gives null, or
+// how far the land lies open there (0 to 1) and how many metres below the rails it may reach; beside the end walls the bank falls away in a cone.
+export function under(br, s, side) {
+  const e = br.len / 2, a = br.from ? -99 : br.s - e - s, b = br.more ? -99 : s - br.s - e, out = Math.max(a, b); if (out > 14 || side > 45 || br.from && s < br.s - e || br.more && s > br.s + e) return null;
+  const k = (1 - smooth(-0.4, 1.5, out - Math.min(12, side * 0.8))) * (1 - smooth(14, 45, side)), deep = br.deep ?? 2.6; return k > 0 ? [k, Math.max(deep + 0.7, Math.min(br.depth - 0.5, deep + 0.7 + clamp(-out * 0.35, 0, 3)))] : null;
+}
 export const OPEN = { truss: 1, deck: 1, plate: 1 }; // steel decks: the sleepers lie on the girders, there is no ballast
 export const HANG = { truss: 1, bow: 1 }; // the overhead wires hang from the bridge itself
 export function bridgeLayout(br) {
@@ -23,6 +33,7 @@ export function dressBridge(br, region = 'gangetic', real = false) {
   br.kind = kind; br.old = old; const p = h(5);
   br.paint = SOUTH.test(region) ? (p < 0.4 ? 'blue' : p < 0.7 ? 'green' : 'silver') : p < 0.45 ? 'oxide' : p < 0.8 ? 'silver' : 'smoke'; if (/Yamuna Bridge|Old Naini|Yamuna–Ganga/.test(N)) br.paint = 'smoke'; if (/Koilwar|Dehri|Krishna/.test(N)) br.paint = 'oxide'; if (/Beas|Saraighat|Mahanadi|Gandak/.test(N)) br.paint = 'silver';
   const m = h(6); br.pier = /slab|box|bow/.test(kind) || !old && m < 0.7 ? 'conc' : PLAIN.test(region) && m < 0.5 && kind !== 'truss' || region === 'assam' && m < 0.5 ? 'brick' : 'stone';
+  br.deep = spanDepth(kind === 'deck' ? 'plate' : kind, kind === 'deck' ? 20 : br.len / bridgeLayout(br).spans) ?? 1.7;
   br.stone = { rajasthan: 'red', ghats: 'basalt', konkan: 'laterite', kerala: 'laterite', himalaya: 'grey', foothill: 'grey', deccan: 'grey', coalbelt: 'grey', coastal_tn: 'grey', coastal_ap: 'grey', assam: 'grey' }[region] || 'buff'; return br;
 }
 // all bridges of a line; regionAt(s): the region the line runs through there

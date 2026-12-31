@@ -13,6 +13,7 @@ import { THREE, fbm, noise2, smooth, lerp, clamp } from '../lib/util.js';
 import { biomeWeightsAt, dominantRegionAt } from './route.js';
 import { leftReach } from './stationTracks.js';
 import { fieldAt } from './nature.js';
+import { under } from './bridgeLayout.js';
 // ground under each crop, so a field keeps its colour where the plants themselves are too far away to draw
 const FIELD_COL = [[0.42, 0.56, 0.24], [0.46, 0.62, 0.28], [0.74, 0.6, 0.32], [0.8, 0.7, 0.2], [0.36, 0.52, 0.22], [0.47, 0.37, 0.27], [0.4, 0.54, 0.27]];
 const HALF_PI = Math.PI / 2;
@@ -302,6 +303,7 @@ export class Ground {
       }
     }
     let h = pin > 0 ? lerp(nat, form, clamp(pin, 0, 1)) : nat;
+    if (!inTunnel && !this.bare) for (const br of this.bridges) if (Math.abs(s - br.s) < br.len / 2 + 14 && Math.abs(d) < 75) { const U = under(br, s, Math.max(0, Math.min(Math.abs(d), this.net ? this.net.nearTrack(s, d) : 1e9) - 4.6)); if (U) h = lerp(h, Math.min(h, p.y - U[1]), U[0]); } // no earth in the spans of a bridge
     if (town && s > town.zone.s0 && s < town.zone.s1) {
       if (this.yards && pin < 1 && Math.abs(d) > 5) h = lerp(this.yards.level(h, x, z), h, clamp(pin, 0, 1)); // the sidings lie level
       if (town.wet && pin < 1) h = lerp(town.bed(h, form, s, d), h, Math.max(clamp(pin, 0, 1), 1 - smooth(4, 60, Math.min(s - town.zone.s0, town.zone.s1 - s)))); // the bank closes before the map ends
@@ -352,6 +354,7 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
   for (let s = s0; s < s1 - 0.01; s += step) rowS.push(s); rowS.push(s1);
   // the ground steps from the cutting floor to the hilltop exactly at each portal (hidden behind the portal face)
   for (const t of ground.tunnels || []) for (const e of [t.s0 - 0.3, t.s0 + 0.3, t.s1 - 0.3, t.s1 + 0.3]) if (e > s0 && e < s1) rowS.push(e);
+  for (const b of ground.bridges) for (const e of [-1.6 - b.len / 2, 0.6 - b.len / 2, b.len / 2 - 0.6, b.len / 2 + 1.6]) if (b.s + e > s0 + 0.2 && b.s + e < s1 - 0.2 && !rowS.includes(b.s + e)) rowS.push(b.s + e);
   for (const c of ground.canals) for (const [a,b] of [[c.a,c.b],...c.gaps]) {
     for (const e of [a,b]) if (e>s0 && e<s1 && !rowS.includes(e)) rowS.push(e);
   }
