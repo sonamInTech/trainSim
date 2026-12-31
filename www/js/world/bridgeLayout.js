@@ -29,6 +29,7 @@ export function dressBridge(br, region = 'gangetic', real = false) {
   else if (br.type === 'archviaduct') { kind = HILL.test(region) && br.depth > 13 ? 'gallery' : 'arch'; old = true; }
   else if (br.road) { kind = br.len > 17 && h(3) < 0.35 ? 'plate' : 'slab'; br.span = br.len > 32 ? 16 : 40; }
   else kind = SOUTH.test(region) || real && HILL.test(region) ? 'slab' : br.len > 200 || h(3) < 0.62 ? 'plate' : 'slab';
+  if (br.plats && !/slab|box/.test(kind)) { kind = br.depth > 9 ? 'box' : 'slab'; old = false; } // platforms stand on concrete
   if (kind === 'plate') { if (HILL.test(region)) old = true; br.span ||= br.len > 200 || br.depth > 14 ? 24.4 : h(4) < 0.4 ? 12.2 : 18.3; } if (kind === 'slab') { br.span ||= h(4) < 0.5 ? 12.2 : 18.3; old = false; } if (kind === 'bow') old = false;
   br.kind = kind; br.old = old; const p = h(5);
   br.paint = SOUTH.test(region) ? (p < 0.4 ? 'blue' : p < 0.7 ? 'green' : 'silver') : p < 0.45 ? 'oxide' : p < 0.8 ? 'silver' : 'smoke'; if (/Yamuna Bridge|Old Naini|Yamuna–Ganga/.test(N)) br.paint = 'smoke'; if (/Koilwar|Dehri|Krishna/.test(N)) br.paint = 'oxide'; if (/Beas|Saraighat|Mahanadi|Gandak/.test(N)) br.paint = 'silver';

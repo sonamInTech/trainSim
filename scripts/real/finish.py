@@ -91,7 +91,8 @@ def route(line):
         if not c.get('double'): nl=min(nl,c.get('lines',4))
         pl=dict(major=600,medium=540,small=440,halt=360)[sz];s=min(max(q['s'],pl/2+(650 if not st else 0)),S[-1]-pl/2-60);
         if any(a-60<s+pl/2 and b+60>s-pl/2 for a,b in J['tun']): pl=280
-        st.append(dict(id=i,name=nm,hi=hi,reg=rg,script=c['script'],s=int(s),size=sz,nLines=nl,platLen=pl,style=c['style'],state=c['state'],lat=q['lat'],lon=q['lon'],**(MORE.get(i,{}) if 'works' in c else {}),**(dict(side=1) if i=='SPJ' and line=='tirhut' else {})))
+        if i=='REAS': s+=30;pl=230 # its platforms begin behind the Anji Khad bridge, the building stays where it is
+        st.append(dict(id=i,name=nm,hi=hi,reg=rg,script=c['script'],s=int(s),size=sz,nLines=nl,platLen=pl,style=c['style'],state=c['state'],lat=q['lat'],lon=q['lon'],**(MORE.get(i,{}) if 'works' in c else {}),**(dict(side=1) if i=='SPJ' and line=='tirhut' else {}),**(dict(bx=-30) if i=='REAS' else {})))
     br=[]
     def dep(a,b): m=(S>=a-15)&(S<=b+15);return float(np.clip((y[m]-raw[m]).max(),4.5,340))
     for a,b in J['bri']:

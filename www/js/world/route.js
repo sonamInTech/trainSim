@@ -216,6 +216,19 @@ function clearTunnels(route, stations) {
   for (let i = T.length - 1; i >= 0; i--) if (T[i].s1 - T[i].s0 < 40) T.splice(i, 1);
 }
 
+// Platforms never hang in the air (Sona, 31 Dec 2026): a bridge under a station carries the platforms as well (plats, built by railBridge.js); one that
+// only touches the end of a platform begins or ends some metres behind it.
+function carryPlatforms(route, stations) {
+  (route.bridges || []).forEach((b, i, L) => {
+    delete b.plats; if (/anji|chenab|doubledeck/.test(b.type)) return;
+    for (const st of stations) {
+      const o = Math.min(st.s1, b.s + b.len / 2) - Math.max(st.s0, b.s - b.len / 2), cut = o + 8; if (o <= 0) continue;
+      if (cut < 26 && b.len - cut > 40 && !b.road && !(b.s > st.s ? L[i - 1]?.more : b.more)) { b.len -= cut; b.s += (b.s > st.s ? 1 : -1) * cut / 2; continue; }
+      b.plats = { s0: st.s0, s1: st.s1, a: st.plats[0].a, b: st.plats.at(-1).b };
+    }
+  });
+}
+
 // Operational layout derived from the route: platforms, stop markers, signals, speed limits, boards.
 export function buildLayout(route, path) {
   const plat = { halt: 400, small: 520, medium: 560, suburban: 560, major: 600, junction: 620, terminal: 640 }; // 24-coach platforms at mainline hubs
@@ -229,7 +242,7 @@ export function buildLayout(route, path) {
     const rightMax = Math.max(outerEnd, gD !== null ? gD + 2.8 : 0);
     return { ...st, site: stationProfile(route, st, path, plats) || (route.real ? null : townProfile(st, plats)), index: i, dead, head: dead ? headed(st) : 0, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, main, fan, lines: stationLines(n, main, from), plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
   });
-  if (!route.real) clearBridges(route, stations, path.length);
+  if (!route.real) clearBridges(route, stations, path.length); else carryPlatforms(route, stations);
   clearTunnels(route, stations);
   planCities(route, stations, path.length); // extent of every city; crossings inside them turn into flyovers
   const signals = [];

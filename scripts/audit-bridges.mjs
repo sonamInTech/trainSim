@@ -18,10 +18,10 @@ const jobs = [...Object.values(REAL), ...Object.values(ROUTES), ...CORR.filter((
 let total = 0, bad = 0;
 function check(route, P, net, ground, br, k, roads) {
   if (!br.kind) return; total++; const plan = bridgePlan(P, ground, br, { net, roads }), F = [], H = {};
-  for (const q of plan.spans) { let top = -99, at = 0, room = 99, ra = 0; for (let s = q.s0 + 2.5; s < q.s1 - 2.4; s += 2) for (let d = plan.lo - 3; d <= plan.hi + 3.01; d += 2) { const y = ground.height(s, d) - P.at(s, H).y; if (roads) { const w = P.world(s, d, 0); if (roads.hit(w.x, w.z) < 0) { if (-y - q.deep < room) { room = -y - q.deep; ra = s; } continue; } } if (y > top) { top = y; at = s; } }
+  for (const q of plan.spans) { let top = -99, at = 0, room = 99, ra = 0; for (let s = q.s0 + 2.5; s < q.s1 - 2.4; s += 2) for (let d = plan.W0; d <= plan.W1 + 0.01; d += 2) { const y = ground.height(s, d) - P.at(s, H).y; if (roads) { const w = P.world(s, d, 0); if (roads.hit(w.x, w.z, false) < 0) { if (-y - q.deep < room) { room = -y - q.deep; ra = s; } continue; } } if (y > top) { top = y; at = s; } }
     if (top > -q.deep) F.push(`ground ${(top + q.deep).toFixed(1)} m into the ${q.kind} at ${at.toFixed(0)}`); if (room < 3.4) F.push(`only ${room.toFixed(1)} m over the road under the ${q.kind} at ${ra.toFixed(0)}`); }
-  if (roads) for (const s of plan.piers) for (let d = plan.lo - 3; d <= plan.hi + 3.01; d += 1.5) { const w = P.world(s, d, 0); if (roads.hit(w.x, w.z) < 0.3) { F.push('pier on a road at ' + s.toFixed(0)); break; } }
-  if (roads) for (const [e, o] of [[plan.a, -0.7], [plan.z, 0.7]]) for (let d = plan.lo - 3; d <= plan.hi + 3.01; d += 1.5) { const w = P.world(e + o, d, 0); if (roads.hit(w.x, w.z) < 0) { F.push('end wall on a road at ' + e.toFixed(0)); break; } }
+  if (roads) for (const s of plan.piers) for (let d = plan.W0; d <= plan.W1 + 0.01; d += 1.5) { const w = P.world(s, d, 0); if (roads.hit(w.x, w.z, false) < 0.3) { F.push('pier on a road at ' + s.toFixed(0)); break; } }
+  if (roads) for (const [e, o] of [[plan.a, -0.7], [plan.z, 0.7]]) for (let d = plan.W0; d <= plan.W1 + 0.01; d += 1.5) { const w = P.world(e + o, d, 0); if (roads.hit(w.x, w.z, false) < 0) { F.push('end wall on a road at ' + e.toFixed(0)); break; } }
   if (F.length) bad++; if (F.length || process.env.ALL) console.log(route.id, k, br.name || '', br.kind, `s ${br.s} len ${br.len} depth ${br.depth} spans ${plan.spans.length}`, F.join('; ') || 'ok');
 }
 for (const [j, route] of jobs.entries()) {
@@ -29,7 +29,7 @@ for (const [j, route] of jobs.entries()) {
   const P = new Path(route), layout = buildLayout(route, P), net = new RailwayNetworkManager(route, P, layout), yards = net.yards = new Yards(P, net); dressBridges(route, (s) => (route.biomes?.length ? dominantRegionAt(route, s) : route.region));
   if (!real) { const ground = new Ground(route, P, layout, net); ground.yards = yards; route.bridges.forEach((br, k) => { if (br.type !== 'canal' && !br.fall) ground.fall(br); check(route, P, net, ground, br, k, null); }); continue; }
   const land = new RealLand(data, route, P, layout, net), g = { height: (s, d) => { const q = P.world(s, d, 0); return land.surface(q.x, q.z); } };
-  for (let k = 0; k < data.n; k++) { if (!route.bridges.some((b) => b.s + b.len / 2 + 200 > k * 12000 && b.s - b.len / 2 - 200 < (k + 1) * 12000)) continue;
-    for (const i of [k, k + 1]) if (i < data.n && !land.secs.has(i)) for (const _ of land.attach(await data.load(i))); route.bridges.forEach((br, n) => { if (br.s >= k * 12000 && br.s < (k + 1) * 12000) check(route, P, net, g, br, n, land.roads); }); if (k) land.detach(k - 1); }
+  for (let k = 0; k < data.n; k++) { if (!route.bridges.some((b) => b.s + b.len / 2 + 200 > k * 12000 && (b.s - b.len / 2 - 200 < (k + 1) * 12000 || k === data.n - 1))) continue;
+    for (const i of [k, k + 1]) if (i < data.n && !land.secs.has(i)) for (const _ of land.attach(await data.load(i))); route.bridges.forEach((br, n) => { if (br.s >= k * 12000 && (br.s < (k + 1) * 12000 || k === data.n - 1)) check(route, P, net, g, br, n, land.roads); }); if (k) land.detach(k - 1); }
 }
 console.log(total, 'bridges,', bad, 'with a fault'); process.exit(bad ? 1 : 0);
