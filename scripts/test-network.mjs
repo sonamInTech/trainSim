@@ -101,6 +101,8 @@ for (const [i, [from, head]] of HEADS_AT.entries()) if (mine(i % 4)) for (const 
     if (!out) for (const t of tm.ai) if (Math.max(t.head, t.tail) > net.hi + 0.5) throw Error(t.no + ' stands beyond the buffers of ' + head);
   }
   if (out ? S.s < st.s1 + 1000 : S.s < st.stop - 1) throw Error(`The train of the player got only to ${Math.round(S.s)} at ${head}`);
+  // nor does one that is already there when the drive begins, at any hour (1 Jan 2027: a Rajdhani stood through the building of Mumbai Central)
+  for (let c = 0; c < 24; c++) { S.clock = c * 3600 + 700; S.s = s; const n2 = S.world.net = new RailwayNetworkManager(route, path, layout), t2 = new TrainTrafficManager(S, { traffic: 'busy' }); for (const t of t2.ai) if (Math.min(t.head, t.tail) < n2.lo - 0.5 || Math.max(t.head, t.tail) > n2.hi + 0.5) throw Error(`${t.no} begins beyond the buffers of ${head} at ${c} h: ${Math.round(t.head)} ${Math.round(t.tail)}`); }
 }
 if (mine(0)) console.log(`4b. ${HEADS_AT.length} termini: tracks end at buffers, trains arrive and leave in both directions.`);
 

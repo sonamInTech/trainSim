@@ -335,8 +335,8 @@ export class TrainTimetableManager {
   planned(svc, t) {
     const net = this.tm.net, c = CATS[svc.cat], v = Math.min(c.vmax, net.route.lineSpeed) / 3.6 * 0.82, L = this.hi, sc = svc.sched;
     if (t < svc.tEntry || t > sc.exit) return null;
-    let s = svc.entry === 'start' ? this.lo : L, tt = svc.tEntry;
-    for (const e of sc) { const st = net.stations[e.i].st; if (t <= e.arr) return { s: s + svc.dir * v * (t - tt), at: null }; if (t <= e.dep) return { s: st.s, at: e.i }; s = st.s; tt = e.dep; }
+    let s = svc.entry === 'start' ? this.lo : L, tt = svc.tEntry; const first = svc.from ?? svc.yard, end = svc.last ?? svc.out, pos = (i) => net.stations[i].st.s; /* at a terminus it has not left yet, or its run is over: no train goes on through the building */
+    for (const e of sc) { const st = net.stations[e.i].st; if (t <= e.arr) { const q = s + svc.dir * v * (t - tt); return first !== undefined && (q - pos(first)) * svc.dir < 0 ? svc.from !== undefined ? { s: pos(first), at: first } : null : { s: q, at: null }; } if (t <= e.dep) return { s: st.s, at: e.i }; if (e.i === end) return null; s = st.s; tt = e.dep; }
     return { s: s + svc.dir * v * (t - tt), at: null };
   }
 }
@@ -575,6 +575,7 @@ export class TrainSpawnManager {
   placeOnLine(svc, s) {
     const net = this.net, dir = svc.dir, line = svc.fromBranch && s > (net.stations.find((r) => r.junction)?.bDiv ?? 1e9) ? 'B' : dir > 0 ? 'L1' : net.double ? 'L2' : 'L1';
     if (net.stations.some((r) => s > r.a0 - 60 && s < r.b0 + 60)) return false; // inside station limits: leave it to the timetable
+    { const tail = s - dir * this.tm.lengthOf(svc.cat); if (Math.min(s, tail) < net.lo || Math.max(s, tail) > net.hi) return false; } // beyond the buffers of a terminus there is no track
     const len = this.tm.lengthOf(svc.cat), head = clamp(s, 5, net.L - 5);
     const secs = net.graph.sections.filter((sec) => (sec.line === line || (line === 'B' && sec.kind === 'branch')) && sec.s1 > Math.min(head, head - dir * len) - 1 && sec.s0 < Math.max(head, head - dir * len) + 1).sort((a, b) => (a.s0 - b.s0) * dir);
     if (!secs.length || !this.canPlace(secs, head, len, dir, null)) return false;
