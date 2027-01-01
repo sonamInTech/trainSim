@@ -20,26 +20,37 @@ export class Yards {
   *add(key, runs, natural) {
     const path = this.path, net = this.net, S = { s0: 1e9, s1: -1e9, runs: [] }; let work = 0;
     const M = runs.map((r) => ({ src: r, on: r.on, e: r.e, k: r.k, n: r.P.length }));
+    // never steeper than 1 in 66, or than the running line beside it where that climbs (the classic lines: 1 in 40)
+    const real = !!net.route?.real, gentle = (R) => { const y = R.Y, n = R.n; for (let i = 1; i < n; i++) { const m = real ? 0.06 + Math.abs(R.L[i] - R.L[i - 1]) : 0.1; y[i] = clamp(y[i], y[i - 1] - m, y[i - 1] + m); } for (let i = n - 2; i >= 0; i--) { const m = real ? 0.06 + Math.abs(R.L[i] - R.L[i + 1]) : 0.1; y[i] = clamp(y[i], y[i + 1] - m, y[i + 1] + m); } };
     for (const [q, R] of M.entries()) {
-      const P = R.src.P, n = R.n; Object.assign(R, { X: new Float32Array(n), Z: new Float32Array(n), Y: new Float32Array(n), U: new Float32Array(n), S: new Float32Array(n), D: new Float32Array(n), G: new Float32Array(n), tone: 0.86 + 0.2 * hash2(q, 7 + n) });
+      const P = R.src.P, n = R.n; Object.assign(R, { X: new Float32Array(n), Z: new Float32Array(n), Y: new Float32Array(n), U: new Float32Array(n), S: new Float32Array(n), D: new Float32Array(n), G: new Float32Array(n), L: new Float32Array(n), tone: 0.86 + 0.2 * hash2(q, 7 + n) });
       let y = new Float32Array(n);
       for (let i = 0; i < n; i++) {
-        if (++work % 90 === 0) yield; const [s, d] = P[i], p = path.at(s, P1), x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d, py = p.y, g = net.nearTrack(s, d), w = smooth(9, 80, g); R.X[i] = x; R.Z[i] = z; R.S[i] = s; R.D[i] = d; R.G[i] = g; R.U[i] = i ? R.U[i - 1] + Math.hypot(x - R.X[i - 1], z - R.Z[i - 1]) : 0;
+        if (++work % 90 === 0) yield; const [s, d] = P[i], p = path.at(s, P1), x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d, py = R.L[i] = p.y, g = net.nearTrack(s, d), w = smooth(9, 80, g); R.X[i] = x; R.Z[i] = z; R.S[i] = s; R.D[i] = d; R.G[i] = g; R.U[i] = i ? R.U[i - 1] + Math.hypot(x - R.X[i - 1], z - R.Z[i - 1]) : 0;
         y[i] = py + (w > 0 ? w * clamp(natural(s, d, x, z) + 0.67 - py, -7, 7) : 0); S.s0 = Math.min(S.s0, s); S.s1 = Math.max(S.s1, s);
       }
       for (let g = 0; g < 3; g++) { const c = y.slice(); for (let i = 0; i < n; i++) { let a = 0, k = 0; for (let j = Math.max(0, i - 6); j <= Math.min(n - 1, i + 6); j++) { a += c[j]; k++; } y[i] = a / k; } }
-      for (let i = 1; i < n; i++) y[i] = clamp(y[i], y[i - 1] - 0.1, y[i - 1] + 0.1); for (let i = n - 2; i >= 0; i--) y[i] = clamp(y[i], y[i + 1] - 0.1, y[i + 1] + 0.1); R.Y.set(y);
+      R.Y.set(y); gentle(R);
     }
+    // tracks side by side lie at nearly the same height, or the ground of the one lies over the other
+    const T = new TrackGrid(16); for (const [q, R] of M.entries()) T.add(q, Array.from(R.X, (x, i) => [x, R.Z[i]]));
     // the tracks others hang on come first; every branch then meets its track at the same height, a hair lower, so no rail lies in another
     const lev = (R, seen = 0) => { if (R.lev !== undefined) return R.lev; if (seen > 12) return 0; let l = 0; for (const e of [0, 1]) if (R.e[e] === 'track' && M[R.on[e]]) l = Math.max(l, lev(M[R.on[e]], seen + 1) + 1); return (R.lev = l); };
     for (const R of M) lev(R); const order = [...M].sort((a, b) => a.lev - b.lev);
+    for (let h = real ? 0 : 2; h < 3; h++) {
+    if (real) for (let g = 0; g < 4; g++) for (const [q, R] of M.entries()) {
+      yield; const n = R.n, y = R.Y.slice(); let on = false; for (let i = 0; i < n; i++) { if (++work % 120 === 0) yield; let was = q, sum = 0, all = 0; for (let v = 0; v < 2; v++) { /* the nearest one and the next, mostly one on each side */ const e = T.near(R.X[i], R.Z[i], 18, (id) => id === q || id === was); if (e === Infinity) break; const w = 1 - smooth(10, 18, e); sum += M[T.id].Y[T.i] * w; all += w; was = T.id; } if (all < 0.01) continue; on = true; y[i] += (sum / all - y[i]) * 0.5 * Math.min(1, all) * smooth(7, 12, R.G[i]); } if (!on) continue;
+      for (let i = 0; i < n; i++) { let a = 0, k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { a += y[j]; k++; } R.Y[i] = a / k; }
+      gentle(R);
+    }
     for (const R of order) {
       yield; const n = R.n, half = R.e[0] === 'track' && R.e[1] === 'track' ? n >> 1 : n;
       for (const e of [0, 1]) { const j = e ? n - 1 : 0; let y = null; if (R.e[e] === 'line') y = path.at(R.S[j], P1).y; else if (R.e[e] === 'track' && M[R.on[e]]) { const f = foot(M[R.on[e]], R.X[j], R.Z[j]); if (f) y = lerp(M[R.on[e]].Y[f.i], M[R.on[e]].Y[f.i + 1], f.t); } if (y === null) continue; const dy = y - R.Y[j], m = Math.min(half, 26); for (let i = 0; i < m; i++) R.Y[e ? n - 1 - i : i] += dy * (0.5 + 0.5 * Math.cos(PI * i / m)); }
       R.yo = -0.03 - 0.008 * Math.min(5, R.lev);
     }
+    }
     for (const R of order) { yield; this.fit(R, M); }
-    for (const R of M) { const Q = []; for (let i = 0; i < R.n; i++) Q.push([R.X[i], R.Z[i]]); R.id = this.all.push(R) - 1; this.grid.add(R.id, Q); S.runs.push(R); delete R.src; } this.sets.set(key, S); if (net._portals) net._portals.clear(); return S;
+    for (const R of M) { const Q = []; for (let i = 0; i < R.n; i++) Q.push([R.X[i], R.Z[i]]); R.id = this.all.push(R) - 1; this.grid.add(R.id, Q); S.runs.push(R); delete R.src; delete R.L; } this.sets.set(key, S); if (net._portals) net._portals.clear(); return S;
   }
   // both ends of a track: where its own sleepers begin, the long sleepers of the turnout before that, buffer stop and fouling mark
   fit(R, M) {

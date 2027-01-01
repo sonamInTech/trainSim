@@ -1,0 +1,58 @@
+// Walks along every track of the real lines - running lines, loops, branches and all tracks of the yards - and compares it with the ground as it is drawn
+// and with the water: under the land, in the air (the edge of the bed hangs over the ground), in the water (water shows nearer than 3.2 m to the middle of
+// the track), water nearly as high as the rails beside it, an end in the open (no buffer stop, no turnout, still in sight).
+//   node scripts/audit-tracks.mjs [line id …]      WHERE=1 lists the places, WHY=1 says what lies near them
+import { registerHooks } from 'node:module';
+import path from 'node:path';
+import fs from 'node:fs';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+const www = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../www'), url = (p) => pathToFileURL(path.join(www, p)).href;
+registerHooks({ resolve(s, c, next) { return s === 'three' ? { shortCircuit: true, url: url('vendor/three/build/three.module.js') } : s.startsWith('three/addons/') ? { shortCircuit: true, url: url('vendor/three/examples/jsm/' + s.slice(13)) } : next(s, c); } });
+const ctx = () => new Proxy({ measureText: () => ({ width: 20 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), getImageData: (x, y, w = 512, h = 512) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(120) }) }, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true });
+globalThis.document = { createElement: () => ({ width: 512, height: 512, addEventListener() {}, getContext: ctx }) }; globalThis.window = globalThis;
+globalThis.createImageBitmap = async (b) => { const v = new DataView(await b.arrayBuffer()), t = String.fromCharCode(v.getUint8(12), v.getUint8(13), v.getUint8(14), v.getUint8(15)); let w, h; if (t === 'VP8 ') { w = v.getUint16(26, true) & 0x3fff; h = v.getUint16(28, true) & 0x3fff; } else if (t === 'VP8L') { const n = v.getUint32(21, true); w = (n & 0x3fff) + 1; h = (n >> 14 & 0x3fff) + 1; } else { w = 1 + (v.getUint32(24, true) & 0xffffff); h = 1 + (v.getUint32(26, true) >> 8); } return { width: w, height: h, close() {} }; };
+const netFetch = globalThis.fetch; globalThis.fetch = async (u, o) => (String(u).startsWith('assets/') ? new Response(fs.readFileSync(path.join(www, String(u)))) : netFetch(u, o));
+const imp = (f) => import(new URL(f, import.meta.url).href), js = (f) => import(url('js/' + f)), { Path, buildLayout, dominantRegionAt } = await js('world/route.js'), { RailwayNetworkManager } = await js('rail/network.js'), { REAL } = await js('data/real/lines.js'), { Yards } = await js('world/yardTracks.js');
+const { RealLand, loadReal, D_STRIP } = await js('world/real.js'), { dressBridges } = await js('world/bridgeLayout.js'), { bridgePlan, sideWalls } = await js('world/railBridge.js'), { yardFaults } = await imp('./yard-check.mjs');
+const args = process.argv.slice(2), jobs = Object.values(REAL).filter((r) => !args.length || args.includes(r.id) || args.includes(r.real));
+const names = ['under the land', 'in the air', 'in the water', 'high water beside it', 'open end'], sum = [0, 0, 0, 0, 0]; let km = 0, lines_ = 0, bad = 0;
+const walls = (A, b) => { const m = A.walls ||= new Map(); let w = m.get(b); if (!w) { const f = {}, ground = { height: A.height }, B = bridgePlan(A.P, ground, b, { net: A.net, roads: A.roads }), G = (s, d) => ground.height(s, d) - A.P.at(s, f).y; m.set(b, w = { lo: B.lo, hi: B.hi, back: [-1, 1].map((g) => sideWalls(G, g < 0 ? B.a : B.z, g, B.lo, B.hi)[0]) }); } return w; };
+// A: { route, P, net, land(s, d) height of the drawn ground, water(s, d) height of the water or null }; from, to: the stretch
+function walk(A, tracks, where) {
+  const { route, P } = A, H = {}, spans = route.bridges || [], T = route.tunnels || [];
+  for (const t of tracks) { // t: { name, n, at(i) -> { s, d, y, ss, dd } } with (ss, dd) the direction to the right of the track
+    const F = [null, null, null, null]; for (let i = 0; i < t.n; i++) {
+      const q = t.at(i); if (!q || q.s < A.lo || q.s > A.hi || Math.abs(q.d) > 600) continue; km += q.l; if (spans.some((b) => Math.abs(q.s - b.s) < b.len / 2 + 1.5) || T.some((u) => q.s > u.s0 - 2 && q.s < u.s1 + 2)) continue;
+      let up = -9, low = 9, wet = false; for (const o of [-1.35, 0, 1.35]) up = Math.max(up, A.land(q.s + q.ss * o, q.d + q.dd * o) - q.y + 0.2); for (const o of [-2.9, 2.9]) low = Math.min(low, A.land(q.s + q.ss * o, q.d + q.dd * o) - q.y + 0.77); for (const o of [-3.2, 0, 3.2]) { const s = q.s + q.ss * o, d = q.d + q.dd * o, w = A.water(s, d); if (w !== null && w > A.land(s, d) + 0.02 && w > q.y - 3) { wet = true; up = -9; } }
+      let high = 0; for (const o of [-26, -14, -7, 7, 14, 26]) { const s = q.s + q.ss * o, d = q.d + q.dd * o, w = A.water(s, d); if (w !== null && w > q.y - 1.05 && w > A.land(s, d) + 0.02) high = Math.max(high, w - q.y + 2); }
+      if (low < -0.3) for (const b of spans) { const o = Math.abs(q.s - b.s) - b.len / 2; if (o > 0 && o < 38) { const B = walls(A, b), e = q.s > b.s ? 1 : 0; if (q.d > B.lo - 1.5 && q.d < B.hi + 1.5 && o <= B.back[e]) low = 0; } } /* the side walls behind the end of a bridge hold the track */
+      const far = Math.abs(q.d) > 55; /* the land has points only every 12 m there */ const V = [up > (far ? 0.2 : 0.02) ? up : 0, low < (far ? -0.45 : -0.3) ? -low : 0, wet ? 1 : 0, high]; V.forEach((v, k) => { if (!v) return; sum[k] += q.l; const f = F[k] ||= { v: 0, a: q.s, b: q.s, l: 0 }; f.l += q.l; f.a = Math.min(f.a, q.s); f.b = Math.max(f.b, q.s); if (v > f.v) { f.v = v; f.s = q.s; f.d = q.d; } });
+    }
+    F.forEach((f, k) => { if (!f) return; bad++; if (process.env.WHERE) console.log(route.id, where, t.name, names[k] + ':', `${f.l.toFixed(0)} m, s ${f.a.toFixed(0)} to ${f.b.toFixed(0)}, worst ${f.v.toFixed(2)} m at ${f.s.toFixed(0)} : ${f.d.toFixed(1)}`, A.why && process.env.WHY ? '| ' + A.why(f.s, f.d) : ''); });
+  }
+}
+// the tracks the dispatcher knows, and the runs of a yard
+function running(net, P, lo, hi) { const H = {}; return net.graph.sections.filter((t) => t.s1 > lo && t.s0 < hi).map((t) => ({ name: 'track ' + (t.line || t.kind) + ' ' + (t.kind || ''), n: Math.floor((t.s1 - t.s0) / 3), at(i) { const s = t.s0 + i * 3 + 1.5; if (s < lo || s > hi) return null; const a = t.d(s - 1), b = t.d(s + 1), l = Math.hypot(2, b - a); return { s, d: t.d(s), y: P.at(s, H).y, ss: -(b - a) / l, dd: 2 / l, l: 3 }; } })); }
+function yardRuns(S) { return S.runs.map((R) => ({ name: 'siding ' + R.id + (R.e.includes('away') ? ' (leaves)' : ''), n: R.n - 1, at(i) { const s = (R.S[i] + R.S[i + 1]) / 2, a = R.S[i + 1] - R.S[i], b = R.D[i + 1] - R.D[i], l = Math.hypot(a, b) || 1; return { s, d: (R.D[i] + R.D[i + 1]) / 2, y: (R.Y[i] + R.Y[i + 1]) / 2 + R.yo, ss: -b / l, dd: a / l, l }; } })); }
+// height of the two triangles of a mesh between four points; u: share across the rows, v: along a row
+const tri = (a, a1, b, b1, u, v) => (u + v <= 1 ? a + v * (a1 - a) + u * (b - a) : b1 + (1 - v) * (b - b1) + (1 - u) * (a1 - b1));
+// the strip of land as it is drawn: chunks of 200 m, rows(s0, s1) and cols(chunk) of its points, at(s, d) their height
+function strip(rows, cols, at, L) { const C = new Map(); return (s, d) => { const c = Math.floor(s / 200); let M = C.get(c); if (!M) { if (C.size > 400) C.clear(); C.set(c, M = { R: rows(c * 200, Math.min(L, c * 200 + 200)), D: cols(c * 200 + 1), H: new Map() }); } const { R, D, H } = M; let i = 0, k = 0; while (i < R.length - 2 && R[i + 1] <= s) i++; while (k < D.length - 2 && D[k + 1] <= d) k++; const g = (a, b) => { const q = a * 128 + b; let y = H.get(q); if (y === undefined) H.set(q, y = at(R[a], D[b])); return y; }, u = Math.max(0, Math.min(1, (s - R[i]) / (R[i + 1] - R[i]))), v = Math.max(0, Math.min(1, (d - D[k]) / (D[k + 1] - D[k]))); return tri(g(i, k), g(i, k + 1), g(i + 1, k), g(i + 1, k + 1), u, v); }; }
+for (const route of jobs) {
+  const data = await loadReal(route, 0);
+  const P = new Path(route), layout = buildLayout(route, P), net = new RailwayNetworkManager(route, P, layout), yards = net.yards = new Yards(P, net); dressBridges(route, (s) => (route.biomes?.length ? dominantRegionAt(route, s) : route.region)); lines_++;
+  const land = new RealLand(data, route, P, layout, net), done = new Set();
+  for (let k = 0; k < data.n; k++) {
+    for (const i of [k, k + 1]) if (i < data.n && !land.secs.has(i)) for (const _ of land.attach(await data.load(i)));
+    const G = new Map(), C = 12, tile = (i, j) => { const q = i * 65536 + j; let y = G.get(q); if (y === undefined) { const x = i * C, z = j * C, n = land.near(x, z); y = land.surface(x, z, C) - land.sink(x, z, n); if (n && Math.abs(n.d) < 42.6) y -= 4; G.set(q, y); } return y; };
+    const fine = strip((a, b) => land.rows(a, b), () => D_STRIP, (a, b) => { const w = P.world(a, b, 0); return land.stripY(a, b, w.x, w.z); }, P.length);
+    const ground = (s, d) => { const a = Math.abs(d) < 60 ? fine(s, d) : -1e9; if (Math.abs(d) < 42.6) return a; const w = P.world(s, d, 0), i = Math.floor(w.x / C), j = Math.floor(w.z / C); return Math.max(a, tri(tile(i, j), tile(i + 1, j), tile(i, j + 1), tile(i + 1, j + 1), w.z / C - j, w.x / C - i)); };
+    const why = (s, d) => { const w = P.world(s, d, 0), o = []; let m = 99; for (let r = 0; r < 24 && m > 90; r += 2) for (let a = 0; a < 16; a++) if (land.drowned(w.x + r * Math.cos(a * 0.393), w.z + r * Math.sin(a * 0.393))) m = r; if (m < 90) o.push('water ' + m + ' m'); const h = land.roads.hit(w.x, w.z, false); if (h < 16) { const y = land.roads.level(w.x, w.z, null, 18); o.push('road ' + h.toFixed(1) + ' m' + (y !== null ? ' at ' + (y - P.at(s, {}).y).toFixed(1) : '')); } for (const b of route.bridges) if (Math.abs(s - b.s) < b.len / 2 + 30) o.push((b.road ? 'underpass ' : 'bridge ') + (Math.abs(s - b.s) - b.len / 2).toFixed(0) + ' m'); const y0 = (yards.near(w.x, w.z, 3), yards.y), id = yards.run?.id; for (const R of yards.all) if (R.id !== id) for (let i = 0; i < R.n; i += 2) { const e = Math.hypot(R.X[i] - w.x, R.Z[i] - w.z); if (e < 10 && Math.abs(R.Y[i] - y0) > 0.3) { o.push('track ' + R.id + ' ' + e.toFixed(0) + ' m off, ' + (R.Y[i] - y0).toFixed(1)); break; } } const n = net.nearTrack(s, d); o.push('line ' + n.toFixed(0) + ' m, ' + (P.at(s, {}).y - y0).toFixed(1)); if (land.sink(w.x, w.z, { s, d }) !== 0) o.push('yard'); return o.join(', '); };
+    const A = { route, P, net, roads: land.roads, height: (s, d) => { const w = P.world(s, d, 0); return land.surface(w.x, w.z); }, why, land: ground, water: (s, d) => { const w = P.world(s, d, 0); return land.drowned(w.x, w.z) ? land.waterTop : null; }, lo: Math.max(k * 12000, net.lo + 2), hi: Math.min(k === data.n - 1 ? 1e9 : (k + 1) * 12000, net.hi - 2) };
+    walk(A, running(net, P, A.lo, A.hi), 'section ' + k); A.lo = -1e9; A.hi = 1e9;
+    for (const st of layout.stations) { const R = land.sidings.runs.get(st.id); if (!R || done.has(st.id)) continue; done.add(st.id); const S = yards.sets.get(st.index); if (S) walk(A, yardRuns(S), st.id); const e = yardFaults(R, net); if (e.length) { bad += e.length; sum[4] += e.length; if (process.env.WHERE) console.log(route.id, st.id, e.join(', ')); } }
+    if (k) land.detach(k - 1);
+  }
+  for (const st of layout.stations) if (!done.has(st.id)) { bad++; console.log(route.id, st.id, 'its yard was never laid'); }
+}
+console.log(lines_, 'lines,', (km / 1000).toFixed(0), 'km of track;', names.slice(0, 4).map((n, k) => `${n} ${sum[k].toFixed(0)} m`).join(', ') + ',', sum[4], 'open ends;', bad, 'tracks with a fault', Math.round(performance.now() / 1000) + ' s'); process.exit(bad ? 1 : 0);

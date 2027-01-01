@@ -36,7 +36,7 @@ export function* layYard(list, env) {
     const close = (why) => { if (run && run.P.length > 3) { run.e[1] = why; R.push(run); } run = null; };
     for (let i = 0; i < N; i++) {
       let [s, d] = P[i]; const lo = env.lo(s), hi = env.hi(s); let why = env.bar(s, d), sg = 0;
-      if (!why && lo !== null) { if (d > hi + CLOSE) { sg = 1; d = beside(s, d, 1); } else if (d < lo - CLOSE) { sg = -1; d = beside(s, d, -1); } else why = LINE; }
+      if (!why && lo !== null) { if (d > hi + CLOSE) { sg = 1; d = beside(s, d, 1); } else if (d < lo - CLOSE) { sg = -1; d = beside(s, d, -1); } else why = LINE; if (!why && env.again && Math.abs(d - P[i][1]) > 1.2) why = env.bar(s, d); /* moved aside it may stand on something else */ }
       if (why || run && sg && run.sg && sg !== run.sg) { close(why || LINE); last = why || LINE; if (why) continue; }
       if (!run) run = { src, k: t.k, P: [], e: [i === 0 ? (t.a >= 0 ? { to: t.a } : t.a === -1 ? 'stop' : 'leave') : last, null], sg: 0 }; run.sg ||= sg; run.P.push([s, d]);
     }
@@ -140,10 +140,10 @@ export function* onLine(path, list, [ox, oz], a, b) {
 export function* yardOf({ net, route, path }, st, list, z, land, bar) {
   const G = net.graph, memo = new Map(), at = (s) => { const k = Math.round(s); let r = memo.get(k); if (r) return r; let lo = Infinity, hi = -Infinity; for (const t of G.at(k)) if (k >= t.s0 - 1 && k <= t.s1 + 1 && t.kind !== 'branch') { const d = t.d(k); lo = Math.min(lo, d); hi = Math.max(hi, d); } memo.set(k, r = lo === Infinity ? [null, null] : [lo, hi]); return r; };
   const mix = (s, i) => { const k = Math.floor(s), a = at(k)[i], b = at(k + 1)[i]; return a === null || b === null ? a : a + (b - a) * (s - k); }, B = route.bridges || [], T = route.tunnels || [], end = path.length - 30;
-  const env = { s0: z.s0, s1: z.s1, lo: (s) => mix(s, 0), hi: (s) => mix(s, 1), posts: net.signals.filter((g) => g.s > z.s0 - 20 && g.s < z.s1 + 20).map((g) => [g.s, g.vd]),
+  const env = { again: !!route.real, s0: z.s0, s1: z.s1, lo: (s) => mix(s, 0), hi: (s) => mix(s, 1), posts: net.signals.filter((g) => g.s > z.s0 - 20 && g.s < z.s1 + 20).map((g) => [g.s, g.vd]),
     bar(s, d) {
       if (s < z.s0 + 14 || s > z.s1 - 14 || s < 30 || s > end) return END; if (Math.abs(d) > 618) return SIDE; if (s > st.s0 - 24 && s < st.s1 + 24 && d > land[0] && d < land[1]) return LAND;
-      for (const b of B) if (Math.abs(s - b.s) < b.len / 2 + 9) return BLOCK; for (const t of T) if (s > t.s0 - 25 && s < t.s1 + 25) return BLOCK;
+      for (const b of B) if (Math.abs(s - b.s) < b.len / 2 + (route.real ? 15 : 9)) return BLOCK; /* beyond the end walls and the slope of the bank there */ for (const t of T) if (s > t.s0 - 25 && s < t.s1 + 25) return BLOCK;
       for (const t of G.at(s)) if (t.kind === 'branch' && s >= t.s0 && s <= t.s1 && Math.abs(t.d(s) - d) < 5) return BLOCK; return bar ? bar(s, d) : 0;
     } };
   return yield* layYard(list, env);
