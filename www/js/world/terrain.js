@@ -234,9 +234,9 @@ export class Ground {
   }
   // height of the ground at track frame (s, d)
   height(s, d) {
-    const p = this.path.at(s, {}); const x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d;
+    const p = this.path.at(s, {}); const x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d, gx = x + this.path.ox, gz = z + this.path.oz; // gx, gz: see centre in route.js
     const form = p.y - 0.64;
-    let nat = p.y + this.natural(x, z, d, s) - 0.5;
+    let nat = p.y + this.natural(gx, gz, d, s) - 0.5;
     let pin = 1 - smooth(4.5, 24, Math.abs(d));
     // formation under the other network tracks (second main, loops, sidings, branch)
     if (this.net) { const nd = this.net.graph.nearest(s, d, true); if (nd < 24) pin = Math.max(pin, 1 - smooth(4.5, 24, nd)); const off = Math.max(this.net.lo - s, s - this.net.hi); if (off > 14) pin *= 1 - smooth(14, 46, off); /* behind the buffers of a terminus there is no bank */ }
@@ -278,8 +278,8 @@ export class Ground {
     for (const t of this.tunnels) {
       const out = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0; if (out > 130) continue;
       const dc = d - this.bore.c, ad = Math.abs(dc), lat = ad < 70 ? 14 + 16 * Math.cos(ad / 70 * HALF_PI) : 14 * (1 - smooth(70, 170, ad));
-      const rough = 1 + 0.16 * noise2(x / 23, z / 23) + 0.1 * noise2(x / 9, z / 9);
-      const hill = Math.max(nat, p.y + lat * rough * (out > 0 ? 1 - smooth(0, 120, out) : 1) - (Math.max(0, ad - 62) * 0.62 + Math.max(0, out - 46) * 0.7) * (1 + 0.1 * noise2(x / 90, z / 90)) + (rough - 1) * 12 * smooth(62, 110, ad)); // and it comes down again on all sides, as steep as earth and trees hold
+      const rough = 1 + 0.16 * noise2(gx / 23, gz / 23) + 0.1 * noise2(gx / 9, gz / 9);
+      const hill = Math.max(nat, p.y + lat * rough * (out > 0 ? 1 - smooth(0, 120, out) : 1) - (Math.max(0, ad - 62) * 0.62 + Math.max(0, out - 46) * 0.7) * (1 + 0.1 * noise2(gx / 90, gz / 90)) + (rough - 1) * 12 * smooth(62, 110, ad)); // and it comes down again on all sides, as steep as earth and trees hold
       // the hill dips to the crest of the portal and climbs again behind it
       const dip = (out > 0 ? 1 - smooth(40, 130, out) : 1 - smooth(4, 52, Math.min(s - t.s0, t.s1 - s))) * (1 - smooth(this.bore.R + 6, 58, ad));
       nat = lerp(hill, p.y + CREST * (1 - 0.75 * smooth(4, 90, out)) * (out > 0 ? 0.85 + 0.15 * rough : 1), dip);
@@ -380,10 +380,10 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
     for (let c = 0; c < cols; c++) {
       const d = D[c], i = r * cols + c;
       let y; if ((r === 0 && edge[0] || r === rows - 1 && edge[1]) && !D_OFFS.includes(d)) { let k = 0; while (D_OFFS[k + 1] < d) k++; y = lerp(ground.height(s, D_OFFS[k]), ground.height(s, D_OFFS[k + 1]), (d - D_OFFS[k]) / (D_OFFS[k + 1] - D_OFFS[k])); } else y = ground.height(s, d);
-      const wx = p.x + rx * d, wz = p.z + rz * d;
+      const wx = p.x + rx * d, wz = p.z + rz * d, gx = wx + ground.path.ox, gz = wz + ground.path.oz;
       pos[i * 3] = wx; pos[i * 3 + 1] = y; pos[i * 3 + 2] = wz;
       uv[i * 2] = s / 1200; uv[i * 2 + 1] = 1 - ((under ? d + 45 : d) + 620) / 1240; // the hill over a tunnel shows no trackside earth
-      const n = 0.88 + 0.18 * noise2(wx / 35, wz / 35);
+      const n = 0.88 + 0.18 * noise2(gx / 35, gz / 35);
       let cr = base[0] * n, cg = base[1] * n, cb = base[2] * n;
       if (bw) {
         const rel = y - p.y;
@@ -392,7 +392,7 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
           const wt = bw[reg];
           let rr = 0.4, rg = 0.54, rb = 0.28;
           if (reg === 'punjab' || reg === 'gangetic') {
-            const fp = noise2(Math.floor(wx / 60) * 3.1 + 1.2, Math.floor(wz / 60) * 2.7 - 0.5);
+            const fp = noise2(Math.floor(gx / 60) * 3.1 + 1.2, Math.floor(gz / 60) * 2.7 - 0.5);
             if (fp > 0.36) { rr = 0.58; rg = 0.62; rb = 0.25; }
             else if (fp < -0.22) { rr = 0.28; rg = 0.49; rb = 0.22; }
             else { rr = 0.35; rg = 0.55; rb = 0.25; }
@@ -405,17 +405,17 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
             const rock = smooth(16, 46, rel);
             rr = lerp(0.32 * n, 0.50, rock); rg = lerp(0.49 * n, 0.51, rock); rb = lerp(0.26 * n, 0.44, rock);
           } else if (reg === 'himalaya') {
-            const snowPatch = 0.5 + 0.5 * noise2(wx / 55, wz / 55);
+            const snowPatch = 0.5 + 0.5 * noise2(gx / 55, gz / 55);
             const rock = smooth(60, 170, rel) * 0.8;
             rr = lerp(0.28 * n, 0.52, rock); rg = lerp(0.41 * n, 0.55, rock); rb = lerp(0.27 * n, 0.60, rock);
             const snow = clamp(smooth(SNOW[0], SNOW[1], rel) * (0.65 + 0.55 * snowPatch) + smooth(SNOW[0] - 20, SNOW[1] - 30, rel) * snowPatch * 0.4, 0, 1);
             rr = lerp(rr, 0.96, snow); rg = lerp(rg, 0.98, snow); rb = lerp(rb, 1.00, snow);
           } else if (reg === 'ghats') {
-            const rock = smooth(40, 90, rel) * (0.5 + 0.5 * noise2(wx / 50, wz / 50));
+            const rock = smooth(40, 90, rel) * (0.5 + 0.5 * noise2(gx / 50, gz / 50));
             rr = lerp(0.34 * n, 0.62, rock); rg = lerp(0.50 * n, 0.60, rock); rb = lerp(0.28 * n, 0.58, rock);
           } else if (reg === 'konkan') {
             const sand = smooth(-0.5, -5.5, rel) * smooth(100, 220, -d);
-            const lat = smooth(8, 38, rel) * (0.5 + 0.5 * noise2(wx / 40, wz / 40));
+            const lat = smooth(8, 38, rel) * (0.5 + 0.5 * noise2(gx / 40, gz / 40));
             rr = lerp(0.34 * n, 0.76, lat); rg = lerp(0.51 * n, 0.45, lat); rb = lerp(0.27 * n, 0.34, lat);
             rr = lerp(rr, 0.85 * n, sand); rg = lerp(rg, 0.77 * n, sand); rb = lerp(rb, 0.56 * n, sand);
           } else if (reg === 'kerala' || reg === 'coastal_tn' || reg === 'coastal_ap') {
@@ -425,20 +425,20 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
             rg = lerp(0.54 * lush * n, 0.75 * n, sand);
             rb = lerp(0.24 * n, 0.54 * n, sand);
           } else if (reg === 'bengal') {
-            const fp = noise2(Math.floor(wx / 55) * 2.9, Math.floor(wz / 55) * 3.1);
+            const fp = noise2(Math.floor(gx / 55) * 2.9, Math.floor(gz / 55) * 3.1);
             rr = lerp(0.26, 0.34, clamp(fp + 0.5, 0, 1)) * n; rg = lerp(0.50, 0.59, clamp(fp + 0.5, 0, 1)) * n; rb = 0.23 * n;
           } else if (reg === 'coalbelt') {
-            const slag = smooth(5, 22, rel) * (0.5 + 0.5 * noise2(wx / 32, wz / 32));
+            const slag = smooth(5, 22, rel) * (0.5 + 0.5 * noise2(gx / 32, gz / 32));
             rr = lerp(0.36 * n, 0.16, slag); rg = lerp(0.35 * n, 0.16, slag); rb = lerp(0.30 * n, 0.17, slag);
           } else if (reg === 'deccan') {
-            const fp = noise2(Math.floor(wx / 65) * 2.7 + 0.8, Math.floor(wz / 65) * 3.1 - 1.1);
+            const fp = noise2(Math.floor(gx / 65) * 2.7 + 0.8, Math.floor(gz / 65) * 3.1 - 1.1);
             const gran = smooth(14, 34, rel);
             let br = 0.36, bg = 0.52, bb = 0.24;
             if (fp > 0.32) { br = 0.54; bg = 0.58; bb = 0.25; }
             else if (fp < -0.25) { br = 0.52; bg = 0.39; bb = 0.24; }
             rr = lerp(br * n, 0.50 * n, gran); rg = lerp(bg * n, 0.49 * n, gran); rb = lerp(bb * n, 0.46 * n, gran);
           } else if (reg === 'assam') {
-            const teaRow = 0.5 + 0.5 * Math.sin(wx * 0.22 + wz * 0.18);
+            const teaRow = 0.5 + 0.5 * Math.sin(gx * 0.22 + gz * 0.18);
             const bush = smooth(1.5, 16, rel);
             rr = lerp(0.26 * n, 0.22 + 0.14 * teaRow, bush);
             rg = lerp(0.52 * n, 0.56 + 0.14 * teaRow, bush);
@@ -447,11 +447,11 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
           cr += wt * rr; cg += wt * rg; cb += wt * rb;
         }
       } else {
-        if (ground.region === 'ghats') { const rel = y - p.y; const rock = smooth(40, 90, rel) * (0.5 + 0.5 * noise2(wx / 50, wz / 50)); cr = lerp(cr, 0.62, rock); cg = lerp(cg, 0.6, rock); cb = lerp(cb, 0.58, rock); }
-        if (ground.region === 'konkan') { const rel = y - p.y; const lat = smooth(8, 38, rel) * (0.5 + 0.5 * noise2(wx / 40, wz / 40)); cr = lerp(cr, 0.76, lat); cg = lerp(cg, 0.45, lat); cb = lerp(cb, 0.34, lat); }
+        if (ground.region === 'ghats') { const rel = y - p.y; const rock = smooth(40, 90, rel) * (0.5 + 0.5 * noise2(gx / 50, gz / 50)); cr = lerp(cr, 0.62, rock); cg = lerp(cg, 0.6, rock); cb = lerp(cb, 0.58, rock); }
+        if (ground.region === 'konkan') { const rel = y - p.y; const lat = smooth(8, 38, rel) * (0.5 + 0.5 * noise2(gx / 40, gz / 40)); cr = lerp(cr, 0.76, lat); cg = lerp(cg, 0.45, lat); cb = lerp(cb, 0.34, lat); }
         if (ground.region === 'himalaya') {
           const rel = y - p.y;
-          const snowPatch = 0.5 + 0.5 * noise2(wx / 55, wz / 55);
+          const snowPatch = 0.5 + 0.5 * noise2(gx / 55, gz / 55);
           const rock = smooth(60, 170, rel) * 0.8;
           cr = lerp(cr, 0.52, rock); cg = lerp(cg, 0.55, rock); cb = lerp(cb, 0.60, rock);
           const snow = clamp(smooth(SNOW[0], SNOW[1], rel) * (0.65 + 0.55 * snowPatch) + smooth(SNOW[0] - 20, SNOW[1] - 30, rel) * snowPatch * 0.4, 0, 1);
@@ -463,7 +463,7 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
         if (ground.region === 'coalbelt') { const rel = y - p.y; const slag = smooth(5, 22, rel); cr = lerp(cr, 0.25, slag); cg = lerp(cg, 0.25, slag); cb = lerp(cb, 0.27, slag); }
         if (ground.region === 'assam') { const rel = y - p.y; const tea = smooth(1.5, 16, rel); cr = lerp(cr, 0.55, tea * 0.45); cg = lerp(cg, 0.96, tea * 0.45); cb = lerp(cb, 0.35, tea * 0.45); }
       }
-      if (town) { const f = townMapAt(ground.route, s); if (f) { f.tone(s, d, y - p.y, tone); const e = ground.yards ? ground.yards.near(wx, wz, 17) : 1e9; if (e < 17) { const w = (1 - smooth(4.6, 17, e)) * (0.86 + 0.14 * noise2(wx / 9, wz / 9)), m = 0.9 + 0.2 * noise2(wx / 6, wz / 6), a = (1 - tone[3]) * (1 - w), t = a + w; tone[0] = (tone[0] * a + 0.2 * m * w) / t; tone[1] = (tone[1] * a + 0.172 * m * w) / t; tone[2] = (tone[2] * a + 0.13 * m * w) / t; tone[3] = 1 - t; } /* earth and coal dust between the sidings, up to the running lines */ } else tone[3] = 1; const k = 1 - tone[3], u = 0.42 * n; cr = lerp(cr, u, k); cg = lerp(cg, u, k); cb = lerp(cb, u, k); for (let q = 0; q < 4; q++) town[i * 4 + q] = tone[q]; }
+      if (town) { const f = townMapAt(ground.route, s); if (f) { f.tone(s, d, y - p.y, tone); const e = ground.yards ? ground.yards.near(wx, wz, 17) : 1e9; if (e < 17) { const w = (1 - smooth(4.6, 17, e)) * (0.86 + 0.14 * noise2(gx / 9, gz / 9)), m = 0.9 + 0.2 * noise2(gx / 6, gz / 6), a = (1 - tone[3]) * (1 - w), t = a + w; tone[0] = (tone[0] * a + 0.2 * m * w) / t; tone[1] = (tone[1] * a + 0.172 * m * w) / t; tone[2] = (tone[2] * a + 0.13 * m * w) / t; tone[3] = 1 - t; } /* earth and coal dust between the sidings, up to the running lines */ } else tone[3] = 1; const k = 1 - tone[3], u = 0.42 * n; cr = lerp(cr, u, k); cg = lerp(cg, u, k); cb = lerp(cb, u, k); for (let q = 0; q < 4; q++) town[i * 4 + q] = tone[q]; }
       // Golden sandy beach, wet tidal swash, and shallow turquoise seabed tint on coastal routes
       const dry=climate[0]*(1-smooth(22,75,y-p.y));
       cr*=1+dry*.25; cg*=1-dry*.12; cb*=1-dry*.23;

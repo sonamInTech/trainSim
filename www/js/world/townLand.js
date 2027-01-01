@@ -87,7 +87,7 @@ function straightOver(f, L) {
 export class TownLand {
   constructor(world) {
     const { route, path, layout, net } = world; Object.assign(this, { world, route, path, layout, net, lite: world.lite }); this.group = new THREE.Group(); this.cells = new Map(); this.lanes = []; this.inbox = []; this.want = []; this.rgb = [0, 0, 0]; this.q = { s: 0, d: 0 }; this.mid = 0; this.hilly = false; this.towns = [];
-    for (const f of route._maps || []) { f.owner = this; const w = path.world(f.st.s); f.st.lx = w.x; f.st.lz = w.z; f.x = w.x; f.z = w.z; f.roads = new TownRoads(this); if (f.hills) f.roads.reach = 62; f.taken = new Uint8Array(Math.ceil(2 * f.U / 8) * 160); f.tn = Math.ceil(2 * f.U / 8); f.cells = []; this.towns.push(f); }
+    for (const f of route._maps || []) { if (f.first) { for (const k of Object.keys(f)) if (!f.first.has(k)) delete f[k]; f.st.pre = undefined; } /* the zero point was moved: laid out anew */ else f.first = new Set([...Object.keys(f), 'first']); f.owner = this; const w = path.world(f.st.s); f.st.lx = w.x; f.st.lz = w.z; f.x = w.x; f.z = w.z; f.roads = new TownRoads(this); if (f.hills) f.roads.reach = 62; f.taken = new Uint8Array(Math.ceil(2 * f.U / 8) * 160); f.tn = Math.ceil(2 * f.U / 8); f.cells = []; this.towns.push(f); }
     this.yards = world.yards; this.sidings = { runs: new Map(), close: (x, z, r = 4) => world.yards.near(x, z, r) < r };
     this.ponds = { at: (x, z) => { const q = this.near(x, z), f = q && townMapAt(route, q.s); return f && f.wetAt(q.s, q.d) > 0.35 ? this.path.at(q.s, SP).y : Infinity; } };
     // a road asks every town through the one that owns the place

@@ -57,6 +57,7 @@ export class Wild {
       this.ff.frustumCulled = false; this.ff.visible = false; this.group.add(this.ff); }
     this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.sc = new V3(); this.tmp = new V3(); this.fwd = new V3(); this.tail = new V3(); this.dustT = 0;
   }
+  move(dx, dz) { for (const q of [...this.flocks.flatMap((f) => f.b), ...this.bfs, ...this.lfs]) { q.p.x += dx; q.p.z += dz; } for (const f of this.flocks) if (f.state !== 'off') this.pose(f); if (this.last) { this.last.x += dx; this.last.z += dz; } }
   settle(f, headS, dir) { // put a flock down on open ground beside the line, ahead of the train
     const W = this.w, r = this.r, s = headS + dir * (150 + r() * 330), side = r() < 0.5 ? -1 : 1, d = side * (7.5 + r() * 9), P = W.path;
     if (s < 60 || s > P.length - 60 || W.avoidNear(s, d) || W.avoidNear(s + 3, d + side * 3)) return false;

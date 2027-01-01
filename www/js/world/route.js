@@ -142,11 +142,11 @@ export function dominantRegionAt(route, s) {
 
 export class Path {
   constructor(route) {
-    this.route = route; this.out = { x: 0, y: 0, z: 0, h: 0, g: 0, k: 0 }; if (route.line) { this.fromMap(route.line); return; }
+    this.route = route; this.ox = this.oz = 0; this.out = { x: 0, y: 0, z: 0, h: 0, g: 0, k: 0 }; if (route.line) { this.fromMap(route.line); return; }
     const total = route.segs.reduce((a, s) => a + s[0], 0);
     this.length = Math.floor(total);
     const N = this.length + 1;
-    this.X = new Float32Array(N); this.Z = new Float32Array(N); this.Y = new Float32Array(N); this.H = new Float32Array(N); this.K = new Float32Array(N);
+    this.X = new Float64Array(N); this.Z = new Float64Array(N); this.Y = new Float32Array(N); this.H = new Float32Array(N); this.K = new Float32Array(N);
     // curvature per metre with 90 m transitions between successive values
     const target = new Float32Array(N);
     let s = 0; for (const [len, k] of route.segs) { for (let i = 0; i < len && s < N; i++) target[s++] = k; }
@@ -174,8 +174,12 @@ export class Path {
     const X = soft(line(L.x), 13, 3), Z = soft(line(L.z), 13, 3), Y = soft(line(L.y), 40, 2), H = new Float64Array(N); let h = Math.atan2(Z[1] - Z[0], X[1] - X[0]);
     for (let i = 0; i < N; i++) { const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1), v = Math.atan2(Z[b] - Z[a], X[b] - X[a]); h += Math.atan2(Math.sin(v - h), Math.cos(v - h)); H[i] = h; }
     const K = soft(H.map((v, i) => (H[Math.min(N - 1, i + 1)] - H[Math.max(0, i - 1)]) / 2), 12, 2), G = Y.map((v, i) => (Y[Math.min(N - 1, i + 1)] - Y[Math.max(0, i - 1)]) / 2);
-    this.X = Float32Array.from(X); this.Z = Float32Array.from(Z); this.Y = Float32Array.from(Y); this.H = Float32Array.from(H); this.K = Float32Array.from(K); this.G = Float32Array.from(G);
+    this.X = X; this.Z = Z; this.Y = Float32Array.from(Y); this.H = Float32Array.from(H); this.K = Float32Array.from(K); this.G = Float32Array.from(G);
   }
+  // The graphics card counts in numbers of 24 bits: 300 km from the zero point everything stands on steps of 3 cm, sleepers look bent
+  // and the thin wires collapse. So the zero point lies where the drive is (lines from the map have theirs in their middle). ox, oz = how
+  // far it was moved: whoever makes up land from a position adds them, so that the land is the same wherever a drive begins.
+  centre(s) { if (this.route.line) return; const q = this.at(s, {}), W = 4800 /* whole squares of every grid the streets are found on */, x = Math.round(q.x / W) * W, z = Math.round(q.z / W) * W; if (x || z) for (let i = 0; i < this.X.length; i++) { this.X[i] -= x; this.Z[i] -= z; } this.ox += x; this.oz += z; }
   at(s, o = this.out) {
     s = clamp(s, 0, this.length - 1.0001);
     const i = Math.floor(s), f = s - i, j = i + 1;

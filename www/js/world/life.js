@@ -94,6 +94,7 @@ export class Smoke {
     this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false; this.points.renderOrder = 2; scene.add(this.points);
     this.emitters = new Set();
   }
+  move(dx, dz) { for (let i = 0; i < this.n; i++) { this.pos[i * 3] += dx; this.pos[i * 3 + 2] += dz; } }
   emit(x, y, z, vx, vy, vz, size0, size1, life, alpha, shade) {
     let i = this.n < this.max ? this.n++ : -1;
     if (i < 0) { let best = 0, ba = -1; for (let k = 0; k < this.max; k++) { const f = this.age[k] / this.life[k]; if (f > ba) { ba = f; best = k; } if (f >= 1) { best = k; break; } } i = best; }
@@ -138,6 +139,7 @@ export class Birds {
     this.kites = { im: kite, b: Array.from({ length: 5 }, () => ({ r: 25 + r() * 35, a: r() * PI * 2, h: 45 + r() * 30, sp: 0.12 + r() * 0.1, c: new V3((r() - 0.5) * 300, 0, (r() - 0.5) * 300) })) };
     this.center = new V3(); this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler();
   }
+  move(dx, dz) { for (const q of [this.center, ...this.flocks.map((f) => f.c), ...this.kites.b.map((k) => k.c)]) { q.x += dx; q.z += dz; } }
   update(dt, focus, focusS) {
     this.group.visible=this.w.sky.night<.74;
     if (!this.group.visible) return;

@@ -62,8 +62,8 @@ import { Walkers, Smoke, Birds as LifeBirds, crowd, dressPerson, dressAnimal, pe
 export const CH = 200;
 const SOLID = new Set(['civic', 'office', 'colonial', 'haveli', 'row', 'builder', 'apt', 'bari']), HOUSE = [0, 0, 0, 0, 0, 0]; // houses that fill their plot from wall to wall
 export class World {
-  constructor(scene, renderer, routeId) {
-    this.scene = scene; this.route = resolveRoute(routeId); this.path = new Path(this.route);
+  constructor(scene, renderer, routeId, begin = null) { // begin: where along the line the drive begins (station or metres)
+    this.scene = scene; this.route = resolveRoute(routeId); this.path = new Path(this.route); if (begin) this.path.centre(begin.s ?? this.route.stations[begin.from]?.s ?? 0);
     this.layout = buildLayout(this.route, this.path); this.net = new RailwayNetworkManager(this.route, this.path, this.layout); this.yards = this.net.yards = new Yards(this.path, this.net); /* sidings, see yardTracks.js */ { const D = realData(this.route); this.land = this.route.land = D ? new RealLand(D, this.route, this.path, this.layout, this.net) : null; } this.ground = this.route.real ? new RealGround(this.route, this.path, this.layout, this.net, this.land) : new Ground(this.route, this.path, this.layout, this.net);
     this.openDecks = dressBridges(this.route, (s) => (this.route.biomes?.length ? dominantRegionAt(this.route, s) : this.route.region)).filter(openDeck);
     setLamps(this.route, this.layout.stations, (s) => (this.route.biomes?.length ? dominantRegionAt(this.route, s) : this.route.region));
@@ -399,6 +399,17 @@ export class World {
     if (this.vegLod) for (const [i, g] of this.vegLod) if (typeof i === 'number') { const m = at(g, i); yield [g, ...m]; } for (const [i, g] of this.detail) { const m = at(g, i); yield [g, ...m]; }
   }
   preload(focusS) { if (this.land) this.land.preload(this.path.world(focusS), focusS); if (this.townLand) this.townLand.preload(this.path.world(focusS), focusS); this.parkFar(); for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = []; for (const p of this.townParts || []) if (p.s0 - focusS < 700 && focusS - p.s1 < 350 && !this.towns.has(p.id)) { const it = this.buildTownGen(p.id); while (!it.next().done); } const [a, b] = this.wanted(focusS); for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.buildChunk(i); this.longBridges(focusS, true); const fc = Math.floor(focusS / CH); for (let i = fc - 1; i <= fc + (this.lite ? 2 : 3); i++) if (i >= 0 && i * CH < this.path.length - 2 && !this.detail.has(i)) this.buildDetail(i); }
+  // Takes the zero point to the place s (see centre in route.js). Everything that was built knows its old one, so it is taken away and has to be
+  // built anew with preload. Gives the way all places moved, or null if s is near enough. The real lines have theirs in the middle of the map.
+  recentre(s, far = 20000) {
+    const P = this.path, q = P.at(s, {}), x = P.ox, z = P.oz; if (this.land || Math.hypot(q.x, q.z) < far) return null;
+    for (const j of this.jobs || []) while (!j.it.next().done); this.jobs = [];
+    for (const i of [...this.chunks.keys()]) this.disposeChunk(i); for (const i of [...this.detail.keys()]) this.disposeDetail(i); for (const i of [...this.towns.keys()]) this.disposeTown(i); if (this.spans) for (const k of [...this.spans.keys()]) this.dropBridge(k);
+    this.ties?.dispose(); this.ties = null; while (this.traffic.cars.length) this.traffic.despawn(this.traffic.cars[0]); for (const lc of this.layout.crossings) lc.plan = null; this.ground.crossingRows = this.ground.highwayRows = undefined;
+    P.centre(s); this.yards = this.net.yards = this.ground.yards = new Yards(P, this.net); this.walls = new Walls(this);
+    if (this.townLand) { this.root.remove(this.townLand.group); this.townLand.dispose(); this.townLand = new TownLand(this); this.root.add(this.townLand.group); }
+    const dx = x - P.ox, dz = z - P.oz; this.birds.move(dx, dz); this.wild.move(dx, dz); this.smoke.move(dx, dz); return [dx, dz];
+  }
   update(dt, focusS, focusPos, camera, train) {
     photographTrees(); careFacades(dt);
     if (camera) {

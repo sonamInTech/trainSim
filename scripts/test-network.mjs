@@ -610,7 +610,7 @@ if (mine(1)) {
     const net = new RailwayNetworkManager(route,path,layout);
     const required = route.scheduledStopIndices?.filter(i=>i>0) || [1,toIdx];
     const s = Object.assign(Object.create(Session.prototype),{
-      world:{route,path,layout,net,ground:{net},stations:new Map(),signals:new Map(),preload(){},setTime(){}},
+      world:{route,path,layout,net,ground:{net},stations:new Map(),signals:new Map(),recentre:()=>null,preload(){},setTime(){}},
       stations,layout,required,fromIdx:0,toIdx,scheduledMode:true,stopState:new Map(),
       skipped:new Set(),jumpCount:0,toast:[],violations:[],o:{traffic:'busy'},extraLimits:[],
       s:stations[0].stop,clock:36000,elapsed:5,departAt:6,controls:{throttle:1,horn:true,eb:true},
@@ -1060,5 +1060,13 @@ if (mine(1)) {
   const { dailyChallenge } = await import('../www/js/game/missions.js'), { WEATHER } = await import('../www/js/world/sky.js'), { ROUTES } = await import('../www/js/world/route.js'), seen = new Set(); let days = 0;
   for (let i = 0; i < 366 * 12; i++) { const d = new Date(2026, 0, 1 + i, 12); for (const rank of [0, 1, 2, 3, 4, 5]) { const c = dailyChallenge({ rank }, d); if (!WEATHER[c.weather] || !c.mission?.title || !ROUTES[c.mission.route]) throw new Error('no daily challenge on ' + c.key + ' for rank ' + rank); seen.add(c.weather); } days++; }
   if (seen.size < 4) throw new Error('some weather never comes'); console.log(`29. The daily challenge is whole on all of ${days} days.`);
+}
+// 30. Far from where a line begins the track is as exact as at its start (1 Jan 2027: at Howrah, 490 km down the line, the wires were black and the sleepers bent):
+// the zero point can be moved along the line, and the land stays the same. Wires have sound normals even where they have no breadth
+if (mine(1)) {
+  const { tuber, wireGeo } = await import('../www/js/world/track.js'), { Ground } = await import('../www/js/world/terrain.js'), route = synthesizeCorridorRoute({ fromCode: 'NDLS', toCode: 'HWH' }), A = new Path(route), B = new Path(route), G = [A, B].map((p) => { const L = buildLayout(route, p); return new Ground(route, p, L, new RailwayNetworkManager(route, p, L)); }); let n = 0;
+  for (const f of [0.999, 0.5, 0.2]) { const at = A.length * f; B.centre(at); const q = B.at(at, {}); if (Math.hypot(q.x, q.z) > 3500) throw new Error('the zero point did not come along'); for (let k = 0; k < 40; k++) { const s = Math.max(10, at - 900 + k * 37), d = (k % 9 - 4) * 61 + 7, a = A.world(s, d, 0), b = B.world(s, d, 0), h = G[0].height(s, d) - G[1].height(s, d); if (Math.hypot(a.x - b.x - B.ox, a.z - b.z - B.oz) > 1e-5 || Math.abs(h) > 1e-3) throw new Error(`the land changes with the zero point at ${Math.round(s)}: ${h}`); n++; } }
+  const P = A.world(A.length - 50, 0, 7), o = { pos: [], idx: [] }; tuber(o)([new THREE.Vector3(P.x, P.y, P.z), new THREE.Vector3(P.x + 0.3, P.y, P.z + 5)], 0.005, [0, 1]); const N = wireGeo(o).attributes.normal; for (let i = 0; i < N.count; i++) if (!(Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) > 0.9)) throw new Error('a wire without a normal');
+  console.log(`30. The zero point goes along the line, the land stays the same at ${n} places; wires are sound ${(Math.hypot(P.x, P.z) / 1000).toFixed(0)} km from it.`);
 }
 if (PART === undefined) console.log('ALL TESTS PASSED!');

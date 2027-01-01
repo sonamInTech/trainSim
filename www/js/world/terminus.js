@@ -15,11 +15,11 @@ export const headEdge = (st) => railEnd(st) + st.dead * 2.3; // where the platfo
 const SEEN = new WeakMap();
 // { path, st }: the head as a station of its own. s runs along the head, d < 0 leads away from the tracks. path: the line the station st is seen on
 export function headOf(path, st) {
-  let H = SEEN.get(st); if (H) return H; const e = headEdge(st), p = path.at(e, {}), lo = st.plats[0].a, hi = Math.max(st.plats.at(-1).b, st.rightMax || 0), W = hi - lo, c = path.world(e, (lo + hi) / 2, 0), h = p.h + st.dead * PI / 2, C = Math.cos(h), S = Math.sin(h), O = { x: c.x, z: c.z }, y = p.y;
+  let H = SEEN.get(st); if (H && H.ox === path.ox && H.oz === path.oz) return H; const e = headEdge(st), p = path.at(e, {}), lo = st.plats[0].a, hi = Math.max(st.plats.at(-1).b, st.rightMax || 0), W = hi - lo, c = path.world(e, (lo + hi) / 2, 0), h = p.h + st.dead * PI / 2, C = Math.cos(h), S = Math.sin(h), O = { x: c.x, z: c.z }, y = p.y;
   const P = { length: 2 * MID, route: path.route, at(s, o = {}) { const u = s - MID; o.x = O.x + C * u; o.z = O.z + S * u; o.y = y; o.h = h; o.g = o.k = 0; return o; }, world(s, d = 0, up = 0, v = new THREE.Vector3()) { const u = s - MID; return v.set(O.x + C * u - S * d, y + up, O.z + S * u + C * d); } };
   const own = { s: MID, s0: MID - W / 2, s1: MID + W / 2, platLen: W, side: 0, main: 1, dead: 0, head: 0, plats: [{ a: -WIDE, b: 0, lo: null, hi: null }], rightMax: 0, bx: 0, bl: undefined, bd: undefined, site: st.site && { ...st.site, bridges: [], offices: [] }, pre: null, fence: null, zone: st.zone, stop: MID }, q = Object.create(st);
   for (const k in own) Object.defineProperty(q, k, { value: own[k], writable: true, enumerable: true, configurable: true });
-  SEEN.set(st, H = { path: P, st: q }); return H;
+  SEEN.set(st, H = { path: P, st: q, ox: path.ox, oz: path.oz }); return H;
 }
 
 const STEEL = lin('#8d9496'), DARK = lin('#2c2f31');

@@ -227,7 +227,7 @@ export const alphaKeep = (w, h, k) => `#include <map_fragment>
 const EDGE_ON = `
   if (vMapUv.x < 0.5 || vMapUv.x < 0.75 && vMapUv.y < 0.6667) { vec3 fc = cross(dFdx(vViewPosition), dFdy(vViewPosition)); diffuseColor.a *= smoothstep(0.1, 0.42, abs(dot(fc, normalize(vViewPosition))) / (length(fc) + 1e-12)); }`;
 // opts: amp sway per metre above hMin; trans light passing through; lod: cross-fade with the far version of the tree
-export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0.05, lod = false, keep = 0.22, night }) {
+export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0.05, lod = false, keep = 0.22, edge = true, night }) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.85, metalness: 0, ...params }), img = params.map.image, tw = img.width, th = img.height;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTime: shared.time, uWakeA: WAKE.a, uWakeB: WAKE.b, uWakeK: WAKE.k, uWindK: WINDK, uNightL: night }); if (lod) sh.uniforms.uTreeLod = TREE_LOD;
@@ -248,10 +248,10 @@ export function foliageMaterial(key, params, { amp, hMin, trans = 0.35, glow = 0
   #endif
   { float td = distance(ip.xz, cameraPosition.xz); vLod = 1.0 - smoothstep(uTreeLod.x * inWood, uTreeLod.y * inWood, td); if (td < 40.0) vLod *= mix(0.12, 1.0, smoothstep(2.5, 6.5, distance(ip + im3 * position, cameraPosition))); } // leaves right before the camera let the view through
   if (vLod <= 0.0) transformed *= 0.0;` : ''}`);
-    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.userData.leafy ? 0 : keep) + EDGE_ON).replace('#include <color_fragment>', '#include <color_fragment>\n' + SNOWY + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.8) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(glow));
+    let fs = foliageFragment(sh.fragmentShader).replace('#include <map_fragment>', (lod ? 'if (vLod < 0.999 && ign(gl_FragCoord.xy) >= vLod) discard;\n' : '') + alphaKeep(tw, th, params.map.userData.leafy ? 0 : keep) + (edge ? EDGE_ON : '')).replace('#include <color_fragment>', '#include <color_fragment>\n' + SNOWY + NATURAL_GREEN).replace('#include <lights_fragment_end>', sunThrough(trans * 0.8) + LEAF_SHINE).replace('#include <emissivemap_fragment>', selfGlow(glow));
     sh.fragmentShader = QUICK_SHADE + 'uniform float uNightL;\n' + (lod ? 'varying float vLod;\n' + DITHER : '') + fs;
   };
-  m.customProgramCacheKey = () => 'fol8-' + [key, amp, hMin, trans, glow, lod, keep].join();
+  m.customProgramCacheKey = () => 'fol8-' + [key, amp, hMin, trans, glow, lod, keep, edge].join();
   return m;
 }
 // aCov per instance: tile, distance (m) at which it has dissolved completely, sway, foot shade

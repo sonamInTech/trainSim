@@ -25,7 +25,7 @@ export class Session {
   constructor(app, opts) {
     this.app = app; this.o = opts; this.mission = opts.mission || null; this.attract = !!opts.attract;
     const scene = app.scene;
-    this.world = new World(scene, app.renderer, opts.route);
+    this.world = new World(scene, app.renderer, opts.route, { s: opts.resume?.s, from: opts.mission ? opts.mission.from : opts.from || 0 });
     const W = this.world, R = W.route;
     this.consist = buildConsist(opts.formation, { loco: opts.loco, locoLivery: opts.locoLivery, livery: opts.livery, maxCars: opts.maxCars, custom: opts.custom });
     const f = FORMATIONS[opts.formation] || this.consist.formation;
@@ -229,6 +229,7 @@ export class Session {
     if (W.land && !W.land.ready(target.s)) { if (this.fetching) return true; this.fetching = true; this.flash('Reading the map of ' + target.name + '…', 'info'); loadReal(W.route, target.s).then(() => { this.fetching = false; if (this.world === W && !W.disposed) this.skipToStation(index); }, () => { this.fetching = false; this.flash('The map there could not be loaded. Try again.', 'bad'); }); return true; }
     // Rebuild the dispatcher's view at the new time. Reusing reservations
     // could put an AI train on top of the player or keep a starter locked.
+    this.recentre(target.s);
     W.preload(target.s);
     const net = new RailwayNetworkManager(W.route, W.path, W.layout);
     const speed = this.scheduleSpeed();
@@ -284,6 +285,18 @@ export class Session {
     this.audioSetup();
     this.flash(target.name+' · Brakes applied. Check the signal.', 'info');
     return true;
+  }
+  // Far from the zero point the graphics card draws the track on steps of a centimetre and more (see centre in route.js). A jump along the line takes
+  // the zero point with it. On a long run without one it follows while the train stands, past 131 km at once: the surroundings are built anew, which
+  // takes a moment.
+  recentre(s, far) {
+    const m = this.world.recentre(s, far); if (!m) return false;
+    this.rig.move(...m); if (this.obstacle) { this.obstacle.g.position.x += m[0]; this.obstacle.g.position.z += m[1]; } this.guide?.clear(); return true;
+  }
+  followFar(dt) {
+    if (this.attract || this.bench || (this.farT = (this.farT || 0) + dt) < 2) return; this.farT = 0;
+    const halt = [...this.stopState.values()].some((q) => q.arrived && !q.done), still = this.phys.v < 0.02 && !halt && !this.settling;
+    if (this.recentre(this.s, still ? 90000 : 131000)) this.world.preload(this.s);
   }
   // seconds from a to b at the average speed v, with the time lost where only a slow run is allowed
   runTime(a, b, v) { let t = (b - a) / v; for (const l of this.layout.limits) { const w = l.v / 3.6 * 0.85, d = Math.min(b, l.s1) - Math.max(a, l.s0); if (d > 0 && w < v) t += d / w - d / v; } return t; }
@@ -352,7 +365,7 @@ export class Session {
   flash(text, tone = 'info') { this.toast.push({ text, tone, t: this.elapsed }); if (this.toast.length > 4) this.toast.shift(); }
   fail(reason) { if (this.failed || this.finished || this.bench) return; this.failed = reason; this.controls.eb = true; this.flash(reason, 'bad'); setTimeout(() => this.app.endSession(this.result()), 3500); }
   update(dt) {
-    const W = this.world, c = this.controls, ph = this.phys, app = this.app;
+    const W = this.world, c = this.controls, ph = this.phys, app = this.app; this.followFar(dt);
     this.elapsed += dt; this.clock += dt; this.hours = (this.clock / 3600) % 24; W.clock(this.hours); if (W.night !== this.dark) { this.dark = W.night; this.train.setLights(this.train.lights, W.night); }
     if (this.attract) this.autoDrive(dt);
     else if (formationChanged(this.train.formation, this.train)) this.refreshStops();

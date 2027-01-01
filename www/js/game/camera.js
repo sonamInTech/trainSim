@@ -28,6 +28,7 @@ export class CameraRig {
     listen('wheel', (e) => { if (this.eff === 'cab') this.cabZoom = clamp(this.cabZoom * (1 + Math.sign(e.deltaY) * 0.06), 0.42, 1.2); else if (this.mode !== 'free') this.dist = clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.08), 8, 160); }, { passive: true });
   }
   dispose() { this.events.abort(); this.orbit.dispose(); this.ptrs.clear(); }
+  move(dx, dz) { for (const p of [this.cam.position, this.look, this.orbit.target, this.blendFrom, this.blendLook]) if (p) { p.x += dx; p.z += dz; } } // the zero point of the world was moved
   setMode(m) {
     if (m !== this.mode && this.init) { this.blendFrom = this.cam.position.clone(); this.blendLook = this.look.clone(); this.blendT = 0; }
     this.mode = m; this.orbit.enabled = m === 'free'; if (m === 'free') { this.orbit.target.copy(this.look); } if (m === 'cab') { this.cabYaw = this.cabPitch = 0; this.cabZoom = 1; }
