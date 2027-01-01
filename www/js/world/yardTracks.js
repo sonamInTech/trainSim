@@ -39,7 +39,7 @@ export class Yards {
     for (const R of M) lev(R); const order = [...M].sort((a, b) => a.lev - b.lev);
     for (let h = real ? 0 : 2; h < 3; h++) {
     if (real) for (let g = 0; g < 4; g++) for (const [q, R] of M.entries()) {
-      yield; const n = R.n, y = R.Y.slice(); let on = false; for (let i = 0; i < n; i++) { if (++work % 120 === 0) yield; let was = q, sum = 0, all = 0; for (let v = 0; v < 2; v++) { /* the nearest one and the next, mostly one on each side */ const e = T.near(R.X[i], R.Z[i], 18, (id) => id === q || id === was); if (e === Infinity) break; const w = 1 - smooth(10, 18, e); sum += M[T.id].Y[T.i] * w; all += w; was = T.id; } if (all < 0.01) continue; on = true; y[i] += (sum / all - y[i]) * 0.5 * Math.min(1, all) * smooth(7, 12, R.G[i]); } if (!on) continue;
+      yield; const n = R.n, y = R.Y.slice(); let on = false; for (let i = 0; i < n; i++) { if (++work % 120 === 0) yield; let was = q, sum = 0, all = 0; for (let v = 0; v < 2; v++) { /* the nearest one and the next, mostly one on each side */ const e = T.near(R.X[i], R.Z[i], 18, (id) => id === q || id === was); if (e === Infinity) break; const w = 1 - smooth(10, 18, e); sum += M[T.id].Y[T.i] * w; all += w; was = T.id; } if (all < 0.01) continue; on = true; y[i] += (sum / all - y[i]) * 0.5 * Math.min(1, all) * smooth(10, 17, R.G[i]); } if (!on) continue;
       for (let i = 0; i < n; i++) { let a = 0, k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { a += y[j]; k++; } R.Y[i] = a / k; }
       gentle(R);
     }

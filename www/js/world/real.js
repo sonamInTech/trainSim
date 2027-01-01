@@ -193,7 +193,7 @@ export class RealLand {
   firm(y, x, z, s, d, c) {
     const wide = c > 8, core = 4.6 + Math.max(0, Math.min(c, 30) - 8) * 2, R = core + 11; let e = this.yards.near(x, z, R), t = this.yards.y - 0.67; const n = Math.abs(d) < 200 ? this.net.nearTrack(s, d) : 1e9; if (n < e || n < 4.6) { e = n; t = this.path.at(s, SP).y - 0.64; }
     if (e > R || this.inTunnel(s)) return y; for (const b of this.spans) if (Math.abs(s - b.s) < b.len / 2 + (e === n ? 9 : 1.5)) return y;
-    if (e <= (wide ? 6 : core)) return t; if (this.roads.hit(x, z, false) < (wide ? Math.min(c * 0.62, 12) : 2.5)) return y; return e <= core ? t : clamp(y, t - (e - core) * 0.7, t + (e - core));
+    const g = this.roads.hit(x, z, false); if (e <= (wide ? 6 : core) && !(e > 3.1 && g < 0.4)) return t; if (g < (wide ? Math.min(c * 0.62, 12) : 2.5)) return y; if (e > 6 && Math.abs(d) < 220) for (const st of this.layout.stations) if (st.pre && Math.abs(s - st.s) < st.platLen / 2 + 260 && st.pre[0].core(s, d, wide ? 7 : 3)) return y; /* a yard keeps its own level (only one that is planned: the plan itself asks for the land) */ if (e <= (e === n && Math.abs(d) < 40 ? 4.6 : core)) return t; const k = Math.max(0, e - core); y = Math.max(y, t - k * 0.7); if (e === n) return y; /* the hill beside a running line has its slope from shape() */ const o = y - t - k; return o <= 0 ? y : o < 6 ? t + k : t + k + (o - 6) * smooth(0, 11, k);
   }
   inTunnel(s) { for (const t of this.route.tunnels) if (s > t.s0 - 12 && s < t.s1 + 12) return true; return false; }
   // well inside a railway bridge: there the river keeps its drawn width right under the rails
