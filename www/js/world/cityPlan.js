@@ -22,18 +22,22 @@ const BIG = new Set('NDLS NZM ANVT DLI CSMT MMCT DR DDR LTT BA BDTS ADH BVI TNA 
 const code = (st) => String(st.code || st.id || '').toUpperCase();
 const mast = (s) => (Math.round(s / SPAN - 0.5) + 0.5) * SPAN; // halfway between two overhead-wire masts
 
+// half the length of line that a bridge and its water take
+export const spread = (b) => (b.own ? Math.max(b.len / 2, b.own.far) : b.len / 2);
+// how far the map of station i may reach towards its neighbour (dir = -1 before it, 1 behind it)
+export const mapReach = (stations, i, dir, length) => { const st = stations[i], n = stations[i + dir], id = code(st), gap = n ? Math.abs(n.s - st.s) : 1e9, one = n && METRO[id] && METRO[id] === METRO[code(n)]; return Math.min(townRow(st)[7], one ? gap * 0.49 : gap * 0.36, dir < 0 ? st.s - 24 : length - 24 - st.s); };
 export function planCities(route, stations, length) {
   if (route.real) { for (const st of stations) st.zone = { st, s0: st.s0 - 30, s1: st.s1 + 30, c0: st.s0 - 30, c1: st.s1 + 30, maxD: (st.rightMax || 9.5) + 2, k: 0.3, slope: true, cross: [], flyovers: [], elevated: null }; return stations.map((st) => st.zone); } // the houses stand where the map has them (real.js)
   const O = (route._open ||= { crossings: route.crossings, roads: route.roads, villages: route.villages, landmarks: route.landmarks });
   const tk = { mobile: 0.55, low: 0.75 }[globalThis.window && window.__gfx && window.__gfx.preset] || 1;
   // how far a bridge, river or tunnel lets the town go on this side
-  const stopAt = (st, dir) => { let m = 1e9; for (const b of route.bridges || []) { const g = dir * (b.s - st.s); if (g > 0) m = Math.min(m, g - b.len / 2 - (b.type === 'canal' ? 45 : 95)); } for (const t of route.tunnels || []) { const g = dir * ((dir > 0 ? t.s0 : t.s1) - st.s); if (g > 0) m = Math.min(m, g - 150); } return m; };
+  const stopAt = (st, dir) => { let m = 1e9; for (const b of route.bridges || []) { const g = dir * (b.s - st.s); if (g > 0 && !b.town) m = Math.min(m, g - b.len / 2 - (b.type === 'canal' ? 45 : 95)); } for (const t of route.tunnels || []) { const g = dir * ((dir > 0 ? t.s0 : t.s1) - st.s); if (g > 0) m = Math.min(m, g - 150); } return m; };
   // a station whose surroundings are known from the map: its streets and houses come from there, see townLand.js
   const mapZone = (st, i) => {
-    const U = townRow(st)[7], id = code(st), side = (dir) => { const n = stations[i + dir], gap = n ? Math.abs(n.s - st.s) : 1e9, one = n && METRO[id] && METRO[id] === METRO[code(n)]; return Math.max(140, Math.min(U, one ? gap * 0.49 : gap * 0.36, stopAt(st, dir) + 40, dir < 0 ? st.s - 24 : length - 24 - st.s)); }, a = side(-1), b = side(1);
+    const side = (dir) => Math.max(140, Math.min(mapReach(stations, i, dir, length), stopAt(st, dir) + 40)), a = side(-1), b = side(1);
     const z = st.zone = { st, s0: st.s - a, s1: st.s + b, c0: st.s - a, c1: st.s + b, maxD: EDGE_D, k: townExtent(st).k, slope: false, cross: [], flyovers: [], elevated: null };
     const lo = st.s0 - 70 - (st.ladder || 90) - (st.yardLead || 0), hi = st.s1 + 100 + (st.ladder || 90);
-    for (const [s] of townFlyovers(st).sort((p, q) => p[1] - q[1])) { const f = mast(s); if ((f < lo || f > hi) && !(st.dead && (f - st.s) * st.dead > 0) && f > z.s0 + 360 && f < z.s1 - 360 && !z.flyovers.some((q) => Math.abs(q - f) < 130) && !(route.tunnels || []).some((t) => f > t.s0 - 90 && f < t.s1 + 90)) z.flyovers.push(f); }
+    for (const [s] of townFlyovers(st).sort((p, q) => p[1] - q[1])) { const f = mast(s); if ((f < lo || f > hi) && !(st.dead && (f - st.s) * st.dead > 0) && f > z.s0 + 360 && f < z.s1 - 360 && !z.flyovers.some((q) => Math.abs(q - f) < 130) && !(route.bridges || []).some((b) => b.own && Math.abs(b.s - f) < b.len / 2 + 60) && !(route.tunnels || []).some((t) => f > t.s0 - 90 && f < t.s1 + 90)) z.flyovers.push(f); }
     z.flyovers.sort((p, q) => p - q);
   };
   route._maps = [];
@@ -57,16 +61,16 @@ export function planCities(route, stations, length) {
   for (const st of stations) if (hasTown(st)) route._maps.push((st.zone.map = new TownFrame(st, st.zone, route)));
   // whatever stood in the open country keeps out of the cities
   const zones = stations.map((st) => st.zone), at = (s, m = 0) => zones.find((z) => s > z.s0 - m && s < z.s1 + m);
-  route.crossings = (O.crossings || []).filter((c) => !at(c, 60)).map((c) => { const m = c - Math.round(c / 45) * 45; return Math.abs(m) < 5.5 ? c + Math.sign(m || 1) * (6 - Math.abs(m)) : c; }); // no mast of the overhead line (every 45 m) on the road
+  route.crossings = (O.crossings || []).filter((c) => !at(c, 60) && !(route.bridges || []).some((b) => b.own && Math.abs(b.s - c) < spread(b) + 110)).map((c) => { const m = c - Math.round(c / 45) * 45; return Math.abs(m) < 5.5 ? c + Math.sign(m || 1) * (6 - Math.abs(m)) : c; }); // no mast of the overhead line (every 45 m) on the road
   // a road beside the line turns off before the slopes round a town and before the hill over a tunnel: both are laid over its own bed, and it would hang in the air or be buried
   const far = stations.some((st) => hillBench(route, st)) ? 520 : 110, shut = [...zones.map((z) => [z.s0 - far, z.s1 + far]), ...(route.tunnels || []).map((t) => [t.s0 - 150, t.s1 + 150])].sort((x, y) => x[0] - y[0]);
   route.roads = (O.roads || []).flatMap(([a, b, d]) => { let p = a, best = [0, 0]; for (const [u, v] of [...shut, [b, b]]) { if (v <= p && u < b) continue; const q = Math.min(u, b); if (q - p > best[1] - best[0]) best = [p, q]; p = Math.max(p, v); if (p >= b) break; }
-    for (const q of route.bridges || []) { const w = q.len * 0.6 + (far > 200 ? 240 : 90); if (q.s + w > best[0] && q.s - w < best[0] + 360) best[0] = q.s + w; if (q.s - w < best[1] && q.s + w > best[1] - 360) best[1] = q.s - w; } /* it does not turn off through the valley of a river */
+    for (const q of route.bridges || []) { const w = Math.max(q.len * 0.6, spread(q)) + (far > 200 ? 240 : 90); if (q.s + w > best[0] && q.s - w < best[0] + 360) best[0] = q.s + w; if (q.s - w < best[1] && q.s + w > best[1] - 360) best[1] = q.s - w; } /* it does not turn off through the valley of a river */
     return best[1] - best[0] > 800 ? [[Math.round(best[0]), Math.round(best[1]), d]] : []; });
-  const open = (s, m) => { if (!at(s, m)) return s; for (let u = 60; u < 1500; u += 60) for (const g of [u, -u]) if (s + g > 250 && s + g < length - 250 && !at(s + g, m) && !(route.bridges || []).some((b) => Math.abs(b.s - s - g) < b.len / 2 + 130) && !(route.tunnels || []).some((t) => s + g > t.s0 - 130 && s + g < t.s1 + 130) && !route.crossings.some((c) => Math.abs(c - s - g) < 110)) return s + g; return null; };
+  const open = (s, m) => { if (!at(s, m) && !(route.bridges || []).some((b) => b.own && Math.abs(b.s - s) < spread(b) + 130)) return s; for (let u = 60; u < 1500; u += 60) for (const g of [u, -u]) if (s + g > 250 && s + g < length - 250 && !at(s + g, m) && !(route.bridges || []).some((b) => Math.abs(b.s - s - g) < spread(b) + 130) && !(route.tunnels || []).some((t) => s + g > t.s0 - 130 && s + g < t.s1 + 130) && !route.crossings.some((c) => Math.abs(c - s - g) < 110)) return s + g; return null; };
   route.villages = (O.villages || []).map(([s, d, ...x]) => [open(s, 95), d, ...x]).filter(([s]) => s !== null).filter(([s, d], i, L) => !L.some(([u, w], j) => j < i && Math.abs(u - s) < 170 && Math.sign(w) === Math.sign(d)));
   if (route._film) { // villages where the satellite saw houses beside the real line
-    const F = route._film, V = [], clear = (s, d) => !at(s, 110) && s > 300 && s < length - 300 && !(route.bridges || []).some((b) => Math.abs(b.s - s) < b.len / 2 + 130) && !(route.tunnels || []).some((t) => s > t.s0 - 130 && s < t.s1 + 130) && !route.crossings.some((c) => Math.abs(c - s) < 120) && !route.roads.some(([a, b, rd]) => s > a - 70 && s < b + 70 && Math.abs(d - rd) < 66) && !V.some(([u, w]) => Math.abs(u - s) < (Math.sign(w) === Math.sign(d) ? 330 : 180));
+    const F = route._film, V = [], clear = (s, d) => !at(s, 110) && s > 300 && s < length - 300 && !(route.bridges || []).some((b) => Math.abs(b.s - s) < spread(b) + 130) && !(route.tunnels || []).some((t) => s > t.s0 - 130 && s < t.s1 + 130) && !route.crossings.some((c) => Math.abs(c - s) < 120) && !route.roads.some(([a, b, rd]) => s > a - 70 && s < b + 70 && Math.abs(d - rd) < 66) && !V.some(([u, w]) => Math.abs(u - s) < (Math.sign(w) === Math.sign(d) ? 330 : 180));
     for (const p of F.parts) for (let s = p.s0 + 150; s < p.s1 - 150; s += 60) for (const d of [-105, 112, -190, 200]) if (F.share(BUILT, s, d, 26) > 0.5 && clear(s, d)) V.push([Math.round(s), d]);
     route.villages = [...V, ...route.villages.filter(([s, d]) => !F.at(s) || (F.share(TREES, s, d, 40) < 0.5 && clear(s, d)))].sort((a, b) => a[0] - b[0]);
   }

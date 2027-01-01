@@ -24,7 +24,7 @@ for (const [j, route] of jobs.entries()) {
   dressBridges(route, (s) => (route.biomes?.length ? dominantRegionAt(route, s) : route.region));
   const land = (s, d) => { const D = ground.colsAt(s); let k = 0; while (D[k + 1] < d) k++; const a = ground.height(s, D[k]); return a + (ground.height(s, D[k + 1]) - a) * (d - D[k]) / (D[k + 1] - D[k]); };
   for (const br of route.bridges || []) {
-    waters++; if (br.type !== 'canal' && !br.fall) ground.fall(br); const cover = [], open = [], sea = [];
+    waters++; if ((br.type !== 'canal' || br.own) && !br.fall) ground.fall(br); const cover = [], open = [], sea = [];
     for (let d = -610; d <= 610; d += 10) {
       const { center: c, width: w } = crossing(br, d), y = streamLevel(br, d, P), sd = coastalShoreDist(route, route.region, c, d, layout.stations); if (y === null) continue;
       if (sd > 22) { sea.push(d); continue; } if (sd > -6) continue;

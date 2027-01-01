@@ -94,12 +94,16 @@ export function townProfile(st, plats) {
 // main buildings the map does not outline, or only together with everything round them: from, to in metres from the middle of the platforms,
 // read off the satellite picture by eye
 const SEEN = { NDLS: [150, 290], ALJN: [-16, 119], PRYJ: [-330, -210], DLI: [100, 240] };
+// how the map of a station lies along the line of the game: all that `sd` and `uv` need, before anything is built
+export function townAxis(st, route, F = Object.create(TownFrame.prototype)) {
+  const T = townRow(st), D = DATA.get(codeOf(st)); Object.assign(F, { st, D, U: T[7], flip: !!st.mapFlip, mid: route && route.double ? 2.65 : 0, half: st.platLen / 2 + 20 }); const n = st.nLines, W = DS[T[1] - 1], w = DS[n - 1], main = DS[(st.main || 1) - 1];
+  F.sh = F.flip ? T[8] + W - (st.side ? W - w : 0) - main : T[8] + (st.side ? W - w : 0) + main; // the side of the building stays where it is when tracks are left out
+  if (F.hills === undefined) { const all = D.rel.flat().sort((a, b) => a - b); F.hills = all[Math.floor(all.length * 0.97)] - all[Math.floor(all.length * 0.03)] > 26; } return F; // else the model sees no more than roofs and trees
+}
 export class TownFrame {
   constructor(st, zone, route) {
-    const T = townRow(st), D = DATA.get(codeOf(st)); Object.assign(this, { st, zone, D, U: T[7], flip: !!st.mapFlip, mid: route && route.double ? 2.65 : 0, half: st.platLen / 2 + 20 }); const n = st.nLines, W = DS[T[1] - 1], w = DS[n - 1], main = DS[(st.main || 1) - 1];
-    this.sh = this.flip ? T[8] + W - (st.side ? W - w : 0) - main : T[8] + (st.side ? W - w : 0) + main; // the side of the building stays where it is when tracks are left out
+    const D = townAxis(st, route, this).D; this.zone = zone;
     this.nu = D.nc[0]; this.nv = D.nc[1]; this.big = 0; for (const r of D.rel) for (const v of r) this.big = Math.max(this.big, Math.abs(v));
-    const all = D.rel.flat().sort((a, b) => a - b); this.hills = all[Math.floor(all.length * 0.97)] - all[Math.floor(all.length * 0.03)] > 26; // else the model sees no more than roofs and trees
     if (this.hills) gentle(this.D.rel); this.house(); this.wetN = Math.ceil(2 * this.U / 10); this.wet = null; this.water = this.rings(); if (this.water.length) this.soak(); this.fine = this.hills || !!this.wet;
   }
   // where the building of the station really stands: st.bx = its middle along the line, st.bl = its length, st.bd = its depth. It is the largest one the map has
@@ -143,7 +147,8 @@ export class TownFrame {
     return lean(lerp(lerp(R[j][i], R[j][i + 1], a), lerp(R[j + 1][i], R[j + 1][i + 1], a), b) * smooth(8, 60, Math.abs(d)), s, d);
   }
   rings() {
-    const z = this.zone, out = []; for (const [t, name, ...R] of this.D.water) {
+    const z = this.zone, out = [], rivers = this.st.rivers || []; for (const [k, [t, name, ...R]] of this.D.water.entries()) {
+      if (rivers.some((r) => r.skip.has(k))) continue; // it crosses the railway: a bridge of the line has it, see townRivers.js
       const L = R.map((r) => { const o = []; for (let i = 0; i < r.length; i += 2) { let [s, d] = this.sd(r[i], r[i + 1]); o.push([clamp(s, z.s0 + 4, z.s1 - 4), d]); } return o; });
       let a = 0, lo = 1e9, hi = -1e9; const r = L[0]; r.forEach(([s, d], i) => { const q = r[(i + 1) % r.length]; a += s * q[1] - q[0] * d; lo = Math.min(lo, Math.abs(d)); hi = Math.max(hi, Math.abs(d)); }); a = Math.abs(a) / 2;
       if (a <= (lo > 250 ? 1100 : 420)) continue;
@@ -151,13 +156,15 @@ export class TownFrame {
         const h = L[0].filter(([, d]) => Math.abs(d) < 620).map(([s, d]) => this.relief(s, d)).sort((x, y) => x - y); if (h.length < 3 || h[Math.floor(h.length * 0.9)] - h[Math.floor(h.length * 0.1)] > 9) continue; out.push({ t, name, L, a, y: h[Math.floor(h.length * 0.3)] }); continue;
       }
       out.push({ t, name, L, a });
-    } return out;
+    }
+    for (const { br } of rivers) if (br.town) { const { C, B } = br.own, L = [], in_ = (s) => clamp(s, z.s0 + 4, z.s1 - 4); for (let i = 3; i < 130; i++) L.push([in_(br.s + C[i] - B[i]), (i - 66) * 10]); for (let i = 129; i > 2; i--) L.push([in_(br.s + C[i] + B[i]), (i - 66) * 10]); out.push({ t: 'r', name: br.name, L: [L], a: 1e4, br, y: 0 }); } // streets, houses and trees keep off it
+    return out;
   }
   // water on a grid of 10 m, soft at the edges, for the bed cut into the ground
   soak() {
     const N = this.wetN, M = EDGE / 5, A = new Float32Array(N * M), z = this.zone, id = new Uint8Array(N * M); this.levels = [];
     this.water.forEach((w, k) => {
-      w.y = (this.hills ? w.y : 0.4) - 1.1; this.levels.push(w.y);
+      w.y = (this.hills ? w.y : 0.4) - 1.1; this.levels.push(w.br ? null : w.y);
       for (let j = 0; j < M; j++) { const v = -EDGE + 5 + j * 10, X = []; for (const r of w.L) for (let i = 0; i < r.length; i++) { const p = this.uv(...r[i]), q = this.uv(...r[(i + 1) % r.length]); if ((p[1] > v) !== (q[1] > v)) X.push(p[0] + (v - p[1]) / (q[1] - p[1]) * (q[0] - p[0])); } X.sort((a, b) => a - b);
         for (let e = 0; e + 1 < X.length; e += 2) for (let i = Math.max(0, Math.ceil((X[e] + this.U) / 10 - 0.5)); i < N && (i + 0.5) * 10 - this.U <= X[e + 1]; i++) { A[j * N + i] = 1; id[j * N + i] = k + 1; } }
     });
@@ -166,7 +173,7 @@ export class TownFrame {
   }
   wetAt(s, d) { if (!this.wet) return 0; const [u, v] = this.uv(s, d), N = this.wetN, M = EDGE / 5, x = clamp((u + this.U) / 10 - 0.5, 0, N - 1.001), y = clamp((v + EDGE) / 10 - 0.5, 0, M - 1.001), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, W = this.wet, q = j * N + i; this.wi = this.wetId[(b > 0.5 ? q + N : q) + (a > 0.5 ? 1 : 0)] || this.wetId[q]; return lerp(lerp(W[q], W[q + 1], a), lerp(W[q + N], W[q + N + 1], a), b); }
   // the land's height h with the ponds and rivers cut into it; form = level of the railway's own ground
-  bed(h, form, s, d) { const w = this.wetAt(s, d); if (w < 0.12 || !this.wi) return h; const y = form + this.levels[this.wi - 1]; return lerp(this.hills ? Math.max(h, lerp(h, y + 0.5, smooth(0.12, 0.3, w))) : h, this.hills ? y - 1.6 : Math.min(h, y - 1.6), smooth(0.3, 0.75, w)); } // the banks stand a little over the water
+  bed(h, form, s, d) { const w = this.wetAt(s, d); if (w < 0.12 || !this.wi || this.levels[this.wi - 1] === null) return h; const y = form + this.levels[this.wi - 1]; return lerp(this.hills ? Math.max(h, lerp(h, y + 0.5, smooth(0.12, 0.3, w))) : h, this.hills ? y - 1.6 : Math.min(h, y - 1.6), smooth(0.3, 0.75, w)); } // the banks stand a little over the water
 }
 export const mapped = (route) => route._maps || null;
 export function townMapAt(route, s, m = 0) { const L = route && route._maps; if (L) for (const f of L) if (s > f.zone.s0 - m && s < f.zone.s1 + m) return f; return null; }

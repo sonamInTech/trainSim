@@ -21,6 +21,7 @@ import { levelProfile } from './roadShape.js';
 import { howrahBridge } from './greatBridges.js';
 import { yardOf, BLOCK } from './sidings.js';
 import { RoadMap, joinClass } from './way.js';
+import { crossing, wayReach } from './waterways.js';
 
 const SEE = 3000, SP = {};
 const GRADE = 0.12, DAM = 3.6, FLANK = 9, DOOR = 1.35; // streets in the hills: steepest grade, highest dam or cutting, how far the land may rise or fall beside it before its bank ends; DOOR: how much more the road to a station may ask of its slope
@@ -74,6 +75,15 @@ export function* streets(f, cut, open = () => false, climbs = null) { let work =
   for (const r of L) { const P = r.P, held = (i) => tips.some(([s, d, q]) => q !== r && Math.abs(s - P[i]) < 14 && Math.abs(d - P[i + 1]) < 14); if (!P.some((_, i) => i % 2 === 0 && i > 1 && i < P.length - 2)) continue; for (let e = 0; e < 14; e++) { let ch = false; for (let i = 2; i < P.length - 2; i += 2) { const ax = P[i] - P[i - 2], az = P[i + 1] - P[i - 1], bx = P[i + 2] - P[i], bz = P[i + 3] - P[i + 1], l = Math.hypot(ax, az) + Math.hypot(bx, bz); if (l < 60 && Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) > 0.55 && !held(i)) { P[i] = (P[i] * 2 + P[i - 2] + P[i + 2]) / 4; P[i + 1] = (P[i + 1] * 2 + P[i - 1] + P[i + 3]) / 4; ch = true; } } if (!ch) break; } P.box = null; }
   const sum = {}, out = {}; L.forEach((r, i) => { const g = root(i); sum[g] = (sum[g] || 0) + len(r.P); if (r.k < 3 && !r.door || Math.abs(r.P[1]) > 585 || Math.abs(r.P.at(-1)) > 585) out[g] = true; }); L.forEach((r, i) => { r.good = !!out[root(i)]; }); /* good: its streets hold a main road or lead away out of sight */ return L.filter((r, i) => sum[root(i)] > 260 || r.k < 3);
 }
+
+// What a bridge of the railway keeps free: a band across the whole strip under an invented one; for a real river inside the town only its
+// water, the banks and the ground beside the end walls. Streets cross it on bridges of their own.
+function spanned(b, s, d, w, house = 0) {
+  if (!b.town) return Math.abs(s - b.s) < b.len / 2 + 30; if (Math.abs(d) < 48 + w && Math.abs(s - b.s) < b.len / 2 + 8 + w) return true;
+  if (!house || Math.abs(s - b.s) > wayReach(b) + 20) return false; const c = crossing(b, d); return Math.abs(s - c.center) < c.width + 13 + w * 0.7;
+}
+// is a street over the water of such a river?
+const overRiver = (f, q) => { for (const { br } of f.st.rivers || []) if (br.town) { const c = crossing(br, q.d); if (Math.abs(q.s - c.center) < c.width + 3.5) return true; } return false; };
 
 // Howrah Bridge is one straight line from bank to bank, and the road goes on straight behind it
 function straightOver(f, L) {
@@ -147,7 +157,7 @@ export class TownLand {
     zone.yard = new Map(zone.flyovers.map((q) => { const o = [0, 0]; for (const r of runs) for (const [s, d] of r.P) if (Math.abs(s - q) < 14 && Math.abs(d) < 212) { const k = d < 0 ? 0 : 1; o[k] = Math.max(o[k], Math.abs(d) + 9); } return [q, o]; }));
     yield* this.own(f, W); const pre = f.pre; let back = f.back; f.laid = [pre, back].filter((q) => { if (!q) return false; q.room = 12; q.flatten(); q.flattenLots(); return q.plane || q.flats; }); yield; const core = (s, d, w) => pre.core(s, d, w) || !!back && Math.abs(s - back.s) < back.half + 90 && (([x, z]) => back.claimed(x, z, w))(W(s, d));
     // streets
-    const T = this.route.tunnels || [], cut = (s, d, w) => net.nearTrack(s, d) < w + 5.2 || !this.soft && Y.at(s, d, w + 3.6) < w + 3.6 || Math.abs(d) < w + 6 && s > net.lo - 6 - w && s < net.hi + 6 + w || core(s, d, w + 0.4) || T.some((t) => s > t.s0 - 60 && s < t.s1 + 60) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 30);
+    const T = this.route.tunnels || [], cut = (s, d, w) => net.nearTrack(s, d) < w + 5.2 || !this.soft && Y.at(s, d, w + 3.6) < w + 3.6 || Math.abs(d) < w + 6 && s > net.lo - 6 - w && s < net.hi + 6 + w || core(s, d, w + 0.4) || T.some((t) => s > t.s0 - 60 && s < t.s1 + 60) || this.route.bridges.some((b) => spanned(b, s, d, w));
     const list = yield* streets(f, cut, (s, d) => { const [x, z] = W(s, d); return pre.open(x, z) || !!back && back.open(x, z); }, f.hills ? (r) => this.climbs(r) : null); if (f.st.code === 'HWH') straightOver(f, list); yield; let id = 0;
     // the finished streets as lines of the world, for the side roads of yards and car parks: ends of a flyover's ramp are no place to join
     const xz = (Q) => { const o = []; for (let i = 0; i < Q.length; i += 2) o.push(...W(Q[i], Q[i + 1])); return o; }, back2 = (Q) => { const o = []; for (let i = 0; i < Q.length; i += 2) { const q = this.near(Q[i], Q[i + 1]); o.push(q.s, q.d); } return o; }, hut = pre.G.hut, lot = (q, x, z) => q.lots.some((l) => { const [X, e] = l.inv(x, z); return X > l.a - 1 && X < l.b + 1 && e > l.foot(X) - 1 && e < l.top(X) + 1; });
@@ -169,7 +179,7 @@ export class TownLand {
     const H = D.h; for (let i = 0; i < H.length / 5; i++) {
       if (i % 60 === 59) yield; const j = i * 5, t = H[j + 3] + 16384; let [s, d] = f.sd(H[j] / 2, H[j + 1] / 2), l = H[j + 2] + 128, w = Math.max(3, (t & 1023) / 4); const a0 = (t >> 10) * Math.PI / 31; if (s < zone.s0 + 30 || s > zone.s1 - 30) continue; const d1 = f.warp(s, d); if (Math.abs(d1) > Math.max(600, Math.abs(d))) continue; if (d1 !== d && (Math.abs(d1) - Math.abs(d)) > 260 + 200 * hash2(i, 3)) continue; d = d1;
       const half = crossTrackRadius(l, w, a0), near = Math.min(net.nearTrack(s, d - half), net.nearTrack(s, d), net.nearTrack(s, d + half)); if (near < 5.5 || Math.abs(d) < 7 + half && s > net.lo - 8 - half && s < net.hi + 8 + half) continue; { let own = false; for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) for (const v of [-0.5, 0, 0.5]) if (!own && core(s + u * l * Math.cos(a0) - v * w * Math.sin(a0), d + u * l * Math.sin(a0) + v * w * Math.cos(a0), 0.8)) own = true; if (own) continue; }
-      if (zone.flyovers.some((q) => Math.abs(s - q) < 9 + Math.max(l, w) / 2 && Math.abs(d) < flyoverFoot(zone, Math.sign(d), q) + 8) || f.wetAt(s, d) > 0.25 || T.some((t) => s > t.s0 - 60 && s < t.s1 + 60) || this.route.bridges.some((b) => Math.abs(s - b.s) < b.len / 2 + 30)) continue;
+      if (zone.flyovers.some((q) => Math.abs(s - q) < 9 + Math.max(l, w) / 2 && Math.abs(d) < flyoverFoot(zone, Math.sign(d), q) + 8) || f.wetAt(s, d) > 0.25 || T.some((t) => s > t.s0 - 60 && s < t.s1 + 60) || this.route.bridges.some((b) => spanned(b, s, d, Math.max(l, w) / 2, 1))) continue;
       let [x, z] = W(s, d); const h = P.at(s, SP).h, a = h + a0 + f.turn(f.uv(s, d)[0]); let gap = f.roads.houseGap(x, z, l, w, a); if (gap < 1.15) { if (gap < -2.4) continue; const gx = f.roads.hit(x + 1, z) - f.roads.hit(x - 1, z), gz = f.roads.hit(x, z + 1) - f.roads.hit(x, z - 1), m = (1.3 - gap) / (Math.hypot(gx, gz) || 1); x += gx * m; z += gz * m; if (f.roads.houseGap(x, z, l, w, a) < 1.1) continue; }
       const c = Math.cos(a), e = Math.sin(a); let bad = false; const nu = Math.max(2, Math.ceil(l / 7)), nv = Math.max(2, Math.ceil(w / 7)); for (let p = 0; p <= nu && !bad; p++) for (let q = 0; q <= nv; q++) { const u = p / nu - 0.5, v = q / nv - 0.5; const px = x + u * l * c - v * w * e, pz = z + u * l * e + v * w * c, t1 = Math.abs(d) < 170 ? this.near(px, pz) : null, s1 = t1 ? t1.s : -1e9, d1 = t1 ? t1.d : 1e9; if (f.rails(px, pz, 4) || t1 && net.nearTrack(s1, d1) < 4 || s1 > st.s0 - 2 && s1 < st.s1 + 2 && st.plats.some((p) => d1 > p.a - 1.5 && d1 < p.b + 1.5)) { bad = true; break; } } if (bad) continue;
       this.cellAt(f, x, z).list.push({ i: st.index * 4001 + i, x, z, l, w, a, k: H[j + 4] & 31, f: H[j + 4] >> 5, off: Math.abs(d), s }); const st_ = Math.max(4, l / 6); for (let u = -l / 2; u <= l / 2 + 0.1; u += st_) for (const v of [-w / 2 - 0.5, 0, w / 2 + 0.5]) { const k = this.slot(f, s + u * Math.cos(a0) - v * Math.sin(a0), d + u * Math.sin(a0) + v * Math.cos(a0)); if (k >= 0) f.taken[k] = 1; }
@@ -178,7 +188,7 @@ export class TownLand {
     for (const R of f.hills ? (f.list || []).slice().sort((a, b) => a.k - b.k) : f.list || []) {
       const lo = new Float32Array(R.n), up = new Float32Array(R.n).fill(1e9); for (let i = 0; i < R.n; i++) { if (i % 24 === 23) yield; let m = -1e9; for (const u of [-1, 0, 1]) { const q = this.near(R.X[i] + R.NX[i] * u * R.W[i], R.Z[i] + R.NZ[i] * u * R.W[i]); m = Math.max(m, this.level(q.s, q.d)); } R.G[i] = m; R.Y[i] = m + (f.hills ? 0.1 : 0.2); lo[i] = f.hills ? -1e9 : R.Y[i]; if (f.wet && f.wetAt(this.q.s, this.q.d) > 0.15) lo[i] = Math.max(lo[i], P.at(this.q.s, SP).y - 0.4 + (f.hills && f.wi ? f.levels[f.wi - 1] + 0.7 : 0)); }
       const y = Array.from(R.Y); if (f.hills) yield* this.slope(R, y, lo, up); levelProfile(y, R.cum, 0.12, lo, up); for (let i = 0; i < R.n; i++) R.Y[i] = y[i];
-      if (f.wet) { let run = []; for (let i = 0; i <= R.n; i++) { const wet = i < R.n && (() => { const q = this.near(R.X[i], R.Z[i]); return f.wetAt(q.s, q.d) > 0.4; })(); if (wet) { run.push(i); continue; } if (run.length > 1 && R.cum[run.at(-1)] - R.cum[run[0]] > 14) this.bridge(f, R, Math.max(0, run[0] - 1), Math.min(R.n - 1, i)); run = []; } }
+      if (f.wet) { let run = []; for (let i = 0; i <= R.n; i++) { const wet = i < R.n && (() => { const q = this.near(R.X[i], R.Z[i]); return f.wetAt(q.s, q.d) > 0.4 || overRiver(f, q); })(); if (wet) { run.push(i); continue; } if (run.length > 1 && R.cum[run.at(-1)] - R.cum[run[0]] > 14) this.bridge(f, R, Math.max(0, run[0] - 1), Math.min(R.n - 1, i)); run = []; } }
       R.ready = true; for (const p of R.piers) this.cellAt(f, p.x, p.z).piers.push(p);
       for (let i = 0; i < R.n - 1; i += 31) { const j = Math.min(R.n - 1, i + 31), m = (i + j) >> 1; this.cellAt(f, R.X[m], R.Z[m]).roads.push([R, i, j]); } if (R.k < 3 && R.cum[R.n - 1] > 160) { R.lane = { kind: 'real', id: R.id, road: R, k: R.k === 2 ? 1 : 0, a: 0, b: R.cum[R.n - 1], d: 0, roads: this.roads, town: f }; this.lanes.push(R.lane); }
     }
@@ -219,7 +229,7 @@ export class TownLand {
       f.taken[q] = 2; k++; this.cellAt(f, p.x, p.z).trees.push([p.x, this.level(s, d), p.z, kind, size, r() * 6.28]); }
   }
   *waterOf(f) {
-    const g = new THREE.Group(), pos = [], idx = []; for (const w of f.water) { yield; const V = w.L.map((r) => r.map(([s, d]) => new THREE.Vector2(s, d))), A = V.flat(), o = pos.length / 3; for (const q of A) { const p = this.path.world(q.x, q.y); pos.push(p.x, this.path.at(q.x, SP).y - 0.64 + w.y, p.z); } let T; try { T = THREE.ShapeUtils.triangulateShape(V[0], V.slice(1)); } catch (e) { continue; }
+    const g = new THREE.Group(), pos = [], idx = []; for (const w of f.water) { if (w.br) continue; yield; const V = w.L.map((r) => r.map(([s, d]) => new THREE.Vector2(s, d))), A = V.flat(), o = pos.length / 3; for (const q of A) { const p = this.path.world(q.x, q.y); pos.push(p.x, this.path.at(q.x, SP).y - 0.64 + w.y, p.z); } let T; try { T = THREE.ShapeUtils.triangulateShape(V[0], V.slice(1)); } catch (e) { continue; }
       for (const [a, b, c] of T) { if (!A[a] || !A[b] || !A[c]) continue; if ((A[b].x - A[a].x) * (A[c].y - A[a].y) - (A[b].y - A[a].y) * (A[c].x - A[a].x) > 0) idx.push(o + a, o + c, o + b); else idx.push(o + a, o + b, o + c); } }
     if (idx.length) { const G = new THREE.BufferGeometry(), m = pos.length / 3, uv = new Float32Array(m * 2), nor = new Float32Array(m * 3); for (let i = 0; i < m; i++) { nor[i * 3 + 1] = 1; uv[i * 2] = pos[i * 3] / 20; uv[i * 2 + 1] = pos[i * 3 + 2] / 20; } G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setIndex(idx); const M = new THREE.Mesh(G, TownLand.water ||= waterMaterial(0x49645c, { opacity: 1, scale: 0.12, flow: [0.03, 0.012] })); M.receiveShadow = true; g.add(M); }
     return g;

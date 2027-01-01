@@ -1085,4 +1085,19 @@ if (mine(1)) {
   const P = A.world(A.length - 50, 0, 7), o = { pos: [], idx: [] }; tuber(o)([new THREE.Vector3(P.x, P.y, P.z), new THREE.Vector3(P.x + 0.3, P.y, P.z + 5)], 0.005, [0, 1]); const N = wireGeo(o).attributes.normal; for (let i = 0; i < N.count; i++) if (!(Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) > 0.9)) throw new Error('a wire without a normal');
   console.log(`30. The zero point goes along the line, the land stays the same at ${n} places; wires are sound ${(Math.hypot(P.x, P.z) / 1000).toFixed(0)} km from it.`);
 }
+// 31. Real rivers and canals pass below the railway beside the mapped stations (1 Jan 2027: at 75 stations the water stopped at the track, without a bridge):
+// each has its bridge clear of the points, open water on both sides, and the same place each time the line is laid out. All lines: node scripts/audit-streams.mjs
+if (mine(3)) {
+  const { readFileSync } = await import('node:fs'), { loadTowns } = await import('../www/js/world/townMap.js'), { Ground } = await import('../www/js/world/terrain.js'), { Yards } = await import('../www/js/world/yardTracks.js'), { crossing, streamLevel } = await import('../www/js/world/waterways.js'), { dressBridges } = await import('../www/js/world/bridgeLayout.js'), read = async (n) => JSON.parse(readFileSync(path.join(wwwDir, 'assets/real/towns', n + '.json'), 'utf8')); let n = 0;
+  for (const [route, want] of [[synthesizeCorridorRoute({ fromCode: 'DDU', toCode: 'KIUL' }), 'BXR ARA KWR LKR'], [synthesizeCorridorRoute({ fromCode: 'BZA', toCode: 'MAS' }), 'BZA NLR'], [(await import('../www/js/world/route.js')).ROUTES.konkan, 'KKW']]) {
+    await loadTowns(route, read); const P = new Path(route), L = buildLayout(route, P), net = new RailwayNetworkManager(route, P, L), own = route.bridges.filter((b) => b.own), ground = new Ground(route, P, L, net); ground.yards = net.yards = new Yards(P, net);
+    for (const c of want.split(' ')) if (!own.some((b) => b.at === c)) throw new Error('no bridge over the river at ' + c); dressBridges(route, () => route.region);
+    for (const b of own) { n++;
+      for (const st of L.stations) if (b.s + b.len / 2 > st.s0 - 95 - st.yardLead - st.ladder && b.s - b.len / 2 < st.s1 + 110 + st.ladder) throw new Error(`the bridge at ${b.at} lies in the points of ${st.name}`);
+      for (const o of route.bridges) if (o !== b && Math.abs(o.s - b.s) < (o.len + b.len) / 2 + 20) throw new Error('two bridges in one place at ' + b.at);
+      ground.fall(b); for (const d of [-300, -120, -30, 30, 120, 300]) { const y = streamLevel(b, d, P); if (y !== null && ground.height(crossing(b, d).center, d) > y - 0.5) throw new Error(`the river at ${b.at} lies under the land, ${d} m beside the track`); } }
+    const was = own.map((b) => b.s).join(); buildLayout(route, P); if (was !== route.bridges.filter((b) => b.own).map((b) => b.s).join()) throw new Error('the rivers move when the line is laid out again');
+  }
+  console.log(`31. ${n} real rivers and canals have their bridge, clear of the points and open on both sides.`);
+}
 if (PART === undefined) console.log('ALL TESTS PASSED!');

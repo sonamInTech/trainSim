@@ -242,7 +242,7 @@ export class World {
   // one railway bridge, see railBridge.js; the greatest ones are in greatBridges.js
   *bridgeGen(k, g, key) {
     const R = this.route, P = this.path, br = R.bridges[k], own = !R.real; const G = R.real && (yield* greatBridgeGen(P, this.ground, br)); if (G) { this.nearParts(G, key); g.add(G); yield; return; }
-    const y = P.at(br.s, {}).y - br.depth; if (own && br.type !== 'canal' && !br.fall) this.ground.fall(br); if (own) g.add(crossingWater(P, br, featureMats().stream));
+    const y = P.at(br.s, {}).y - br.depth; if (own && (br.type !== 'canal' || br.own) && !br.fall) this.ground.fall(br); if (own) g.add(crossingWater(P, br, featureMats().stream));
     const wet = own && !/viaduct/.test(br.type) ? y + (br.type === 'canal' ? 1.3 : 2.1) : null, rd = this.land && this.land.roads;
     const bg = yield* railBridgeGen(P, this.ground, br, { net: this.net, electrified: this.net.wire, water: wet, roads: rd, number: k + 1, gaps: R.bridges.reduce((o, b) => { if (b !== br) { const e = (b.len + br.len) / 2; if (b.s < br.s) o[0] = Math.min(o[0], br.s - b.s - e); else o[1] = Math.min(o[1], b.s - br.s - e); } return o; }, [1e9, 1e9]), free: (s, d) => Math.min(this.net.nearTrack(s, d), this.yards ? this.yards.at(s, d, 6) : 99) }); this.nearParts(bg, key); g.add(bg); yield;
   }

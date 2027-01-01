@@ -375,7 +375,7 @@ export function waterNormals() {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const dx = (h(x + 1, y) - h(x - 1, y)) / 255, dy = (h(x, y + 1) - h(x, y - 1)) / 255, k = 3.2;
     const nx = -dx * k, ny = -dy * k, nz = 1, l = Math.hypot(nx, ny, nz), i = (y * N + x) * 4;
-    out[i] = (nx / l * 0.5 + 0.5) * 255; out[i + 1] = (ny / l * 0.5 + 0.5) * 255; out[i + 2] = (nz / l * 0.5 + 0.5) * 255; out[i + 3] = 255;
+    out[i] = (nx / l * 0.5 + 0.5) * 255; out[i + 1] = (ny / l * 0.5 + 0.5) * 255; out[i + 2] = (nz / l * 0.5 + 0.5) * 255; out[i + 3] = d[i + 2]; // in the fourth channel: soft cloudy patches, for the silt in the water
   }
   WNORM = new THREE.DataTexture(out, N, N, THREE.RGBAFormat); WNORM.wrapS = WNORM.wrapT = THREE.RepeatWrapping; WNORM.minFilter = THREE.LinearMipmapLinearFilter; WNORM.magFilter = THREE.LinearFilter; WNORM.generateMipmaps = true; WNORM.needsUpdate = true;
   return WNORM;
@@ -395,7 +395,7 @@ export function waterMaterial(color = 0x2f5a5c, { opacity = 0.94, scale = 0.18, 
   normal = normalize(tbn * mapN);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   // natural colour variation: silty patches, darker deep water, a greener margin of algae
-  float mn = sin(vWW.x * 0.071 + sin(vWW.z * 0.043) * 2.0) * sin(vWW.z * 0.057 + vWW.x * 0.013) * 0.5 + 0.5;
+  float mn = clamp((texture2D(normalMap, vWW.xz * 0.0031).a * 0.62 + texture2D(normalMap, vec2(vWW.x * 0.8 - vWW.z * 0.6, vWW.x * 0.6 + vWW.z * 0.8) * 0.0097).a * 0.38 - 0.5) * 2.0 + 0.5, 0.0, 1.0); /* two layers turned against each other: sine waves gave zigzag bands across every big river */
   diffuseColor.rgb *= 0.62 + 0.28 * mn; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 1.0, 0.82), smoothstep(0.6, 0.9, mn) * 0.6);`)
       .replace('#include <opaque_fragment>', `// Fresnel: grazing views mirror the sky, steep views see into the water
   float fres = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
@@ -407,7 +407,7 @@ export function waterMaterial(color = 0x2f5a5c, { opacity = 0.94, scale = 0.18, 
     vec4 mr = mirrorAt(vWW, mapN.xy * vec2(0.035, 0.06)); float ff = 0.05 + 0.95 * pow(1.0 - clamp(dot(normalize(vViewPosition), normalize(mix(nonPerturbedNormal, normal, 0.35))), 0.0, 1.0), 3.0); outgoingLight = mix(outgoingLight, mr.rgb * 0.94, mr.a * clamp(ff * 1.25, 0.12, 0.92)); }
   #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'water2-' + scale + flow.join();
+  m.customProgramCacheKey = () => 'water3-' + scale + flow.join();
   return m;
 }
 // Fine grime / roughness variation for painted and metal train surfaces (kills the uniform plastic look).

@@ -21,8 +21,10 @@ const WAYS = [
 ];
 // JOIN: a canal that stops at the bank on both sides, because the map leaves out the culvert: its two ends meet below the track (bridges: spans.py)
 const JOIN = [['r_gangetic', 103991], ['r_gangetic', 105466]];
+// SLIM: a canal drawn much wider than it is, which grew narrow in steps below its bridge. Line, chainage, true width; it widens again over 150 m
+const SLIM = [['r_gangetic', 140425, 24]];
 const r1 = (v) => +v.toFixed(1);
-for (const id of new Set([...WAYS, ...JOIN].map((v) => v[0]))) {
+for (const id of new Set([...WAYS, ...JOIN, ...SLIM].map((v) => v[0]))) {
   const route = REAL[id]; await loadReal(route, 0); const P = new Path(route), open = new Map(), sec = (s) => { const k = Math.min(Math.ceil(P.length / 12000) - 1, Math.floor(s / 12000)); if (!open.has(k)) { const f = path.join(www, 'assets/real', id, `s${k}.json`); open.set(k, { f, D: JSON.parse(fs.readFileSync(f, 'utf8')) }); } return open.get(k).D; };
   for (const [, s, way] of WAYS.filter((v) => v[0] === id)) {
     const D = sec(s), Q = way.map(([a, d]) => { const w = P.world(s + a, d, 0); return [w.x - D.o[0], w.z - D.o[1]]; }); let best = null;
@@ -39,6 +41,15 @@ for (const id of new Set([...WAYS, ...JOIN].map((v) => v[0]))) {
     for (const W of D.water) for (const r of W[2]) for (let i = 0; i < r.length; i += 3) { const j = (i + 3) % r.length, mid = (k) => { const x = r[k] + D.o[0] - q.x, z = r[k + 1] + D.o[1] - q.z; return [x * C + z * E, -x * E + z * C]; }, a = mid(i), b = mid(j); if (Math.abs(a[0]) > 24 || Math.abs(b[0]) > 24 || Math.abs(a[0] - b[0]) < 5) continue; let y = 0; for (let k = 0; k < r.length; k += 3) y += mid(k)[1]; const e = y > 0 ? 1 : 0, m = Math.abs(a[1] + b[1]); if (m < 60 && (!cap[e] || m < cap[e].m)) cap[e] = { m, r, v: [[i, a], [j, b]].sort((u, v) => u[1][0] - v[1][0]) }; }
     if (!cap[0] || !cap[1]) { console.log(id, s, 'NO ENDS', cap.map(Boolean)); continue; }
     const gap = (cap[0].m + cap[1].m) / 2; cap[0].v.forEach(([i], n) => { const k = cap[1].v[n][0]; for (let c = 0; c < 3; c++) cap[0].r[i + c] = cap[1].r[k + c]; }); console.log(id, s, 'canal joined, gap was about', gap.toFixed(1), 'm');
+  }
+  for (const [, s, wide] of SLIM.filter((v) => v[0] === id)) {
+    const D = sec(s), q = P.at(s, {}), C = Math.cos(q.h), E = Math.sin(q.h), at = (x, z) => { x += D.o[0] - q.x; z += D.o[1] - q.z; return [x * C + z * E, -x * E + z * C]; }, back = (u, v) => [q.x + u * C - v * E - D.o[0], q.z + u * E + v * C - D.o[1]], L = D.water.flatMap((W) => W[2].map((r, k) => ({ W, k, r, Q: Array.from({ length: r.length / 3 }, (_, i) => [...at(r[i * 3], r[i * 3 + 1]), r[i * 3 + 2]]) }))).filter(({ Q }) => Q.some((p) => Math.hypot(p[0], p[1]) < 260));
+    // from shore to shore at the distance v from the track, where u lies in the water
+    const shore = (u, v) => { const X = []; for (const { Q } of L) { const Y = []; for (let i = 0; i < Q.length; i++) { const a = Q[i], b = Q[(i + 1) % Q.length]; if ((a[1] > v) !== (b[1] > v)) Y.push(a[0] + (v - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); } Y.sort((a, b) => a - b); for (let i = 0; i + 1 < Y.length; i += 2) X.push([Y[i], Y[i + 1]]); } return X.sort((a, b) => Math.max(a[0] - u, u - a[1]) - Math.max(b[0] - u, u - b[1]))[0]; }, mid = shore(0, 0.01);
+    if (!mid || mid[1] - mid[0] < wide + 4) { console.log(id, s, 'is', mid && (mid[1] - mid[0]).toFixed(1), 'm wide already'); continue; }
+    for (const o of L) { const N = [], { Q } = o; for (let i = 0; i < Q.length; i++) { const a = Q[i], b = Q[(i + 1) % Q.length], n = Math.min(Math.abs(a[1]), Math.abs(b[1])) < 170 || a[1] * b[1] < 0 ? Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 12)) : 1; for (let e = 0; e < n; e++) N.push([a[0] + (b[0] - a[0]) * e / n, a[1] + (b[1] - a[1]) * e / n, a[2] + (b[2] - a[2]) * e / n]); }
+      o.N = N.map(([u, v, y]) => { const t = Math.min(1, Math.max(0, (Math.abs(v) - 40) / 110)), w = shore(u, v + 0.01); if (t >= 1 || !w || u < w[0] - 3 || u > w[1] + 3) return [u, v, y]; const k = 1 + (Math.min(1, wide / (w[1] - w[0])) - 1) * (1 - t * t * (3 - 2 * t)), c = (w[0] + w[1]) / 2; return [c + (u - c) * k, v, y]; }); }
+    for (const o of L) o.W[2][o.k] = o.N.flatMap(([u, v, y]) => { const [x, z] = back(u, v); return [r1(x), r1(z), Math.round(y)]; }); console.log(id, s, 'canal from', (mid[1] - mid[0]).toFixed(1), 'to', wide, 'm');
   }
   for (const { f, D } of open.values()) fs.writeFileSync(f, JSON.stringify(D));
 }

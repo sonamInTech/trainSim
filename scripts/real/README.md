@@ -32,7 +32,7 @@ so a run that broke off goes on where it stopped.
    that slant. One line after the other, they all write `lines.js`. Check with `node ../audit-gates.mjs`. Last of all `python banks.py <line> frame.json`:
    lanes that OpenStreetMap draws in the middle of a canal move onto its bank (`flooded` in `audit-roads.mjs` must stay 0). Then `python spans.py ../../www`: railway bridges where
    canals really cross (check: `node ../audit-water.mjs`), again after every `finish.py`. The very last one is `node across.mjs`:
-   three lanes that bent in the middle of their bridge go straight across, and two canals meet below the track where the map leaves out a culvert. Run steps 5 and 6 in this order: `finish.py` writes the
+   three lanes that bent in the middle of their bridge go straight across, and two canals meet below the track where the map leaves out a culvert, and one drawn much wider than its bridge gets its true width. Run steps 5 and 6 in this order: `finish.py` writes the
    raw roads and stations again.
 
 Reading a satellite picture: Esri allows drawing from World Imagery inside its own apps and sharing the drawing, never the picture

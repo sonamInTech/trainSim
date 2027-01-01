@@ -4,6 +4,7 @@ import { fitStations, townProfile } from './townMap.js';
 import { REAL } from '../data/real/lines.js';
 export { REAL };
 import { planCities } from './cityPlan.js';
+import { townRivers } from './townRivers.js';
 import { LINE_DS, MAX_LINES, STATION_LINES, mainAt, fans, platSpecs, stationLines, ladderLen, deadEnd, headed, BUFFER } from './stationTracks.js';
 // Route definitions and continuous track alignment. The alignment is integrated from
 // straights and constant-radius curves joined by linear curvature transitions (clothoid-like),
@@ -246,7 +247,7 @@ export function buildLayout(route, path) {
     const rightMax = Math.max(outerEnd, gD !== null ? gD + 2.8 : 0);
     return { ...st, site: stationProfile(route, st, path, plats) || (route.real ? null : townProfile(st, plats)), index: i, dead, head: dead ? headed(st) : 0, platLen: L, s0, s1: st.s + L / 2, stop: st.stop ?? st.s + L / 2 - 18, nLines: n, main, fan, lines: stationLines(n, main, from), plats, ladder, yardLead, gD, rightMax, homeS: s0 - 25 - ladder - yardLead - 45 };
   });
-  if (!route.real) clearBridges(route, stations, path.length); else carryPlatforms(route, stations);
+  if (!route.real) { route._dry ||= { bridges: route.bridges || [], limits: route.limits }; route.bridges = route._dry.bridges; route.limits = route._dry.limits; clearBridges(route, stations, path.length); townRivers(route, stations, path.length); } else carryPlatforms(route, stations);
   clearTunnels(route, stations);
   planCities(route, stations, path.length); // extent of every city; crossings inside them turn into flyovers
   const signals = [];

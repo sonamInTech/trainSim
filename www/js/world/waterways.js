@@ -16,15 +16,16 @@ const hash = (s,n) => { const v = Math.sin(Math.round(s)*12.9898+n*78.233)*43758
 export function planWays(route,path,stations) {
   if (route.real) return;
   for (const br of route.bridges || []) { const W = {route,path,stations}; WAYS.set(br,W);
-    if (br.type!=='canal' && !/viaduct/.test(br.type)) { // the water of a river that reaches the sea within sight is the sea's own, the bridge stands that low
-      for (let d=-600;d<=600;d+=40) if (coastalShoreDist(route,route.region,crossing(br,d).center,d,stations)>-10) { br.depth = Math.min(br.depth,2.1-SEA_DEPTH-.25); break; } }
+    if (br.type!=='canal' && !br.town && !/viaduct/.test(br.type)) { // the water of a river that reaches the sea within sight is the sea's own, the bridge stands that low
+      for (let d=-600;d<=600;d+=40) if (coastalShoreDist(route,route.region,br.own ? br.s+br.own.C[Math.round(d/10)+HALF] : crossing(br,d).center,d,stations)>-10) { br.depth = Math.min(br.depth,2.1-SEA_DEPTH-.25); break; } }
   }
 }
 export function wayOf(br) {
   const W = WAYS.get(br); if (!W || W.lv) return W || null;
   const {route,path,stations} = W, small = br.type==='canal', R = route.biomes?.length ? dominantRegionAt(route,br.s) : route.region, L = LAND[R] || LAND.gangetic, h = (n) => hash(br.s,n), y0 = path.at(br.s,{}).y-br.depth+(small?1.3:2.1);
-  const sea = (s,d) => coastalShoreDist(route,route.region,s,d,stations), C = new Float32Array(PART), B = new Float32Array(PART), lv = new Float32Array(PART), sd = new Float32Array(PART); W.tint = L[small?1:2]; W.ends = [-620,620];
-  if (small) {
+  const sea = (s,d) => coastalShoreDist(route,route.region,s,d,stations), C = new Float32Array(PART), B = new Float32Array(PART), lv = new Float32Array(PART), sd = new Float32Array(PART); W.tint = L[small?1:2]; W.ends = [-620,620]; const own = br.own;
+  if (own) { W.C = C; W.B = B; W.far = own.far; W.wide = 0; for (let i=0;i<PART;i++) { C[i] = br.s+own.C[i]; B[i] = own.B[i]; W.wide = Math.max(W.wide,B[i]); } } /* a real one: its course comes from the map, see townRivers.js */
+  else if (small) {
     // how far it may wander to both sides: not into a town, a road over the rails, another bridge or a tunnel
     let room = 85; const keep = (a,b) => { room = Math.min(room,Math.max(a-br.s,br.s-b)); };
     for (const st of stations || []) { const z = st.zone; if (z) keep(z.s0-130,z.s1+130); else keep(st.s-600,st.s+600); } for (const c of route.crossings || []) keep(c-95,c+95); for (const o of route.bridges) if (o!==br) keep(o.s-o.len/2-130,o.s+o.len/2+130);
@@ -35,7 +36,7 @@ export function wayOf(br) {
     let far = 0; for (let i=0;i<PART;i++) { C[i] = O((i-HALF)*STEP); far = Math.max(far,Math.abs(C[i])); } const k = far>room ? room/far : 1; W.far = far*k;
     for (let i=0;i<PART;i++) { const d = (i-HALF)*STEP, v = (O(d+4)-O(d-4))/8*k; C[i] = br.s+C[i]*k; B[i] = w0*Math.min(1.45,Math.hypot(1,v))*(W.paved ? 1 : 1+.17*Math.sin(d/33+f2)+.1*Math.sin(d/14+f1)); W.wide = Math.max(W.wide || 0,B[i]); }
   } else for (let i=0;i<PART;i++) C[i] = br.s;
-  for (let i=0;i<PART;i++) { const d = (i-HALF)*STEP, c = small ? C[i] : crossing(br,d,true).center, e = sd[i] = sea(c,d), t = /viaduct/.test(br.type) ? 0 : smooth(-95,-3,e); if (t>0) W.sea = true; lv[i] = t>0 ? lerp(y0,path.at(c,{}).y+SEA_DEPTH-.1,t) : y0; if (small) B[i] *= 1+1.3*smooth(-120,10,e); }
+  for (let i=0;i<PART;i++) { const d = (i-HALF)*STEP, c = small || own ? C[i] : crossing(br,d,true).center, e = sd[i] = sea(c,d), t = /viaduct/.test(br.type) ? 0 : smooth(-95,-3,e); if (t>0) W.sea = true; lv[i] = t>0 ? lerp(y0,path.at(c,{}).y+SEA_DEPTH-.1,t) : y0; if (small) B[i] *= 1+1.3*smooth(-120,10,e); }
   for (const g of [0,1]) for (let i=0;i<=HALF;i++) { const d = (g?1:-1)*i*STEP; if (sd[HALF+(g?i:-i)]>(/viaduct/.test(br.type)?-125:9)) { W.ends[g] = d; break; } }
   if (small) { W.C = C; W.B = B; } W.lv = lv; return W;
 }
@@ -48,9 +49,9 @@ export function streamLevel(br,d,path) {
 export const bedLevel = (br,d,path) => { const W = wayOf(br), rise = br.type==='canal'?1.3:2.1; return W && (W.sea || !br.fall) ? pick(W.lv,d)-rise : br.fall ? fallAt(br,d) : path.at(br.s,{}).y-br.depth; };
 export const bankRise = (br,bank) => br.type==='canal' ? 2.25*(WAYS.get(br)?.paved ? smooth(-2.2,3.6,bank) : smooth(-7,5,bank)) : 3.6*smooth(-7,5,bank);
 // half the length of line that the water of a bridge and its banks may touch
-export const wayReach = (br) => { const W = br.type==='canal' && wayOf(br); return W ? W.far+W.wide*2.3 : br.len*.78; };
+export const wayReach = (br) => { if (br.own) return Math.max(br.own.far+30,br.len*.5+20); const W = br.type==='canal' && wayOf(br); return W ? W.far+W.wide*2.3 : br.len*.78; };
 export function crossing(br,d,plain=false) {
-  const W = plain ? null : WAYS.get(br); if (W && br.type==='canal') { const w = wayOf(br); return {center:pick(w.C,d),width:pick(w.B,d)}; }
+  const W = plain ? null : WAYS.get(br); if (W && (br.type==='canal' || br.own)) { if (br.own) return {center:br.s+pick(br.own.C,d),width:pick(br.own.B,d)}; const w = wayOf(br); return {center:pick(w.C,d),width:pick(w.B,d)}; }
   const canal = br.type === 'canal', t = smooth(18,180,Math.abs(d));
   const bend = canal ? 0 : t*(Math.sin(d/88)*.16 + Math.sin(d/46)*.045)*Math.min(255,br.len);
   const width = canal ? 9 : br.len*(.31 + t*(.055*Math.sin(d/67)+.024*Math.cos(d/23)));
@@ -145,7 +146,7 @@ export function nearWater(ground,s,d,pad=4) {
     if (Math.abs(d-center)<width+pad) return true;
   }
   for (const f of ground.falls) if (Math.abs(s-f.s)<42+pad && d*f.side>92-pad && d*f.side<162+pad) return true;
-  for (const br of ground.bridges) { const W = br.type==='canal' && wayOf(br); if (Math.abs(s-br.s)>=(W ? W.far+W.wide*2.3 : br.len*.7)+pad) continue;
+  for (const br of ground.bridges) { const W = br.type==='canal' && wayOf(br); if (Math.abs(s-br.s)>=(br.own ? wayReach(br) : W ? W.far+W.wide*2.3 : br.len*.7)+pad) continue;
     const {center,width} = crossing(br,d);
     if (Math.abs(s-center)<width+pad) return true;
   }
@@ -208,7 +209,7 @@ export function riverChunk(path,reach,a,b,material) {
 // a water in its own colour, for the material `stream`
 export function tinted(water,tint) { const c = new THREE.Color(tint), col = new Float32Array(water.geometry.attributes.position.count*3); for (let i=0;i<col.length;i+=3) c.toArray(col,i); water.geometry.setAttribute('color',new THREE.BufferAttribute(col,3)); return water; }
 export function crossingWater(path,br,material) {
-  const W = wayOf(br), [a,b] = W ? W.ends : [-620,620], small = br.type==='canal', over = small ? (W?.paved ? 1.2 : 6) : 8, n = small ? 4 : Math.ceil(br.len/11);
+  const W = wayOf(br), [a,b] = W ? W.ends : [-620,620], small = br.type==='canal', over = small ? (W?.paved ? 1.2 : 6) : 8, n = small ? 4 : Math.min(64,Math.ceil(br.len/11));
   const water = waterStrip(a,b,small?6:8,n,(d,t)=>{
     const {center,width}=crossing(br,d);
     const p=path.world(center+(width+over)*(1-2*t),d);

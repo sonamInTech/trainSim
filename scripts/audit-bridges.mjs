@@ -27,7 +27,7 @@ function check(route, P, net, ground, br, k, roads) {
 for (const [j, route] of jobs.entries()) {
   if (j % part[1] !== part[0]) continue; const real = !!route.real, data = real ? await loadReal(route, 0) : await loadTowns(route, reader);
   const P = new Path(route), layout = buildLayout(route, P), net = new RailwayNetworkManager(route, P, layout), yards = net.yards = new Yards(P, net); dressBridges(route, (s) => (route.biomes?.length ? dominantRegionAt(route, s) : route.region));
-  if (!real) { const ground = new Ground(route, P, layout, net); ground.yards = yards; route.bridges.forEach((br, k) => { if (br.type !== 'canal' && !br.fall) ground.fall(br); check(route, P, net, ground, br, k, null); }); continue; }
+  if (!real) { const ground = new Ground(route, P, layout, net); ground.yards = yards; route.bridges.forEach((br, k) => { if ((br.type !== 'canal' || br.own) && !br.fall) ground.fall(br); check(route, P, net, ground, br, k, null); }); continue; }
   const land = new RealLand(data, route, P, layout, net), g = { height: (s, d) => { const q = P.world(s, d, 0); return land.surface(q.x, q.z); } };
   for (let k = 0; k < data.n; k++) { if (!route.bridges.some((b) => b.s + b.len / 2 + 200 > k * 12000 && (b.s - b.len / 2 - 200 < (k + 1) * 12000 || k === data.n - 1))) continue;
     for (const i of [k, k + 1]) if (i < data.n && !land.secs.has(i)) for (const _ of land.attach(await data.load(i))); route.bridges.forEach((br, n) => { if (br.s >= k * 12000 && (br.s < (k + 1) * 12000 || k === data.n - 1)) check(route, P, net, g, br, n, land.roads); }); if (k) land.detach(k - 1); }

@@ -71,7 +71,7 @@ export function coastalInfoAt(route, region, s, stations = null) {
   const coves = 24 * Math.sin(s * 0.0043 + 0.7) + 14 * Math.cos(s * 0.0107);
   let bayD = lerp(690, 127, open) + coves - promontory*39;
 
-  for (const b of route?.bridges || []) if (/viaduct/.test(b.type)) { const e = Math.abs(s - b.s) - b.len / 2; if (e < 480) bayD = Math.max(bayD, 690 * (1 - smooth(60, 480, e))); } // a deep valley and the sea cannot lie side by side
+  for (const b of route?.bridges || []) if (/viaduct/.test(b.type) || b.own && b.type !== 'canal') { const e = Math.abs(s - b.s) - b.len / 2; if (e < 480) bayD = Math.max(bayD, 690 * (1 - smooth(60, 480, e))); } // a deep valley and the sea cannot lie side by side, and the map of a real river (Penna at Nellore) has none
   const sts = stations || (route && route.stations) || [];
   for (const st of sts) {
     const stS = st.s ?? st.stop;
@@ -243,7 +243,7 @@ export class Ground {
     let pin = 1 - smooth(4.5, 24, Math.abs(d));
     // formation under the other network tracks (second main, loops, sidings, branch)
     if (this.net) { const nd = this.net.graph.nearest(s, d, true); if (nd < 24) pin = Math.max(pin, 1 - smooth(4.5, 24, nd)); const off = Math.max(this.net.lo - s, s - this.net.hi); if (off > 14) pin *= 1 - smooth(14, 46, off); /* behind the buffers of a terminus there is no bank */ }
-    if (this.pads) nat = this.levelled(nat, s, d);
+    const bank = pin; /* the railway's own bank alone */ if (this.pads) nat = this.levelled(nat, s, d);
     for (const r of this.roads) if (s > r[0] - (this.hilly ? 420 : 150) && s < r[1] + (this.hilly ? 420 : 150)) {
       const [e, rd] = this.roadAt(r, s, d), hill = this.hilly, ry = bed(p.y - 0.3, nat, Math.abs(rd));
       const edge = (hill ? 12 : 6)+Math.max(0,Math.abs(rd)-110)*.14;
@@ -297,8 +297,8 @@ export class Ground {
         if (Math.abs(s-br.s)>wayReach(br)+(this.hilly?330:108)) continue;
         const {center,width} = crossing(br,d);
         const bank = Math.abs(s-center)-width;
-        if (this.bare) break; if (!br.fall && br.type!=='canal') this.fall(br); const level = bedLevel(br,d,this.path);
-        const slope = Math.max(Math.min(55, Math.max(10,br.len*.17)) + 48*smooth(70,260,Math.abs(d)), this.hilly ? Math.min(260, Math.abs(nat-level)*1.8) * smooth(14,60,Math.abs(d)) : 0); // a deep valley is a wide one
+        if (this.bare) break; if (!br.fall && (br.type!=='canal' || br.own)) this.fall(br); const level = bedLevel(br,d,this.path);
+        const slope = br.town ? 12 : Math.max(Math.min(55, Math.max(10,br.len*.17)) + 48*smooth(70,260,Math.abs(d)), this.hilly ? Math.min(260, Math.abs(nat-level)*1.8) * smooth(14,60,Math.abs(d)) : 0); // a deep valley is a wide one
         if (bank>8+slope) continue;
         const bed = level + bankRise(br,bank);
         const cut = 1-smooth(5,8+slope,bank);
@@ -310,7 +310,8 @@ export class Ground {
     if (!inTunnel && !this.bare) for (const br of this.bridges) if (Math.abs(s - br.s) < br.len / 2 + 14 && Math.abs(d) < 75) { const U = under(br, s, Math.max(0, Math.min(Math.abs(d), this.net ? this.net.nearTrack(s, d) : 1e9) - 4.6)); if (U) { let low = p.y - U[1]; if (!br.kind || !/viaduct/.test(br.type)) { const { center, width } = crossing(br, d); low = Math.max(low, Math.min(p.y - (br.deep ?? 2.6) - 0.45, bedLevel(br, d, this.path) + bankRise(br, Math.abs(s - center) - width))); } /* the same bank as outside the bridge: else the water filled the whole opening with straight edges, or square notches */ h = lerp(h, Math.min(h, low), U[0]); } } // no earth in the spans of a bridge
     if (town && s > town.zone.s0 && s < town.zone.s1) {
       if (this.yards && pin < 1 && Math.abs(d) > 5) h = lerp(this.yards.level(h, x, z), h, clamp(pin, 0, 1)); // the sidings lie level
-      if (town.wet && pin < 1) h = lerp(town.bed(h, form, s, d), h, Math.max(clamp(pin, 0, 1), 1 - smooth(4, 60, Math.min(s - town.zone.s0, town.zone.s1 - s)))); // the bank closes before the map ends
+      const st = town.st, dry = Math.max(bank, s > st.s0 - 20 && s < st.s1 + 20 ? 1 - smooth(5, 17, Math.max(st.plats[0].a - d, d - st.plats.at(-1).b)) : 0); /* a pond reaches to the bank of the railway, it is not cut off where the level ground of the station begins */
+      if (town.wet && dry < 1) h = lerp(town.bed(h, form, s, d), h, Math.max(clamp(dry, 0, 1), 1 - smooth(4, 60, Math.min(s - town.zone.s0, town.zone.s1 - s)))); // the bank closes before the map ends
       if (town.laid && pin < 1 && Math.abs(d) < 420) { let v = h; for (const q of town.laid) { if (q.flats) v = q.layLots(v, x, z); v = q.lay(v, x, z); } h = lerp(v, h, clamp(pin, 0, 1)); } // yards and car parks are level
       if (town.ready && (town.hills || Math.abs(d) > 40)) { const own = h; h = town.roads.apply(h, x, z, town.hills ? wide(d) : 24, smooth(9, 16, Math.abs(d)), town.hills); if (town.laid && h !== own && Math.abs(d) < 420) { let w = 0; for (const q of town.laid) w = Math.max(w, q.hold(x, z, (a, b) => town.roads.hit(a, b))); if (w > 0) { h = lerp(h, own, w); if (town.roads.hit(x, z) < 3) { const y = town.roads.level(x, z); if (y !== null) h = Math.min(h, y - 0.16); } } } } // no street lies under the grass, and no bank of a road on a yard
     }
@@ -370,11 +371,11 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
   for (const c of ground.canals) for (const [a,b] of [[c.a,c.b],...c.gaps]) {
     for (const e of [a,b]) if (e>s0 && e<s1 && !rowS.includes(e)) rowS.push(e);
   }
-  if (!ground.lite) for (const b of ground.bridges) if (b.type === 'canal' && wayOf(b)) for (let s = s0 + 4; s < s1; s += 8) if (Math.abs(s - b.s) < wayReach(b) + 12 && !rowS.some((q) => Math.abs(q - s) < 1)) rowS.push(s); // small waters have narrow banks
+  if (!ground.lite) for (const b of ground.bridges) if ((b.type === 'canal' || b.own) && wayOf(b)) for (let s = s0 + 4; s < s1; s += 8) if ((b.own ? b.own.edge.some(([p, q]) => s - b.s > p && s - b.s < q) : Math.abs(s - b.s) < wayReach(b) + 12) && !rowS.some((q) => Math.abs(q - s) < 1)) rowS.push(s); // small waters have narrow banks
   rowS.sort((a, b) => a - b); const rows = rowS.length;
   const beach=new Float32Array(rows*cols+rows*2), town = (ground.route._maps || []).some((f) => f.zone.s1 > s0 && f.zone.s0 < s1) ? new Float32Array((rows * cols + rows * 2) * 4) : null, tone = [0, 0, 0, 1];
   const back = rows * 2, pos = new Float32Array((rows * cols + back) * 3), uv = new Float32Array((rows * cols + back) * 2), col = new Float32Array((rows * cols + back) * 3); // back: see below
-  const p = {}, ways = ground.route && !ground.route.real ? ground.bridges.filter((b) => { const W = b.type === 'canal' ? wayOf(b) : null; return W && !W.paved && s1 > b.s - wayReach(b) - 8 && s0 < b.s + wayReach(b) + 8; }) : [];
+  const p = {}, ways = ground.route && !ground.route.real ? ground.bridges.filter((b) => { const W = b.type === 'canal' || b.own ? wayOf(b) : null; return W && !W.paved && s1 > b.s - wayReach(b) - 8 && s0 < b.s + wayReach(b) + 8; }) : [];
   const base = (ground.region === 'ghats' || ground.region === 'konkan') ? [0.82, 0.9, 0.78] : ground.region === 'himalaya' ? [0.76, 0.84, 0.76] : ground.region === 'rajasthan' ? [1, 0.97, 0.92] : [0.92, 0.95, 0.88];
   for (let r = 0; r < rows; r++) {
     if (r % 3 === 2) yield;
