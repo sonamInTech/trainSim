@@ -234,6 +234,8 @@ export class Ground {
     const y = this.path.at(br.s, {}).y - br.depth, F = new Float32Array(1 + 2 * FALL).fill(y); if (wayOf(br)?.sea) { br.fall = F; return; } this.bare = true; for (const g of [0, 1]) for (let i = 4; i < FALL; i++) { const d = (g ? 1 : -1) * i * 20, a = F[g * FALL + i]; F[g * FALL + i + 1] = Math.max(a - Math.min(4.5, (i - 4) * 0.35), Math.min(a, this.height(crossing(br, d).center, d) - 2)); } this.bare = false; br.fall = F;
   }
   // height of the ground at track frame (s, d)
+  // level ground of a temple, fort or kiln (`pads`, made by planSights in sights.js); roads, rails and water have the last word
+  levelled(nat, s, d) { for (const q of this.pads) { const e = Math.hypot(Math.max(0, Math.abs(s - q.s) - q.hw), Math.max(0, Math.abs(d - q.d) - q.hd)); if (e < 34) nat = lerp(nat, q.y, 1 - smooth(1, clamp(Math.abs(nat - q.y) * 3, 9, 34), e)); } return nat; }
   height(s, d) {
     const p = this.path.at(s, {}); const x = p.x - Math.sin(p.h) * d, z = p.z + Math.cos(p.h) * d, gx = x + this.path.ox, gz = z + this.path.oz; // gx, gz: see centre in route.js
     const form = p.y - 0.64;
@@ -241,6 +243,7 @@ export class Ground {
     let pin = 1 - smooth(4.5, 24, Math.abs(d));
     // formation under the other network tracks (second main, loops, sidings, branch)
     if (this.net) { const nd = this.net.graph.nearest(s, d, true); if (nd < 24) pin = Math.max(pin, 1 - smooth(4.5, 24, nd)); const off = Math.max(this.net.lo - s, s - this.net.hi); if (off > 14) pin *= 1 - smooth(14, 46, off); /* behind the buffers of a terminus there is no bank */ }
+    if (this.pads) nat = this.levelled(nat, s, d);
     for (const r of this.roads) if (s > r[0] - (this.hilly ? 420 : 150) && s < r[1] + (this.hilly ? 420 : 150)) {
       const [e, rd] = this.roadAt(r, s, d), hill = this.hilly, ry = bed(p.y - 0.3, nat, Math.abs(rd));
       const edge = (hill ? 12 : 6)+Math.max(0,Math.abs(rd)-110)*.14;
@@ -259,7 +262,7 @@ export class Ground {
     const town = this.route._maps && townNear(this.route, s, this.hilly ? 520 : 108); // in the hills the level ground of a town runs out in a long slope, not in a wall
     if (town) { // the surroundings of a station after the map; between two towns both have their share, so nothing steps where one hands over to the other
       const far = this.hilly ? 520 : 108; let a = 0, sum = 0, rest = 1; for (const f of this.route._maps) { const ds = Math.max(f.zone.s0 - s, s - f.zone.s1); if (ds >= far) continue; const w = 1 - smooth(8, far, ds); if (w > 0.999) { a = 1; sum = f.relief(s, d); rest = 0; break; } const o = w / (1 - w); a += o; sum += o * f.relief(s, d); rest *= 1 - w; }
-      if (a) nat = lerp(form + sum / a, nat, rest);
+      if (a) { nat = lerp(form + sum / a, nat, rest); if (this.pads) nat = this.levelled(nat, s, d); }
     }
     for (const bench of this.benches) {
       if (bench.map) continue;

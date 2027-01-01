@@ -158,7 +158,8 @@ const { Ground, terrainChunk } = await import(pathToFileURL(path.join(wwwDir, 'j
 const { buildCoastalChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/CoastalEnvironmentGenerator.js')).href);
 const { buildTeaEstateChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/AgriculturalFieldGenerator.js')).href);
 const { buildPlateauTorsChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/MountainEnvironmentGenerator.js')).href);
-const { buildCoalIndustryChunk } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/BuildingPlacementSystem.js')).href);
+const { planPits, pitGen } = await import(pathToFileURL(path.join(wwwDir, 'js/world/colliery.js')).href);
+const { planSights, sightGen } = await import(pathToFileURL(path.join(wwwDir, 'js/world/sights.js')).href);
 const { biomeWeightsAt } = await import(pathToFileURL(path.join(wwwDir, 'js/world/route.js')).href);
 const { SkySystem } = await import(pathToFileURL(path.join(wwwDir, 'js/world/env/WeatherManager.js')).href);
 
@@ -210,7 +211,22 @@ const testFeature = (fromCode, toCode, fn, tag) => {
 if (mine(0)) testFeature('RN', 'MAO', buildCoastalChunk, 'Konkan Arabian Sea Coast');
 if (mine(0)) testFeature('ERS', 'TVC', buildCoastalChunk, 'Kerala Backwaters');
 if (mine(0)) testFeature('GHY', 'NJP', buildTeaEstateChunk, 'Assam Tea Estates');
-if (mine(0)) testFeature('GAYA', 'ASN', buildCoalIndustryChunk, 'Dhanbad-Asansol Coal Belt');
+if (mine(0)) { // the collieries of the coal belt stand apart from each other, clear of the track, and no face of them is broken
+  const r = synthesizeCorridorRoute({ fromCode: 'GAYA', toCode: 'ASN' }), p = new Path(r), lay = buildLayout(r, p), net = new RailwayNetworkManager(r, p, lay), W = { route: r, path: p, layout: lay, net, ground: new Ground(r, p, lay, net), avoid: (s, d) => net.nearTrack(s, d) < 14, inTown: () => false }, pits = planPits(W);
+  if (pits.length < 3) throw new Error('Only ' + pits.length + ' collieries in the coal belt'); pits.forEach((q, i) => { if (i && q.s - pits[i - 1].s < 700) throw new Error('Two collieries side by side at ' + Math.round(q.s)); });
+  for (const plant of [false, true]) { const it = pitGen(W, { ...pits[0], plant, old: !plant }); let o; while (!(o = it.next()).done); let n = 0; o.value.traverse((m) => { if (!m.isMesh) return; const P = m.geometry.attributes.position, N = m.geometry.attributes.normal; n += m.geometry.index.count / 3; for (let i = 0; i < P.count; i++) if (!Number.isFinite(P.getX(i) + P.getY(i) + P.getZ(i)) || Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) < 0.5) throw new Error('A broken point in a colliery'); }); if (n < 800 || n > 9000) throw new Error('A colliery of ' + n + ' triangles'); }
+}
+if (mine(0)) { // the sights of the classic lines and of one network line: all there, each on level ground clear of every track, no face broken
+  const { ROUTES } = await import('../www/js/world/route.js'), { initTrees } = await import('../www/js/world/nature.js'), seen = new Set(); initTrees();
+  for (const r of [...Object.values(ROUTES).filter((q) => q.id !== 'grand'), synthesizeCorridorRoute({ fromCode: 'MAS', toCode: 'VSKP' })]) {
+    const p = new Path(r), lay = buildLayout(r, p), net = new RailwayNetworkManager(r, p, lay), ground = new Ground(r, p, lay, net), W = { route: r, path: p, layout: lay, net, ground, region: r.region, lite: false, avoid: (s, d) => net.nearTrack(s, d) < 14, inTown: () => false }, L = planSights(W);
+    const want = r.landmarks.filter((l) => !['pylons', 'waterfall', 'windmills'].includes(l.type)).length; if (L.length < want * 0.8) throw new Error(r.id + ': only ' + L.length + ' of ' + want + ' sights');
+    for (const q of L) { if (net.nearTrack(q.s, q.d) < q.hd + 10 && q.type !== 'ghatsteps') throw new Error(r.id + ': a ' + q.type + ' too near to the track at ' + Math.round(q.s));
+      if (ground.pads.some((a) => a.s === q.s && a.d === q.d)) { let lo = 1e9, hi = -1e9; for (const u of [-0.8, 0, 0.8]) for (const v of [-0.8, 0, 0.8]) { const y = ground.height(q.s + u * q.hw, q.d + v * q.hd); lo = Math.min(lo, y); hi = Math.max(hi, y); } if (hi - lo > 0.8) throw new Error(r.id + ': a ' + q.type + ' on uneven ground at ' + Math.round(q.s) + ', ' + (hi - lo).toFixed(1) + ' m'); }
+      if (seen.has(q.type + q.look)) continue; seen.add(q.type + q.look); const it = sightGen(W, q); let o, n = 0; while (!(o = it.next()).done); o.value.traverse((m) => { if (!m.isMesh || m.isInstancedMesh) return; const P = m.geometry.attributes.position, N = m.geometry.attributes.normal; n += m.geometry.index ? m.geometry.index.count / 3 : 0; for (let i = 0; i < P.count; i++) if (!Number.isFinite(P.getX(i) + P.getY(i) + P.getZ(i)) || Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) < 0.5) throw new Error('A broken point in a ' + q.type); }); if (n < 200 || n > 13000) throw new Error('A ' + q.type + ' of ' + n + ' triangles'); }
+  }
+  for (const t of ['temple', 'gurdwara', 'kiln', 'watertower', 'fort', 'chhatri', 'monastery', 'lighthouse', 'coastfort', 'ghatsteps']) if (![...seen].some((k) => k.startsWith(t))) throw new Error('No ' + t + ' anywhere');
+}
 if (mine(0)) testFeature('SBC', 'MYS', buildPlateauTorsChunk, 'Deccan Granite Tors');
 if (!SkySystem) throw new Error('WeatherManager SkySystem missing');
 if (mine(0)) console.log('8. Verified Coast/Ocean, Kerala Backwaters, Assam Tea Estates, Coal Industry & Deccan Tor generators.');

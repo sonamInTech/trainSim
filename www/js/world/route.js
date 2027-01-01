@@ -57,7 +57,7 @@ export const ROUTES = {
     tunnels: [{ s0: 13200, s1: 13560 }, { s0: 14500, s1: 14760 }, { s0: 16300, s1: 16620 }, { s0: 17300, s1: 17480 }],
     limits: [{ s0: 12600, s1: 18700, v: 60 }],
     roads: [[1680, 5600, 80], [7200, 11200, -85]], villages: [[2600, 250], [4100, -260], [7600, 240], [9800, -230], [18600, 220]],
-    landmarks: [{ type: 'waterfall', s: 15250, d: -190 }, { type: 'waterfall', s: 16900, d: 210 }, { type: 'temple', s: 9300, d: 260 }, { type: 'dam', s: 10600, d: -500 }],
+    landmarks: [{ type: 'waterfall', s: 15250, d: -190 }, { type: 'waterfall', s: 16900, d: 210 }, { type: 'temple', s: 9300, d: 260 }],
   },
   konkan: {
     id: 'konkan', name: 'Konkan Railway', region: 'konkan', double: false, branch: { at: 'SWV', name: 'Madgaon link' }, from: 'Ratnagiri', to: 'Sawantwadi Rd', electrified: true, lineSpeed: 110, unlock: { rank: 2 },

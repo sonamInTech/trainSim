@@ -33,6 +33,8 @@ import { View, NearTies, Panorama } from './cull.js';
 import { buildSignal, buildBoard, crossingRows, buildVillage, buildVillageGen, buildLandmark, vegetationGen, roadChunk, roadDAt, highwayRows, crossRoadY, featureMats, tracksideChunk, farWoods, treesOf, buildWaterfall, canalChunk, roadBridge } from './features.js';
 import { SkySystem, AIR, TIMES } from './sky.js';
 import { buildRegionalEnvironmentChunk } from './env/EnvironmentStreamingManager.js';
+import { planPits, pitGen, onPit } from './colliery.js';
+import { planSights, sightGen, onSight } from './sights.js';
 import { blendedFogDensityFor } from './env/WeatherManager.js';
 import { STATION_GEO, enu, distKm, solarPosition } from '../data/geo.js';
 import { getStation } from '../data/StationDatabase.js';
@@ -121,7 +123,7 @@ export class World {
       return {s,side,y,height:clamp(this.ground.height(s,side*185)-y,19,36)};
     });
     this.ground.rivers = this.route.real ? [] : planRivers(this);
-    this.hamlets = this.route.real ? [] : this.makeHamlets().filter(([hs, hd]) => this.net.nearTrack(hs, hd) > 70 && !nearWater(this.ground,hs,hd,55));
+    this.pits = []; this.hamlets = []; this.sights = []; this.sights = planSights(this); this.hamlets = this.route.real ? [] : this.makeHamlets().filter(([hs, hd]) => this.net.nearTrack(hs, hd) > 70 && !nearWater(this.ground,hs,hd,55)); this.pits = planPits(this);
     this.geo = this.makeGeo(); if (this.geo) this.sky.geo = this.geo;
     // station towns: zones are known up front (so trees and hamlets keep out); buildings stream in near the train
     for (const st of this.layout.stations) osmLoad(this.route.id + ':' + st.id).then((d) => { if (d && !this.disposed) { this.osm[st.id] = d; if (this.towns.has(st.index)) this.disposeTown(st.index); } });
@@ -181,6 +183,7 @@ export class World {
     if (!over && (ad < 14 || this.net.nearTrack(s, d) < 14)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 78 && Math.abs(d - vd) < 62) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 44 && Math.abs(d - hd) < 36) return true;
+    if (onPit(this.pits, s, d) || onSight(this.sights, s, d, true)) return true;
     if (this.onFlyover(s, d) || this.townHas(s, d, false) || this.inTown(s, d)) return true;
     for (const c of this.canals) if (s > (c.m || c.a) && s < c.b && Math.abs(d - c.d) < 7) return true;
     for (const st of this.layout.stations) if (s > st.s0 - 60 && s < st.s1 + 60 && (this.land ? d > stationLand(st)[0] - 8 && d < stationLand(st)[1] + 6 : d > -leftReach(st) - 60 && d < Math.max(70, (st.rightMax || 9.5) + 12))) return true;
@@ -188,7 +191,7 @@ export class World {
     for (const c of this.route.crossings) if (Math.abs(s - c) < 10 || Math.abs(s - c) < 18 && ad < 28) return true;
     for (const br of this.route.bridges) if (Math.abs(s - br.s) < (br.type === 'canal' ? 12 : br.len * 0.35) && (this.land || br.type !== 'canal' || ad < 40)) return true;
     if (T.length && !over && this.ground.onCut(s, d)) return true; // the cuttings; the hill over the bore takes trees
-    for (const lm of this.route.landmarks) if (lm.type !== 'pylons' && Math.abs(s - lm.s) < (lm.type === 'fort' ? 220 : 70) && Math.abs(d - lm.d) < (lm.type === 'fort' ? 220 : 70)) return true;
+    for (const lm of this.route.landmarks) if (lm.type === 'windmills' && Math.abs(s - lm.s) < 70 && Math.abs(d - lm.d) < 70) return true;
     if (coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations) > -42) return true;
     return false;
   }
@@ -226,12 +229,13 @@ export class World {
     for (let k = 0; k < R.villages.length; k++) { const [s, d] = R.villages[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 31 + 5, { kind: villageKind(this.layout.stations, s, dominantRegionAt(this.route, s)), lite: this.lite }); this.nearParts(vg, i); g.add(vg); towns.push([vg, s, d, false]); } }
     for (let k = 0; k < this.hamlets.length; k++) { const [s, d, n] = this.hamlets[k]; if (inside(s)) { yield; const vg = yield* buildVillageGen(P, this.ground, this.region, s, d, k * 97 + 3, { n, spread: 0.55, kind: villageKind(this.layout.stations, s, dominantRegionAt(this.route, s)), lite: this.lite }); this.nearParts(vg, i); g.add(vg); towns.push([vg, s, d, true]); } }
     yield;
-    if (!R.real) for (const rg of buildRegionalEnvironmentChunk(this, s0, s1, i * 9719 + 41, (s, d) => this.avoid(s, d), dyn)) g.add(rg);
+    for (const q of this.pits) if (inside(q.s)) { const pg = yield* pitGen(this, q); pg.name = 'colliery'; this.nearParts(pg, i); g.add(pg); for (const pos of pg.userData.smoke) { const e = { pos, rate: 5, spread: 0.7, rise: 2, s0: 1, s1: 9, life: 12, alpha: 0.3, shade: 0.5 }; this.smoke.emitters.add(e); dyn.push(['smoke', e]); } }
+    if (!R.real) for (const rg of buildRegionalEnvironmentChunk(this, s0, s1, i * 9719 + 41, (s, d) => this.avoid(s, d))) g.add(rg);
     yield;
     yield* this.lifeChunk(i, s0, s1, g, dyn, towns); yield;
     if (this.land?.duct && inside(this.land.duct.s)) { const L = this.land, near = (x, z) => { const q = L.near(x, z); return Math.min(L.roads.hit(x, z), q ? Math.min(this.net.nearTrack(q.s, q.d), this.yards ? this.yards.at(q.s, q.d, 6) : 99) - 1.7 : 99); }; g.add(yield* ductGen(L.duct, (x, z) => L.surface(x, z), near)); yield; }
-    R.landmarks.forEach((lm, k) => { if (lm.type === 'waterfall') return; if (inside(lm.s) || (lm.type === 'pylons' && i === 0)) { const lg = buildLandmark(P, this.ground, lm, this.region === 'grand' ? dominantRegionAt(R, lm.s) : this.region, k + 3); g.add(lg);
-      if (lm.type === 'kiln') { const p = P.world(lm.s, lm.d, 0); const e = { pos: new V3(p.x, this.ground.height(lm.s, lm.d) + 32.5, p.z), rate: 7, spread: 1.2, rise: 2.6, s0: 3, s1: 16, life: 14, alpha: 0.45, shade: 0.28 }; this.smoke.emitters.add(e); dyn.push(['smoke', e]); } if (lg.userData.spin) { this.anim.push(lg); dyn.push(['anim', lg]); } } });
+    for (const q of this.sights) if (inside(q.s)) { const sg = yield* sightGen(this, q); sg.name = 'sight'; this.nearParts(sg, i); g.add(sg); for (const e of sg.userData.smoke) { this.smoke.emitters.add(e); dyn.push(['smoke', e]); } yield; }
+    R.landmarks.forEach((lm, k) => { if (lm.type === 'windmills' ? !inside(lm.s) : lm.type !== 'pylons' || i) return; const lg = buildLandmark(P, this.ground, lm, this.region, k + 3); g.add(lg); if (lg.userData.spin) { this.anim.push(lg); dyn.push(['anim', lg]); } });
     if ((R.tunnels || []).some((t) => t.s1 > s0 && t.s0 < s1)) for (const c of g.children) if (c.userData.bore) c.traverse((o) => { o.userData.bore = true; }); /* see cull.js */
     this.chunks.get(i).building = false;
   }
@@ -266,6 +270,7 @@ export class World {
     if (T.length && !over && this.ground.onCut(s, d)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 70 && Math.abs(d - vd) < 56) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 42 && Math.abs(d - hd) < 34) return true;
+    if (onPit(this.pits, s, d) || onSight(this.sights, s, d)) return true;
     for (const c of this.canals) if (s > (c.m || c.a) - 2 && s < c.b + 2 && Math.abs(d - c.d) < 5.5) return true;
     if (this.onFlyover(s, d) || this.townHas(s, d, true) || this.inTown(s, d, 24)) return true;
     if (coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations) > -42) return true;

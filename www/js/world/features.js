@@ -256,30 +256,11 @@ export function* buildVillageGen(path, ground, region, s, d, seed, { n: nOpt, sp
 const WIRE = new THREE.LineBasicMaterial({ color: 0x2a2a2a });
 const YARD = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+// The line of pylons and the wind farm; all other sights stand in sights.js
 export function buildLandmark(path, ground, lm, region, seed) {
-  const S = stationMaterials(), M = fm(), r = rng(seed), g = new THREE.Group();
+  const M = fm(), r = rng(seed), g = new THREE.Group();
   const at = (s, d) => { const p = path.world(s, d, 0); const f = new THREE.Group(); f.position.set(p.x, ground.height(s, d), p.z); f.rotation.y = -p.h; g.add(f); return f; };
-  const b = new Batch();
-  if (lm.type === 'kiln') {
-    const f = at(lm.s, lm.d);
-    b.add(cyl(1.4, 32, 16, 2.4), S.brick, 0, 16, 0); b.add(box(60, 4, 30), S.brick, 0, 2, 22);
-    for (let i = 0; i < 30; i++) b.add(box(3, 1.5, 1.5), S.brick, -25 + (i % 10) * 5, 0.75 + Math.floor(i / 10) * 1.5, -10);
-    b.build(f);
-  } else if (lm.type === 'gurdwara') {
-    const f = at(lm.s, lm.d);
-    b.add(box(26, 9, 26), S.plain, 0, 4.5, 0, 0, 0, 0, 1, 1, 1, C('#f5f3ee'));
-    b.add(new THREE.SphereGeometry(5.5, 24, 12, 0, PI * 2, 0, PI / 2), S.plain, 0, 9, 0, 0, 0, 0, 1, 1.3, 1, C('#e8b53a'));
-    b.add(new THREE.ConeGeometry(0.6, 3, 10), S.plain, 0, 17, 0, 0, 0, 0, 1, 1, 1, C('#e8b53a'));
-    for (const [x, z] of [[-11, -11], [11, -11], [11, 11], [-11, 11]]) { b.add(cyl(1.2, 3, 12), S.plain, x, 10.5, z, 0, 0, 0, 1, 1, 1, C('#f5f3ee')); b.add(new THREE.SphereGeometry(1.4, 12, 8, 0, PI * 2, 0, PI / 2), S.plain, x, 12, z, 0, 0, 0, 1, 1, 1, C('#e8b53a')); }
-    b.add(cyl(0.2, 24, 8), M.steel, 18, 12, 0);
-    b.build(f);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5), new THREE.MeshStandardMaterial({ color: 0xff8c1a, side: THREE.DoubleSide })); flag.material.userData.own = true; flag.position.set(18, 22.5, 2); flag.rotation.y = PI / 2; f.add(flag);
-  } else if (lm.type === 'watertower') {
-    const f = at(lm.s, lm.d);
-    for (const [x, z] of [[-3, -3], [3, -3], [3, 3], [-3, 3]]) b.add(cyl(0.35, 18, 8), M.concrete, x, 9, z);
-    b.add(cyl(5, 6, 20), M.concrete, 0, 21, 0); b.add(new THREE.ConeGeometry(5.2, 1.5, 20), M.concrete, 0, 24.7, 0);
-    b.build(f);
-  } else if (lm.type === 'pylons') {
+  if (lm.type === 'pylons') {
     const im = new THREE.InstancedMesh(PREFAB.pylon, VC, Math.floor(path.length / 280));
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
     for (let i = 0; i < im.count; i++) { const s = 140 + i * 280, p = path.world(s, lm.d, 0); q.setFromEuler(new THREE.Euler(0, -p.h, 0)); m4.compose(new V3(p.x, ground.height(s, lm.d), p.z), q, new V3(1, 1, 1)); im.setMatrixAt(i, m4); }
@@ -290,24 +271,7 @@ export function buildLandmark(path, ground, lm, region, seed) {
       for (let i = 0; i < im.count - 1; i++) for (let k = 0; k <= 8; k++) { const s = 140 + (i + k / 8) * 280, sag = 4 * (k / 8) * (1 - k / 8) * 5; const p = path.world(s, lm.d + dz, 0); pts.push(p.x, lerp(ground.height(140 + i * 280, lm.d), ground.height(140 + (i + 1) * 280, lm.d), k / 8) + up - 1.2 - sag, p.z); }
       const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.add(new THREE.Line(lg, WIRE));
     }
-  } else if (lm.type === 'fort') {
-    const f = at(lm.s, lm.d);
-    const hill = new THREE.Mesh(new THREE.ConeGeometry(160, 70, 24, 4), new THREE.MeshStandardMaterial({ color: 0x9c7a55, roughness: 1, flatShading: true })); hill.material.userData.own = true; hill.position.y = 25; f.add(hill);
-    const top = 58;
-    for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2, a2 = (i + 1) / 10 * PI * 2, R = 52; const p1 = new V3(Math.cos(a) * R, top, Math.sin(a) * R), p2 = new V3(Math.cos(a2) * R, top, Math.sin(a2) * R); const len = p1.distanceTo(p2); const mid = p1.clone().add(p2).multiplyScalar(0.5);
-      b.add(box(len, 10, 3), S.plain, mid.x, top + 5, mid.z, 0, -Math.atan2(p2.z - p1.z, p2.x - p1.x), 0, 1, 1, 1, C('#c9a074'));
-      for (let k = 0; k < 8; k++) { const t = k / 8; b.add(box(1.4, 1.4, 3.2), S.plain, lerp(p1.x, p2.x, t), top + 10.7, lerp(p1.z, p2.z, t), 0, -Math.atan2(p2.z - p1.z, p2.x - p1.x), 0, 1, 1, 1, C('#c9a074')); }
-      b.add(cyl(5, 14, 14), S.plain, p1.x, top + 7, p1.z, 0, 0, 0, 1, 1, 1, C('#bf9468'));
-    }
-    b.add(box(30, 16, 22), S.plain, 0, top + 8, 0, 0, 0, 0, 1, 1, 1, C('#d8b48a'));
-    for (const x of [-10, 0, 10]) b.add(new THREE.SphereGeometry(3, 12, 6, 0, PI * 2, 0, PI / 2), S.plain, x, top + 16, 0, 0, 0, 0, 1, 1, 1, C('#e8c9a0'));
-    b.build(f);
-  } else if (lm.type === 'chhatri' || lm.type === 'temple') {
-    const f = at(lm.s, lm.d); const col = lm.type === 'temple' ? C('#efe6d8') : C('#e3c59a');
-    b.add(box(14, 1.5, 14), S.plain, 0, 0.75, 0, 0, 0, 0, 1, 1, 1, col);
-    if (lm.type === 'temple') { b.add(box(8, 6, 8), S.plain, 0, 4.5, 0, 0, 0, 0, 1, 1, 1, col); for (let i = 0; i < 5; i++) b.add(new THREE.CylinderGeometry(3.6 - i * 0.7, 4 - i * 0.7, 2.2, 8), S.plain, 0, 8.5 + i * 2.1, 0, 0, 0, 0, 1, 1, 1, col); b.add(new THREE.ConeGeometry(0.4, 2, 8), S.plain, 0, 19.5, 0, 0, 0, 0, 1, 1, 1, C('#d4a017')); }
-    else { for (const [x, z] of [[-4, -4], [4, -4], [4, 4], [-4, 4]]) b.add(cyl(0.4, 6, 8), S.plain, x, 4.5, z, 0, 0, 0, 1, 1, 1, col); b.add(box(10, 0.8, 10), S.plain, 0, 7.8, 0, 0, 0, 0, 1, 1, 1, col); b.add(new THREE.SphereGeometry(4.4, 16, 8, 0, PI * 2, 0, PI / 2), S.plain, 0, 8.2, 0, 0, 0, 0, 1, 1, 1, col); }
-    b.build(f);
+  
   } else if (lm.type === 'windmills') {
     const blades = [];
     for (let i = 0; i < 6; i++) {
@@ -317,61 +281,7 @@ export function buildLandmark(path, ground, lm, region, seed) {
       const hg = new THREE.Group(); hb.build(hg); hub.add(hg); hg.rotation.x = r() * 6; blades.push(hg);
     }
     g.userData.spin = blades;
-  } else if (lm.type === 'dam') {
-    const f = at(lm.s, lm.d); b.add(box(260, 40, 14), M.concrete, 0, 20, 0); for (let i = 0; i < 8; i++) b.add(box(6, 42, 16), M.concrete, -105 + i * 30, 21, 0); b.build(f);
-  } else if (lm.type === 'lighthouse') {
-    const f = at(lm.s, lm.d);
-    b.add(cyl(6.5, 4, 16, 7.2), M.stone, 0, 2, 0);
-    for (let i = 0; i < 6; i++) {
-      b.add(cyl(3.8 - i * 0.25, 5, 20, 4.05 - i * 0.25), i % 2 ? M.red : M.white, 0, 6.5 + i * 5, 0);
-    }
-    b.add(cyl(3.2, 1.0, 20), M.black, 0, 34.5, 0);
-    b.add(cyl(2.0, 3.2, 16), M.yellow, 0, 36.6, 0);
-    b.add(new THREE.SphereGeometry(2.1, 16, 8, 0, PI * 2, 0, PI / 2), M.red, 0, 38.2, 0);
-    b.build(f);
-  } else if (lm.type === 'coastfort') {
-    const f = at(lm.s, lm.d);
-    const latMat = S.plain;
-    for (let i = 0; i < 8; i++) {
-      const a0 = i / 8 * PI * 2, a1 = (i + 1) / 8 * PI * 2, R = 36;
-      const p1 = new V3(Math.cos(a0) * R, 0, Math.sin(a0) * R), p2 = new V3(Math.cos(a1) * R, 0, Math.sin(a1) * R);
-      const len = p1.distanceTo(p2), mid = p1.clone().add(p2).multiplyScalar(0.5);
-      b.add(box(len, 14, 3.2), latMat, mid.x, 4.0, mid.z, 0, -Math.atan2(p2.z - p1.z, p2.x - p1.x), 0, 1, 1, 1, C('#7e3d29'));
-      b.add(cyl(4.4, 16, 12), latMat, p1.x, 5.0, p1.z, 0, 0, 0, 1, 1, 1, C('#6c3120'));
-    }
-    b.add(box(16, 12, 14), latMat, 0, 3.0, 0, 0, 0, 0, 1, 1, 1, C('#8c4530'));
-    b.build(f);
-  } else if (lm.type === 'monastery') {
-    const f = at(lm.s, lm.d);
-    b.add(box(24, 6.5, 20), M.stone, 0, -0.25, 0);
-    b.add(box(20, 7, 15), S.plain, 0, 6.5, 0, 0, 0, 0, 1, 1, 1, C('#f4efe4'));
-    b.add(box(20.4, 1.2, 15.4), S.plain, 0, 9.6, 0, 0, 0, 0, 1, 1, 1, C('#7d1e1e'));
-    b.add(box(12, 4.5, 9), S.plain, 0, 12.25, 0, 0, 0, 0, 1, 1, 1, C('#f4efe4'));
-    b.add(new THREE.ConeGeometry(7.2, 3.4, 4), S.plain, 0, 16.2, 0, 0, PI / 4, 0, 1, 1, 1, C('#d4a017'));
-    b.add(cyl(0.12, 12, 6), M.steel, 13, 6, 6);
-    b.build(f);
-  } else if (lm.type === 'ghatsteps') {
-    const f = at(lm.s, lm.d);
-    // Solid masonry retaining plinth & riverbank terraces leading into an adjacent riverfront ghat water basin
-    b.add(box(98, 6.5, 34), M.stone, 0, -2.5, 1.0);
-    for (let i = 0; i < 9; i++) {
-      const hStep = 0.8 + i * 0.65;
-      b.add(box(94, hStep + 2.0, 3.6), S.plain, 0, (hStep - 2.0) / 2, -14 + i * 3.2, 0, 0, 0, 1, 1, 1, C('#d6bf9b'));
-    }
-    b.add(box(96, 7.6, 12), S.plain, 0, 2.2, 16.5, 0, 0, 0, 1, 1, 1, C('#cbb38d'));
-    for (const sx of [-48, 48]) b.add(box(2.4, 7.8, 36), M.stone, sx, 2.4, 2);
-    for (const x of [-32, 0, 32]) {
-      b.add(box(6.5, 0.8, 6.5), M.stone, x, 6.2, 14);
-      for (const [cx, cz] of [[-2.4, -2.4], [2.4, -2.4], [2.4, 2.4], [-2.4, 2.4]]) b.add(cyl(0.28, 4.6, 8), S.plain, x + cx, 8.9, 14 + cz, 0, 0, 0, 1, 1, 1, C('#e3c59a'));
-      b.add(new THREE.SphereGeometry(3.2, 12, 6, 0, PI * 2, 0, PI / 2), S.plain, x, 11.3, 14, 0, 0, 0, 1, 1, 1, C('#d8b48a'));
-      b.add(new THREE.ConeGeometry(0.35, 1.2, 8), S.plain, x, 15.0, 14, 0, 0, 0, 1, 1, 1, C('#d4a017'));
-    }
-    b.build(f);
-    // Sandy embankment & sacred ghat river water flush against the lower steps
-    const bank = new THREE.Mesh(new THREE.PlaneGeometry(140, 84), new THREE.MeshStandardMaterial({ color: 0xb99e74, roughness: 1 }));
-    bank.material.userData.own = true; bank.rotation.x = -PI / 2; bank.position.set(0, 0.04, -46); f.add(bank);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(132, 72), M.water);
-    water.rotation.x = -PI / 2; water.position.set(0, 0.14, -48); water.receiveShadow = true; f.add(water);
+  
   }
   return g;
 }
