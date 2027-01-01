@@ -16,9 +16,15 @@ const hash = (s,n) => { const v = Math.sin(Math.round(s)*12.9898+n*78.233)*43758
 export function planWays(route,path,stations) {
   if (route.real) return;
   for (const br of route.bridges || []) { const W = {route,path,stations}; WAYS.set(br,W);
+    br.gorge = gorgeOf(route,br); // a viaduct in the hills: half the width of the stream at the bottom of its ravine, else 0
     if (br.type!=='canal' && !br.town && !/viaduct/.test(br.type)) { // the water of a river that reaches the sea within sight is the sea's own, the bridge stands that low
       for (let d=-600;d<=600;d+=40) if (coastalShoreDist(route,route.region,br.own ? br.s+br.own.C[Math.round(d/10)+HALF] : crossing(br,d).center,d,stations)>-10) { br.depth = Math.min(br.depth,2.1-SEA_DEPTH-.25); break; } }
   }
+}
+// Viaducts stand over dry ravines with a mountain stream at the bottom, never over a lake as wide as the bridge (Sona, 1 Jan 2027, Barog gallery).
+function gorgeOf(route,br) {
+  if (br.own || br.type==='canal') return 0; const hill = /himalaya|foothill/.test(route.biomes?.length ? dominantRegionAt(route,br.s) : route.region);
+  return /viaduct/.test(br.type) || hill && br.depth>=16 ? hill && br.len>250 ? 13 : 4.5+3.5*hash(br.s,11) : 0;
 }
 export function wayOf(br) {
   const W = WAYS.get(br); if (!W || W.lv) return W || null;
@@ -47,7 +53,7 @@ export function streamLevel(br,d,path) {
 }
 // The same for the bed (its lowest part), and how the bank rises from it, metres from the edge of the water
 export const bedLevel = (br,d,path) => { const W = wayOf(br), rise = br.type==='canal'?1.3:2.1; return W && (W.sea || !br.fall) ? pick(W.lv,d)-rise : br.fall ? fallAt(br,d) : path.at(br.s,{}).y-br.depth; };
-export const bankRise = (br,bank) => br.type==='canal' ? 2.25*(WAYS.get(br)?.paved ? smooth(-2.2,3.6,bank) : smooth(-7,5,bank)) : 3.6*smooth(-7,5,bank);
+export const bankRise = (br,bank) => br.type==='canal' ? 2.25*(WAYS.get(br)?.paved ? smooth(-2.2,3.6,bank) : smooth(-7,5,bank)) : 3.6*smooth(-7,5,bank)-(br.gorge ? 1.7*(1-smooth(-5,2,bank)) : 0);
 // half the length of line that the water of a bridge and its banks may touch
 export const wayReach = (br) => { if (br.own) return Math.max(br.own.far+30,br.len*.5+20); const W = br.type==='canal' && wayOf(br); return W ? W.far+W.wide*2.3 : br.len*.78; };
 export function crossing(br,d,plain=false) {
@@ -55,6 +61,7 @@ export function crossing(br,d,plain=false) {
   const canal = br.type === 'canal', t = smooth(18,180,Math.abs(d));
   const bend = canal ? 0 : t*(Math.sin(d/88)*.16 + Math.sin(d/46)*.045)*Math.min(255,br.len);
   const width = canal ? 9 : br.len*(.31 + t*(.055*Math.sin(d/67)+.024*Math.cos(d/23)));
+  if (br.gorge) return {center:br.s+bend,width:br.gorge*(1+.2*Math.sin(d/31)+.13*Math.sin(d/12))*(1+smooth(260,540,Math.abs(d)))};
   return {center:br.s+bend,width:br.fall ? width*(1-.6*smooth(8,70,br.fall[0]-fallAt(br,d))) : width};
 }
 // The bed of a river that crosses the line in the hills goes down with its valley (br.fall, absolute heights every 20 m, made by Ground.fall):

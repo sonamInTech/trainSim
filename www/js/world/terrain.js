@@ -134,7 +134,7 @@ export class Ground {
     for (const r of this.roads) for (const br of this.bridges) {
       if (br.s < r[0] + 10 || br.s > r[1] - 10) continue;
       const wet = crossing(br,r[2]), own = br.type === 'canal' && wayOf(br), c = own ? wet.center : br.s; // over a small water the bridge stands where the water is
-      const half = own ? wet.width + 9 : wet.width + Math.abs(wet.center-br.s) + 7, reach = own ? half + 46 : (br.len * 0.5 + 25) * 1.35;
+      const half = own ? wet.width + 9 : (br.gorge ? br.len * 0.42 : wet.width) + Math.abs(wet.center-br.s) + 7, reach = own ? half + 46 : (br.len * 0.5 + 25) * 1.35;
       const y = Math.max(this.height(c - reach, r[2]), this.height(c + reach, r[2])) + 0.35;
       this.decks.push({ s0: c - half, s1: c + half, a: c - reach, b: c + reach, d: r[2], y, br });
     }
@@ -231,7 +231,7 @@ export class Ground {
   }
   // the way a river takes down its valley on both sides of the bridge: never up again, first gently and nowhere steeper than one in four and a half, or the water ends in a brow
   fall(br) {
-    const y = this.path.at(br.s, {}).y - br.depth, F = new Float32Array(1 + 2 * FALL).fill(y); if (wayOf(br)?.sea) { br.fall = F; return; } this.bare = true; for (const g of [0, 1]) for (let i = 4; i < FALL; i++) { const d = (g ? 1 : -1) * i * 20, a = F[g * FALL + i]; F[g * FALL + i + 1] = Math.max(a - Math.min(4.5, (i - 4) * 0.35), Math.min(a, this.height(crossing(br, d).center, d) - 2)); } this.bare = false; br.fall = F;
+    const y = this.path.at(br.s, {}).y - br.depth, F = new Float32Array(1 + 2 * FALL).fill(y); if (wayOf(br)?.sea) { br.fall = F; return; } this.bare = true; const high = br.gorge ? (this.height(crossing(br, 220).center, 220) > this.height(crossing(br, -220).center, -220) ? 1 : 0) : -1; /* the stream of a ravine comes down from the higher side */ for (const g of [0, 1]) for (let i = 4; i < FALL; i++) { const d = (g ? 1 : -1) * i * 20, a = F[g * FALL + i]; if (g === high) { F[g * FALL + i + 1] = a + clamp(this.height(crossing(br, d).center, d) - 7 - a, 0, Math.min(3, (i - 3) * 0.4)); continue; } F[g * FALL + i + 1] = Math.max(a - Math.min(4.5, (i - 4) * 0.35), Math.min(a, this.height(crossing(br, d).center, d) - 2)); } this.bare = false; br.fall = F;
   }
   // height of the ground at track frame (s, d)
   // level ground of a temple, fort or kiln (`pads`, made by planSights in sights.js); roads, rails and water have the last word
@@ -298,12 +298,12 @@ export class Ground {
         const {center,width} = crossing(br,d);
         const bank = Math.abs(s-center)-width;
         if (this.bare) break; if (!br.fall && (br.type!=='canal' || br.own)) this.fall(br); const level = bedLevel(br,d,this.path);
-        const slope = br.town ? 12 : Math.max(Math.min(55, Math.max(10,br.len*.17)) + 48*smooth(70,260,Math.abs(d)), this.hilly ? Math.min(260, Math.abs(nat-level)*1.8) * smooth(14,60,Math.abs(d)) : 0); // a deep valley is a wide one
+        const slope = br.town ? 12 : Math.max(br.gorge ? br.len*.5-br.gorge-9 : 0, Math.min(55, Math.max(10,br.len*.17)) + 48*smooth(70,260,Math.abs(d)), this.hilly ? Math.min(260, Math.abs(nat-level)*1.8) * smooth(14,60,Math.abs(d)) : 0); // a deep valley is a wide one
         if (bank>8+slope) continue;
         const bed = level + bankRise(br,bank);
         const cut = 1-smooth(5,8+slope,bank);
         nat = lerp(nat,bed,cut);
-        pin *= 1-cut*(1-smooth(br.len*.4,br.len*.5,Math.abs(s-br.s)));
+        pin *= br.gorge ? smooth(br.len*.44,br.len*.5,Math.abs(s-br.s)) : 1-cut*(1-smooth(br.len*.4,br.len*.5,Math.abs(s-br.s)));
       }
     }
     let h = pin > 0 ? lerp(nat, form, clamp(pin, 0, 1)) : nat;
@@ -371,11 +371,11 @@ export function* terrainChunkGen(ground, s0, s1, mat) {
   for (const c of ground.canals) for (const [a,b] of [[c.a,c.b],...c.gaps]) {
     for (const e of [a,b]) if (e>s0 && e<s1 && !rowS.includes(e)) rowS.push(e);
   }
-  if (!ground.lite) for (const b of ground.bridges) if ((b.type === 'canal' || b.own) && wayOf(b)) for (let s = s0 + 4; s < s1; s += 8) if ((b.own ? b.own.edge.some(([p, q]) => s - b.s > p && s - b.s < q) : Math.abs(s - b.s) < wayReach(b) + 12) && !rowS.some((q) => Math.abs(q - s) < 1)) rowS.push(s); // small waters have narrow banks
+  if (!ground.lite) for (const b of ground.bridges) if ((b.type === 'canal' || b.own || b.gorge) && wayOf(b)) for (let s = s0 + 4; s < s1; s += 8) if ((b.gorge ? Math.abs(s - b.s) < Math.min(255, b.len) * 0.21 + b.gorge * 1.4 + 14 : b.own ? b.own.edge.some(([p, q]) => s - b.s > p && s - b.s < q) : Math.abs(s - b.s) < wayReach(b) + 12) && !rowS.some((q) => Math.abs(q - s) < 1)) rowS.push(s); // small waters have narrow banks
   rowS.sort((a, b) => a - b); const rows = rowS.length;
   const beach=new Float32Array(rows*cols+rows*2), town = (ground.route._maps || []).some((f) => f.zone.s1 > s0 && f.zone.s0 < s1) ? new Float32Array((rows * cols + rows * 2) * 4) : null, tone = [0, 0, 0, 1];
   const back = rows * 2, pos = new Float32Array((rows * cols + back) * 3), uv = new Float32Array((rows * cols + back) * 2), col = new Float32Array((rows * cols + back) * 3); // back: see below
-  const p = {}, ways = ground.route && !ground.route.real ? ground.bridges.filter((b) => { const W = b.type === 'canal' || b.own ? wayOf(b) : null; return W && !W.paved && s1 > b.s - wayReach(b) - 8 && s0 < b.s + wayReach(b) + 8; }) : [];
+  const p = {}, ways = ground.route && !ground.route.real ? ground.bridges.filter((b) => { const W = b.type === 'canal' || b.own || b.gorge ? wayOf(b) : null; return W && !W.paved && s1 > b.s - wayReach(b) - 8 && s0 < b.s + wayReach(b) + 8; }) : [];
   const base = (ground.region === 'ghats' || ground.region === 'konkan') ? [0.82, 0.9, 0.78] : ground.region === 'himalaya' ? [0.76, 0.84, 0.76] : ground.region === 'rajasthan' ? [1, 0.97, 0.92] : [0.92, 0.95, 0.88];
   for (let r = 0; r < rows; r++) {
     if (r % 3 === 2) yield;

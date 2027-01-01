@@ -301,6 +301,12 @@ if (mine(0)) {
   }
   const mountain=ROUTES.himalaya, pathM=new Path(mountain);
   const hills=new Ground(mountain,pathM,buildLayout(mountain,pathM));
+  // a viaduct in the hills crosses a ravine with a narrow stream, never a lake (Sona, 1 Jan 2027, Barog gallery)
+  for(const br of mountain.bridges) {
+    hills.fall(br); const u=crossing(br,0), low=pathM.at(br.s,{}).y-br.depth, at=(k) => hills.height(br.s+br.len*k,12);
+    if (!br.gorge || u.width>14) throw Error(`${br.name} stands over water ${Math.round(u.width*2)} m wide`);
+    if (!(at(0)<low+1 && at(.25)>low+4 && at(.4)>at(.25) && at(-.4)>at(-.25) && at(-.25)>low+4)) throw Error(`${br.name}: no ravine below it`);
+  }
   for(const bench of hills.benches) for(const side of [-1,1]) {
     for(let d=46;d<=92;d+=2) {
       const rise=hills.height(bench.s,side*d)-hills.height(bench.s,side*(d-2));

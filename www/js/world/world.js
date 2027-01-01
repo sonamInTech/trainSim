@@ -266,7 +266,7 @@ export class World {
     for (const [a, b, rd] of this.route.roads) if (s > a - 4 && s < b + 4 && Math.abs(d - rd) < 4.6) return true;
     for (const c of this.route.crossings) if (Math.abs(s - c) < 5.5 && ad < 165) return true;
     if (!this.land && ad < 30) for (const lc of this.layout.crossings) if (Math.abs(s - lc.s) < 26 && gateHas(gatePlan(this, lc), s, d, 0.4)) return true;
-    for (const br of this.route.bridges) if (Math.abs(s - br.s) < br.len / 2 + 8 && (this.land || br.type !== 'canal' || ad < 22)) return true;
+    for (const br of this.route.bridges) if (Math.abs(s - br.s) < br.len / 2 + 8 && (this.land || br.type !== 'canal' || ad < 22) && !(br.gorge && ad > 7)) return true;
     if (T.length && !over && this.ground.onCut(s, d)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 70 && Math.abs(d - vd) < 56) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 42 && Math.abs(d - hd) < 34) return true;
