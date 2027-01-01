@@ -55,6 +55,7 @@ import { TownLand } from './townLand.js';
 import { Yards } from './yardTracks.js';
 import { townMapAt } from './townMap.js';
 import { buildSuburb } from './suburb.js';
+import { ductGen } from './duct.js';
 import { flyoverPose, raisedPose, cityR0, flyoverFoot } from './flyover.js';
 import { setInteriorLights } from '../lib/materials.js';
 import { Walkers, Smoke, Birds as LifeBirds, crowd, dressPerson, dressAnimal, personKind, bodyFor, MODE, HUMAN_KINDS, NIGHT, trainSeg } from './life.js';
@@ -227,6 +228,7 @@ export class World {
     if (!R.real) for (const rg of buildRegionalEnvironmentChunk(this, s0, s1, i * 9719 + 41, (s, d) => this.avoid(s, d), dyn)) g.add(rg);
     yield;
     yield* this.lifeChunk(i, s0, s1, g, dyn, towns); yield;
+    if (this.land?.duct && inside(this.land.duct.s)) { const L = this.land, near = (x, z) => { const q = L.near(x, z); return Math.min(L.roads.hit(x, z), q ? Math.min(this.net.nearTrack(q.s, q.d), this.yards ? this.yards.at(q.s, q.d, 6) : 99) - 1.7 : 99); }; g.add(yield* ductGen(L.duct, (x, z) => L.surface(x, z), near)); yield; }
     R.landmarks.forEach((lm, k) => { if (lm.type === 'waterfall') return; if (inside(lm.s) || (lm.type === 'pylons' && i === 0)) { const lg = buildLandmark(P, this.ground, lm, this.region === 'grand' ? dominantRegionAt(R, lm.s) : this.region, k + 3); g.add(lg);
       if (lm.type === 'kiln') { const p = P.world(lm.s, lm.d, 0); const e = { pos: new V3(p.x, this.ground.height(lm.s, lm.d) + 32.5, p.z), rate: 7, spread: 1.2, rise: 2.6, s0: 3, s1: 16, life: 14, alpha: 0.45, shade: 0.28 }; this.smoke.emitters.add(e); dyn.push(['smoke', e]); } if (lg.userData.spin) { this.anim.push(lg); dyn.push(['anim', lg]); } } });
     if ((R.tunnels || []).some((t) => t.s1 > s0 && t.s0 < s1)) for (const c of g.children) if (c.userData.bore) c.traverse((o) => { o.userData.bore = true; }); /* see cull.js */
@@ -237,7 +239,7 @@ export class World {
     const R = this.route, P = this.path, br = R.bridges[k], own = !R.real; const G = R.real && (yield* greatBridgeGen(P, this.ground, br)); if (G) { this.nearParts(G, key); g.add(G); yield; return; }
     const y = P.at(br.s, {}).y - br.depth; if (own && br.type !== 'canal' && !br.fall) this.ground.fall(br); if (own) g.add(crossingWater(P, br, featureMats().river));
     const wet = own && !/viaduct/.test(br.type) ? y + (br.type === 'canal' ? 1.3 : 2.1) : null, rd = this.land && this.land.roads;
-    const bg = yield* railBridgeGen(P, this.ground, br, { net: this.net, electrified: this.net.wire, water: wet, roads: rd, number: k + 1, free: (s, d) => Math.min(this.net.nearTrack(s, d), this.yards ? this.yards.at(s, d, 6) : 99) }); this.nearParts(bg, key); g.add(bg); yield;
+    const bg = yield* railBridgeGen(P, this.ground, br, { net: this.net, electrified: this.net.wire, water: wet, roads: rd, number: k + 1, gaps: R.bridges.reduce((o, b) => { if (b !== br) { const e = (b.len + br.len) / 2; if (b.s < br.s) o[0] = Math.min(o[0], br.s - b.s - e); else o[1] = Math.min(o[1], b.s - br.s - e); } return o; }, [1e9, 1e9]), free: (s, d) => Math.min(this.net.nearTrack(s, d), this.yards ? this.yards.at(s, d, 6) : 99) }); this.nearParts(bg, key); g.add(bg); yield;
   }
   // A bridge longer than a chunk stands from the moment its first end comes into reach until the train has left its last end behind. It hung
   // on the chunk of its middle before, and the Chenab bridge vanished under the train (Sona, 31 Dec 2026).

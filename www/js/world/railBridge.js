@@ -88,7 +88,7 @@ function bowSpan(K, L, tracks, lo, hi, { C, rail }) {
 /* ---- arches of stone or brick, between x0 and x1 along the line ---- */
 const FACE = 3.3; // outer face of the masonry from the outermost track
 // one opening in a wall of masonry that reaches from y0 (springing or ground) to y1. T: thickness of the pier halves left and right
-function archBay(K, M, x0, x1, T, y1, crown, rise, z0, z1, C, { N = 12, ring = 0.62, foot = -1e9, dress = null } = {}) {
+export function archBay(K, M, x0, x1, T, y1, crown, rise, z0, z1, C, { N = 12, ring = 0.62, foot = -1e9, dress = null } = {}) {
   const xa = x0 + T, xb = x1 - T, c = (xa + xb) / 2, R = (xb - xa) / 2, ys = crown - rise, A = (k) => { const t = Math.PI * (1 - k / N), x = c + Math.cos(t) * R, y = ys + Math.sin(t) * rise, nx = Math.cos(t) / R, ny = Math.sin(t) / rise, l = Math.hypot(nx, ny); return [x, y, nx / l, ny / l]; }, S = dress || mul(C, 1.12), per = M.userData.per, soot = mul(C, 0.72);
   let arc = 0; for (let k = 0; k < N; k++) {
     const [ax, ay, anx, any] = A(k), [bx, by, bnx, bny] = A(k + 1), l = Math.hypot(bx - ax, by - ay); K.quad(M, [ax, ay, z0], [bx, by, z0], [bx, by, z1], [ax, ay, z1], soot, [arc * per, (arc + l) * per, z0 * per, z1 * per], [[-anx, -any, 0], [-bnx, -bny, 0], [-bnx, -bny, 0], [-anx, -any, 0]]);
@@ -147,7 +147,7 @@ export function bridgePlan(path, ground, br, { net = null, roads = null } = {}) 
   return { a, z, lo, hi, W0, W1, wings, on, fixed, Lm, main: spans.filter((q) => q.kind === kind).length, spans, cuts: [a, ...spans.map((q) => q.s1)], piers: spans.slice(1).map((q) => q.s0) };
 }
 // The whole bridge. net: which tracks cross it; water: height of the river; roads: the roads of a real line, no pier stands on one
-export function* railBridgeGen(path, ground, br, { net = null, electrified = true, water = null, roads = null, number = 0, free = null } = {}) {
+export function* railBridgeGen(path, ground, br, { net = null, electrified = true, water = null, roads = null, number = 0, free = null, gaps = null } = {}) { // gaps: metres to the bridges before and after it
   const g = new THREE.Group(); g.name = 'railway bridge'; const { a, z, lo, hi, W0, W1, wings, on, fixed, Lm, main, spans, cuts } = bridgePlan(path, ground, br, { net, roads }), n = spans.length, kind = br.kind, open = kind === 'truss' || kind === 'deck' || kind === 'plate', Q = civil();
   const P = PAINTS[br.paint] || PAINTS.silver, make = br.pier || 'stone', C = make === 'conc' ? CONC : make === 'brick' ? BRICK : STONES[br.stone] || STONES.buff, rail = br.paint === 'silver' || !open ? PAINTS.silver : mul(P, 0.95), f = {}, v = new V3();
   const G = (s, d) => ground.height(s, d) - path.at(s, f).y, low = (s, w) => { let m = 1e9; for (const d of [lo - w, (lo + hi) / 2, hi + w]) for (const o of [-1.5, 1.5]) m = Math.min(m, G(s + o, d)); return m; };
@@ -165,7 +165,7 @@ export function* railBridgeGen(path, ground, br, { net = null, electrified = tru
 
   /* abutments */
   const arch = kind === 'arch' || kind === 'gallery', T = kind === 'gallery' ? 0.75 : clamp(Lm * 0.085, 0.75, 1.5), y0top = -0.72, rise = Math.min(Lm / 2 - T, Math.max(1.2, (br.depth - 1.7) * 0.6)), crown = y0top - (kind === 'gallery' ? 0.8 : 0.95), M = Q[make === 'conc' ? 'conc' : make], wet = (s, w) => (water !== null ? water - path.at(s, f).y : low(s, w) + 0.2);
-  const backs = []; for (const side of [-1, 1]) { const e = side < 0 ? a : z, wide = on(spans[side < 0 ? 0 : n - 1]), aLo = wide && W0 < lo - EDGE ? W0 + EDGE : lo, aHi = wide && W1 > hi + EDGE ? W1 - EDGE : hi; let back = 3.5, bottom = low(e, 4.4); for (let u = 0; u <= 36; u += 2) { if (side < 0 ? br.from : br.more) { back = 0; break; } const h = Math.min(G(e + side * u, aLo - 4.8), G(e + side * u, aHi + 4.8)); bottom = Math.min(bottom, h); if (h > -1.05 && u > 1) break; back = Math.max(3.5, u + 2); } backs.push(back); if (!back) continue; // the next length of a long bridge follows
+  const backs = []; for (const side of [-1, 1]) { const e = side < 0 ? a : z, wide = on(spans[side < 0 ? 0 : n - 1]), aLo = wide && W0 < lo - EDGE ? W0 + EDGE : lo, aHi = wide && W1 > hi + EDGE ? W1 - EDGE : hi; let back = 3.5, bottom = low(e, 4.4); for (let u = 0; u <= 36; u += 2) { if (side < 0 ? br.from : br.more) { back = 0; break; } const h = Math.min(G(e + side * u, aLo - 4.8), G(e + side * u, aHi + 4.8)); bottom = Math.min(bottom, h); if (h > -1.05 && u > 1) break; back = Math.max(3.5, u + 2); } if (back && gaps) back = Math.min(back, Math.max(1, gaps[side < 0 ? 0 : 1] / 2)); /* never across the opening of the next bridge */ backs.push(back); if (!back) continue; // the next length of a long bridge follows
     const own = spans[side < 0 ? 0 : n - 1]; K.along(path, e); abutment(K, { lo: aLo, hi: aHi, y1: arch ? crown - rise : top(own), half: arch ? FACE : kind === 'truss' ? 4 : EDGE, make: make === 'conc' ? 'conc' : make, C, side, back, low: bottom, floorY: arch ? y0top : -0.5, seat: arch ? 0 : open ? 1.15 : 0.6, gate: own.kind === 'deck', stop: open, land: arch ? null : (x, d) => G(e + x, d) }); yield; }
 
   /* piers */
