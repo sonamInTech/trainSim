@@ -17,7 +17,7 @@ export class Yards {
   level(h, x, z, r0 = 4.4, r1 = 14) { const e = this.near(x, z, r1); return e < r1 ? lerp(this.y - 0.67, h, smooth(r0, r1, e)) : h; }
 
   // runs: what layYard gave for one station; natural(s, d, x, z): level of the land there
-  *add(key, runs, natural) {
+  *add(key, runs, natural, road = null) {
     const path = this.path, net = this.net, S = { s0: 1e9, s1: -1e9, runs: [] }; let work = 0;
     const M = runs.map((r) => ({ src: r, on: r.on, e: r.e, k: r.k, n: r.P.length }));
     // never steeper than 1 in 66, or than the running line beside it where that climbs (the classic lines: 1 in 40)
@@ -43,6 +43,8 @@ export class Yards {
       for (let i = 0; i < n; i++) { let a = 0, k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { a += y[j]; k++; } R.Y[i] = a / k; }
       gentle(R);
     }
+    /* where a branch crosses a road on the level the two meet at one height: the bank of the track lay on the road */
+    if (road) for (const R of M) { yield; const n = R.n, C = []; for (let i = 0; i < n; i++) { if (R.G[i] < 9) continue; const y = road(R.X[i], R.Z[i]); if (y !== null && Math.abs(y - R.Y[i]) < 4) C.push([R.U[i], y + 0.03]); } for (const [u, y] of C) for (let i = 0; i < n; i++) { const r = Math.abs(R.U[i] - u) * 0.015; R.Y[i] = clamp(R.Y[i], y - r, y + r); } }
     for (const R of order) {
       yield; const n = R.n, half = R.e[0] === 'track' && R.e[1] === 'track' ? n >> 1 : n;
       for (const e of [0, 1]) { const j = e ? n - 1 : 0; let y = null; if (R.e[e] === 'line') y = path.at(R.S[j], P1).y; else if (R.e[e] === 'track' && M[R.on[e]]) { const f = foot(M[R.on[e]], R.X[j], R.Z[j]); if (f) y = lerp(M[R.on[e]].Y[f.i], M[R.on[e]].Y[f.i + 1], f.t); } if (y === null) continue; const dy = y - R.Y[j], m = Math.min(half, 26); for (let i = 0; i < m; i++) R.Y[e ? n - 1 - i : i] += dy * (0.5 + 0.5 * Math.cos(PI * i / m)); }

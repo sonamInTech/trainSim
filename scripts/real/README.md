@@ -76,4 +76,5 @@ Every station must reach a main road (class 0 to 2): `node ../audit-access.mjs r
 - `node doors.mjs real [CODE ...]` writes `data/real/doors.js` for the real lines (`REAL_WAYS`), `node doors.mjs lanes [line ...]` widens lanes in the sections.
   A road that has become wide and no longer fits past a yard or a track gets its old width back.
 - `WHERE=1 node ../audit-roads.mjs <line> > found.txt; node bends.mjs found.txt` rounds bends tighter than the road is wide.
+- `node ends.mjs found.txt` (same list) joins road ends that stop short of their junction or run past it.
 Then all audits: `audit-roads`, `audit-towns`, `audit-land`, `audit-gates`, `audit-bridges`, `audit-platforms`, `audit-tunnels`, `audit-wires`.
