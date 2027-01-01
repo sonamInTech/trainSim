@@ -196,7 +196,7 @@ export function groundTexture(region) {
       g.fillStyle = '#7e664b'; g.fillRect(0, V(-4.5), w, V(4.5) - V(-4.5));
     } else if (region === 'coalbelt') {
       g.fillStyle = '#5c574b'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 20000; i++) { g.fillStyle = r() > 0.45 ? 'rgba(25,25,28,.28)' : 'rgba(110,104,92,.2)'; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 4.5, 0, PI * 2); g.fill(); }
+      for (let i = 0; i < 26000; i++) { g.fillStyle = r() > 0.45 ? 'rgba(25,25,28,.15)' : 'rgba(110,104,92,.16)'; g.beginPath(); g.arc(r() * w, r() * h, 0.7 + r() * 1.7, 0, PI * 2); g.fill(); } /* small grains: bigger ones lay there as dark discs */
       for (let i = 0; i < 110; i++) { blot('30,30,34', .45, r() * w, r() * h, 14 + r() * 55, 7 + r() * 18, r() * PI); }
       g.fillStyle = '#4e4b47'; g.fillRect(0, V(-4.5), w, V(4.5) - V(-4.5));
     } else if (region === 'assam') {

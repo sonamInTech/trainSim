@@ -1,5 +1,5 @@
 import { sampleRoad } from './roadRibbon.js';
-import { planRivers, nearWater, riverChunk, crossingWater } from './waterways.js';
+import { planRivers, nearWater, riverChunk, crossingWater, crossing, wayOf } from './waterways.js';
 import {planTurn,sampleTurn} from './TownTurn.js';
 import {localClimate,weatherAt} from './env/RegionalClimate.js';
 import {strawTone} from './nature.js';
@@ -85,15 +85,16 @@ export class World {
     // a city goes up piece by piece: the old town round the station, then the suburbs, four or five blocks at a time
     this.townParts = this.route.real ? [] : this.townZones.flatMap((z) => { if (z.map) return []; const i = z.st.index, out = [{ id: i, zone: z, s0: z.c0, s1: z.c1, core: true }]; z.cross.forEach((list, e) => { for (let k = 0; k < list.length - 1; k += 4) { const c = list.slice(k, k + 5); if (c.length > 1) out.push({ id: `${i}s${e}${k}`, zone: z, s0: c[0][0], s1: c.at(-1)[0], cross: c, seed: i * 911 + e * 77 + k * 13 + 3 }); } }); return out; });
     this.hubs = this.townZones.map((z) => { const g = new THREE.Group(); g.userData = { roads: [], turns: new Set(), junctions: [], centerS: z.st.s, activity: 1, zone: z }; this.root.add(g); return g; }); // what the traffic knows of each city
-    // a Punjab distributary leaves each main canal and runs beside the line for a couple of km
+    // from some of the big canals of the plains a distributary leaves and runs beside the line for a couple of km
     this.canals = [];
     if (!this.route.real && (this.region === 'punjab' || this.region === 'gangetic' || this.region === 'grand')) for (const br of this.route.bridges) if (br.type === 'canal') {
-      const d = -38, a = br.s + 25, b = Math.min(br.s + 2600, this.path.length - 50), gaps = [];
+      const W = wayOf(br), q = Math.round(br.s / 50); if (W && (!W.paved || q % 5 > 2)) continue;
+      const d = -38, { center: c0, width: w0 } = crossing(br, d), a = c0 + w0 + 16, b = Math.min(br.s + 900 + (q * 7) % 9 * 210, this.path.length - 50), gaps = [];
       for (const z of this.townZones) gaps.push([z.s0 - 40, z.s1 + 40]);
       for (const c of this.route.crossings) gaps.push([c - 14, c + 14]);
       for (const [ra, rb, rd] of this.route.roads) if (Math.abs(rd - d) < 14) gaps.push([ra - 10, rb + 10]);
       for (const o of this.route.bridges) if (o !== br) gaps.push([o.s - o.len / 2 - 20, o.s + o.len / 2 + 20]);
-      if (b > a + 200) this.canals.push({ a, b, d, gaps:gaps.sort((x,y)=>x[0]-y[0]), m: gaps.some(([p, q]) => p < a + 12 && q > a - 18) ? 0 : br.s + 8, drop: this.path.at(a, {}).y - 0.96 - (this.path.at(br.s, {}).y - br.depth + 1.3) });
+      if (b > a + 200) this.canals.push({ a, b, d, tint: W?.tint, gaps:gaps.sort((x,y)=>x[0]-y[0]), m: gaps.some(([p, q]) => p < a + 12 && q > a - 18) ? 0 : c0 + w0 - 1, drop: this.path.at(a, {}).y - 0.96 - (this.path.at(br.s, {}).y - br.depth + 1.3) });
     }
     this.ground.canals = this.canals;
     // Named waterfalls and extra scenic falls share one streamable model.
@@ -185,7 +186,7 @@ export class World {
     for (const st of this.layout.stations) if (s > st.s0 - 60 && s < st.s1 + 60 && (this.land ? d > stationLand(st)[0] - 8 && d < stationLand(st)[1] + 6 : d > -leftReach(st) - 60 && d < Math.max(70, (st.rightMax || 9.5) + 12))) return true;
     for (const [a, b, rd] of this.route.roads) if (s > a && s < b && Math.abs(d - rd) < 9) return true;
     for (const c of this.route.crossings) if (Math.abs(s - c) < 10 || Math.abs(s - c) < 18 && ad < 28) return true;
-    for (const br of this.route.bridges) if (Math.abs(s - br.s) < (br.type === 'canal' ? 12 : br.len * 0.35)) return true;
+    for (const br of this.route.bridges) if (Math.abs(s - br.s) < (br.type === 'canal' ? 12 : br.len * 0.35) && (this.land || br.type !== 'canal' || ad < 40)) return true;
     if (T.length && !over && this.ground.onCut(s, d)) return true; // the cuttings; the hill over the bore takes trees
     for (const lm of this.route.landmarks) if (lm.type !== 'pylons' && Math.abs(s - lm.s) < (lm.type === 'fort' ? 220 : 70) && Math.abs(d - lm.d) < (lm.type === 'fort' ? 220 : 70)) return true;
     if (coastalShoreDist(this.route, this.region, s, d, this.layout && this.layout.stations) > -42) return true;
@@ -237,7 +238,7 @@ export class World {
   // one railway bridge, see railBridge.js; the greatest ones are in greatBridges.js
   *bridgeGen(k, g, key) {
     const R = this.route, P = this.path, br = R.bridges[k], own = !R.real; const G = R.real && (yield* greatBridgeGen(P, this.ground, br)); if (G) { this.nearParts(G, key); g.add(G); yield; return; }
-    const y = P.at(br.s, {}).y - br.depth; if (own && br.type !== 'canal' && !br.fall) this.ground.fall(br); if (own) g.add(crossingWater(P, br, featureMats().river));
+    const y = P.at(br.s, {}).y - br.depth; if (own && br.type !== 'canal' && !br.fall) this.ground.fall(br); if (own) g.add(crossingWater(P, br, featureMats().stream));
     const wet = own && !/viaduct/.test(br.type) ? y + (br.type === 'canal' ? 1.3 : 2.1) : null, rd = this.land && this.land.roads;
     const bg = yield* railBridgeGen(P, this.ground, br, { net: this.net, electrified: this.net.wire, water: wet, roads: rd, number: k + 1, gaps: R.bridges.reduce((o, b) => { if (b !== br) { const e = (b.len + br.len) / 2; if (b.s < br.s) o[0] = Math.min(o[0], br.s - b.s - e); else o[1] = Math.min(o[1], b.s - br.s - e); } return o; }, [1e9, 1e9]), free: (s, d) => Math.min(this.net.nearTrack(s, d), this.yards ? this.yards.at(s, d, 6) : 99) }); this.nearParts(bg, key); g.add(bg); yield;
   }
@@ -261,7 +262,7 @@ export class World {
     for (const [a, b, rd] of this.route.roads) if (s > a - 4 && s < b + 4 && Math.abs(d - rd) < 4.6) return true;
     for (const c of this.route.crossings) if (Math.abs(s - c) < 5.5 && ad < 165) return true;
     if (!this.land && ad < 30) for (const lc of this.layout.crossings) if (Math.abs(s - lc.s) < 26 && gateHas(gatePlan(this, lc), s, d, 0.4)) return true;
-    for (const br of this.route.bridges) if (Math.abs(s - br.s) < br.len / 2 + 8) return true;
+    for (const br of this.route.bridges) if (Math.abs(s - br.s) < br.len / 2 + 8 && (this.land || br.type !== 'canal' || ad < 22)) return true;
     if (T.length && !over && this.ground.onCut(s, d)) return true;
     for (const [vs, vd] of this.route.villages) if (Math.abs(s - vs) < 70 && Math.abs(d - vd) < 56) return true;
     for (const [hs, hd] of this.hamlets) if (Math.abs(s - hs) < 42 && Math.abs(d - hd) < 34) return true;

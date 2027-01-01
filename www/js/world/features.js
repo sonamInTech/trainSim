@@ -1,7 +1,7 @@
 import { crossBend, roadDAt } from './roadShape.js';
 import { roadRows, sampleRoad, ribbonGeometry } from './roadRibbon.js';
 import { photo, weather } from './photo.js';
-import { waterStrip, weir } from './waterways.js';
+import { waterStrip, weir, tinted } from './waterways.js';
 import {localClimate} from './env/RegionalClimate.js';
 import { nearWater } from './waterways.js';
 // Line-side features: colour-light signals, boards, level crossings, bridges, tunnels,
@@ -53,6 +53,8 @@ function fm() {
   FM.girder = weather(new THREE.MeshStandardMaterial({ color: 0x5c6468, roughness: 0.65, metalness: 0.15 }));
   FM.water = waterMaterial(0x2d5658);
   FM.river = waterMaterial(0x33747c,{opacity:1,scale:.12,flow:[.047,.018]});
+  FM.stream = waterMaterial(0xffffff,{opacity:1,scale:.12,flow:[.047,.018]}); FM.stream.vertexColors = true; /* the waters under the bridges, each in its own colour */
+  FM.lining = new THREE.MeshStandardMaterial({color:0x86826f,roughness:.93,side:THREE.DoubleSide});
   FM.road = roadFinish('marked');
   FM.lane = roadFinish('lane');
   FM.gravel = roadFinish('gravel');
@@ -662,11 +664,10 @@ export function buildWaterfall(path,ground,s,side) {
 
 // Cut irrigation channels. Exact span clipping keeps both sides of every
 // streaming boundary coincident; only real endpoints get a sluice gate.
-let lining;
 export function canalChunk(path,ground,s0,s1,canal) {
   const {a,b,d,gaps}=canal;
   const g=new THREE.Group(),batch=new Batch();
-  lining ||= new THREE.MeshStandardMaterial({color:0x989481,roughness:.93,side:THREE.DoubleSide});
+  const lining = fm().lining, flow = (m) => (canal.tint ? tinted(m, canal.tint) : m), water = canal.tint ? fm().stream : fm().river;
   const spans=[];
   let start=a;
   for(const [left,right] of gaps){
@@ -701,7 +702,7 @@ export function canalChunk(path,ground,s0,s1,canal) {
         batch.add(box(1.27,.16,1.25),fm().steel,p.x,p.y+.45,p.z,0,-p.h,0);
       }
     }
-    g.add(waterStrip(lo,hi,4,1,(s,t)=>path.world(s,d+(2*t-1)*2.99,-.96),fm().river));
+    g.add(flow(waterStrip(lo,hi,4,1,(s,t)=>path.world(s,d+(2*t-1)*2.99,-.96),water)));
     for(const side of [-1,1]) {
       const profile=[[2.35,-1.82],[3.17,-.37],[3.65,-.37],[4.7,-1.12]];
       g.add(waterStrip(lo,hi,4,3,(s,t)=>{
@@ -713,7 +714,7 @@ export function canalChunk(path,ground,s0,s1,canal) {
   // the weir at its end: over it the water runs down into the main canal, between walls that step down with it
   if(canal.m && a>s0 && canal.m<s1) {
     const lo=Math.max(s0,canal.m),hi=Math.min(s1,a),H=(s)=>weir(canal,s);
-    g.add(waterStrip(lo,hi,.7,1,(s,t)=>path.world(s,d+(2*t-1)*2.99,H(s)),fm().river));
+    g.add(flow(waterStrip(lo,hi,.7,1,(s,t)=>path.world(s,d+(2*t-1)*2.99,H(s)),water)));
     for(const side of [-1,1]) {
       const profile=[[2.35,-.86],[3.0,.62],[3.45,.62],[4.6,-1.6]];
       g.add(waterStrip(lo,hi,.7,3,(s,t)=>{
