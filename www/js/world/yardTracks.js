@@ -85,7 +85,7 @@ export class Yards {
     if (!bed.idx.length) return null; yield; let n = 0;
     for (const [b, k, col] of [[bed, 'ballast', 1], [rail, 'rail', 1], [top, 'railTop', 0]]) if (b.idx.length) { const m = new THREE.Mesh(b.done(col), offMat(k, 4)); m.receiveShadow = true; g.add(m); yield; }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), o = new THREE.Vector3(1, 1, 1), tint = new THREE.Color();
-    for (const [list, geo] of [[full, M.sleepers[2]], [plain, tieGeo()]]) if (list.length) {
+    for (const [list, geo] of [[full, M.sleepers[2]], [plain, this.net.route?.real && !lite ? sleeperGeo() : tieGeo()]]) if (list.length) {
       const im = new THREE.InstancedMesh(geo, offMat('sleeper', 4), list.length); for (const [i, [x, y, z, h, w, u]] of list.entries()) { if (++n % 400 === 0) yield; q.setFromEuler(e.set(0, -h, 0)); m4.compose(v.set(x, y - 0.274, z), q, o.set(1, 1, w / 2.75)); im.setMatrixAt(i, m4); sleeperTint(tint, Math.round(u / SL)); im.setColorAt(i, tint.multiplyScalar(0.9)); }
       im.receiveShadow = true; im.userData.tie = list === full; im.userData.nearOnly = lite ? 260 : 490; im.computeBoundingSphere(); g.add(im); yield;
     }
@@ -133,6 +133,9 @@ export const stopGeo = (hump = true) => once('stop' + hump, (b) => {
   const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); G.setIndex(idx); const H = G.toNonIndexed(); H.computeVertexNormals(); b.add(H, VC, 0, 0, 0, 0, 0, 0, 1, 1, 1, C('#7a6750'));
 });
 // a sleeper lying in its stones: only the top and the edges show
+// The sleepers of sidings on the real lines: the far form of those of the running line, in the same colours. They stay close to the eye too (aFull):
+// the box below has no such mark, so the shader took it out within 45 m, as if NearTies drew it there, and rails lay on bare stones (1 Jan 2027)
+const sleeperGeo = () => { let g = KEEP.get('tie1'); if (!g) { g = TRACK_MAT.sleepers[3].clone().translate(0, 0.03, 0); g.setAttribute('aFull', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); g.userData = { shared: true }; KEEP.set('tie1', g); } return g; };
 const tieGeo = () => { let g = KEEP.get('tie'); if (!g) { g = new THREE.BoxGeometry(0.22, 0.09, 2.75).translate(0, 0.059, 0); const N = g.attributes.normal, c = []; for (let i = 0; i < N.count; i++) { const k = N.getY(i) > 0.5 ? 1 : 0.74; c.push(k, k * 0.99, k * 0.97); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); const I = [...g.index.array]; I.splice(18, 6); g.setIndex(I); g.userData.shared = true; KEEP.set('tie', g); } return g; };
 // fouling mark: a white block between two tracks, there where a wagon still stands clear
 const markGeo = () => once('mark', (b) => { b.add(box(0.24, 0.2, 1.05), VC, 0, 0, 0, 0, 0, 0, 1, 1, 1, C('#cfccc2')); b.add(box(0.245, 0.06, 0.4), VC, 0, 0.075, 0, 0, 0, 0, 1, 1, 1, C('#34322f')); });
